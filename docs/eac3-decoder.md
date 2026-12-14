@@ -1,0 +1,71 @@
+# E-AC-3 解码接口
+
+[模块入口](../src/eac3_decoder/README.md) · [公共声明](../include/joc/eac3_decoder.h) · [PCM 类型](../include/joc/core_pcm.h) · [重建接口](joc-rebuilder.md)
+
+## 数据从哪里来
+
+文件前端取得一条从开头开始的 E-AC-3 基本流。该流有两个用途。Decoder 负责还原作为载体的声音，Rebuilder 从同一条流中读取 JOC 和对象元数据。二者按同一音频帧号会合。输入含独立和依赖子流时，一个音频帧可以有多个同步帧，两个同步帧也可能只对应 1536 个采样。分组规则见[重建接口](joc-rebuilder.md)。
+
+当前公开接口是 C++20 源码接口，供同一工具链下编译链接。头文件不需要媒体库头文件。原有 `joc_task_execute`、`joc_stream_push` 等 C ABI 继续可用。
+
+## 会话
+
+`joc::decoder::Decoder` 的对象由调用方独占。一个实例顺序处理一条输入。允许在不同线程上先后调用，例如主线程打开、生产线程读取、线程结束后主线程关闭。不要并发操作同一实例。
+
+| 操作 | 成功时的约定 |
+|---|---|
+| `check() const` | 检查运行依赖，默认成功。用于配置校验，不解码。 |
+| `open(const DecodeRequest&)` | 重开时丢弃旧会话，从采样 0 开始。调用方保证输入文件在会话中可读。 |
+| `read(CorePcmFrame&, bool& eof)` | 每次只返回一个完整帧。成功且 `eof == false` 才能使用帧内容。最后一帧之后，重复读取都成功且 `eof == true`。 |
+| `close()` | 幂等，释放会话及自有临时文件。销毁也释放资源。没有 seek，定位需重开并按顺序重放。 |
+
+`DecodeRequest` 各字段如下。
+
+| 字段 | 含义 |
+|---|---|
+| `elementary_path` | UTF-8 裸码流文件路径，含全部子流。外部 PCM 读取器忽略此字段。 |
+| `layout` | 这一会话应输出的声道身份及次序，必须已知。文件任务使用 Rebuilder 从首个完整有效组得到的 `layout()`。独立调用者也可直接指定已知布局。 |
+| `frame_count` | 完整输入的音频帧总数，正整数。文件任务通过分组计数获得。 |
+| `dynamic_range_scale` | 有限的动态范围压缩比例，默认 0，关闭相应动态范围处理。 |
+| `target_level` | 整数目标电平，单位 dB，默认 0 表示不另行指定。可接受的非零范围取决于实现，失败向调用方报告。 |
+| `frame_limit` | 可选的播放前缀长度，单位为音频帧。0 读到末尾，非零时取它和总帧数的较小值。 |
+
+`make_default_decoder()` 返回当前命令行后端。`make_pcm_reader(path)` 返回遵守相同读帧约定的外部 PCM 源。后者使用已经解码好的样本，不会再施加动态范围或目标电平控制。
+
+## 每个 PCM 帧
+
+令音频帧从 $f=0$ 开始。`audio::CorePcmFrame` 拥有自己的 `std::vector<float> interleaved`。每个采样时刻有 $C$ 个值，索引为 `n * C + c`，其中 $0\le n<1536$、$0\le c<C$。采样率 `sample_rate` 必须为 48000 Hz，`pts_samples` 等于 $1536f$，从基本流起点计算，不含容器时间戳、重建延迟或元数据偏移。时长为每声道 1536 个采样，即 32 ms。浮点满量程参考幅度为 1，保留原值，不在此处施加用户增益、JOC 增益或逐样本钳位。
+
+| `CoreLayout` | $C$ | 从索引 0 开始的顺序 | 全频段送入矩阵的下标 |
+|---|---:|---|---|
+| `Surround51` | 6 | L R C LFE Ls Rs | 0 1 2 4 5 |
+| `Rear71` | 8 | L R C LFE Lrs Rrs Ls Rs | 0 1 2 6 7 4 5 |
+| `Height512` | 8 | L R C LFE Ls Rs Vhl Vhr | 0 1 2 4 5 6 7 |
+| `Top512` | 8 | L R C LFE Ls Rs Lts Rts | 0 1 2 4 5 6 7 |
+
+L、R、C 是前左、前右和中置，Ls/Rs 是侧环绕，Lrs/Rrs 是后环绕。Vhl/Vhr 与 Lts/Rts 是码流映射中区分的两对高处声道。索引 3 是独立低频效果声道 LFE。`Unknown` 只在等待布局时使用。当前会话要求布局固定。输入原生顺序不同的后端要在返回前重排。
+
+`valid()` 检查布局、采样率、长度及起始采样是否落在帧边界。Rebuilder 另查布局及下一帧的确切 PTS。缓冲区本身不能证明哪个声音属于哪个物理声道，也无法识别所有整体错位。裸 PCM 提供者须保证通道身份、起点和内容正确，禁止自行预先补延迟。帧可以移动或保留，继续读取只会覆盖传入的那个对象。
+
+## 当前占位实现
+
+项目尚未自主实现 E-AC-3 解码。`src/eac3_decoder/file_input.cpp` 在内部调用外部进程，保留现有参数。主 CLI 的 `--ffmpeg PATH` 优先于 `FFMPEG` 环境变量，最后查找 PATH 中的 `ffmpeg`。启动时按独立参数传递路径。以下两行用大写单词代表实际路径或数值，方括号表示可选部分。
+
+```text
+ffmpeg -hide_banner -loglevel error -y -i INPUT -map 0:a:0 -vn -c:a copy -f eac3 STREAM
+ffmpeg -hide_banner -loglevel error [-target_level LEVEL] -drc_scale SCALE -y -i STREAM -map 0:a:0 -vn [-ac 6] -ar 48000 -c:a pcm_f32le -f f32le PCM
+```
+
+第一行只在文件前端遇到非 `.ec3`、非 `.eac3` 后缀时使用。只取第一条音轨，复制压缩数据。容器加 `--bed` 或只查看元数据时仍需这一步。裸流配 `--bed` 或 `--metadata-only` 无需 FFmpeg。
+
+第二行由默认 Decoder 在 `open` 时执行。只在目标电平非零时传 `-target_level`，只在六声道时指定 `-ac 6`。八声道必须保留原布局，强制 `-ac 8` 可能把高度对重映射为后环绕。该后端运行到整条输入结束，检查临时文件长度后顺序读取，`--duration` 限制交付的帧数。占位实现的成本包含一次完整解码和整条基础 PCM 的临时磁盘空间。调用方可用 `--work-dir` 指定父目录。组件间只传内存帧。
+
+当前文件实现面向小端平台，文件中每个值是 4 字节小端 float32，无头。完整解码必须正好得到 `frame_count * 1536 * C * 4` 字节。`--bed` 在限制时长时也可只给足够长的完整帧前缀。文件长度只能校验总量，不能区分两种同为八声道的排列。此路径依赖原始声道声明与解码器的原生通道顺序匹配。项目处理的是与上述 48 kHz 时钟对齐的节目，不承诺任意采样率或任意短块组合都可用。
+
+## 错误与替换
+
+每次操作检查 `joc::Status::ok()`。错误包含 `code()`、`stage()`、`message()`。参数有误返回 `JOC_ERR_INVALID_ARGUMENT`，未打开读取返回 `JOC_ERR_STATE`，缺少执行文件为 `JOC_ERR_LIBRARY_MISSING`，输入不存在为 `JOC_ERR_INPUT_NOT_FOUND`，长度错误、短读或解码失败通常为 `JOC_ERR_INPUT_FORMAT`。失败不产生有效输出。关闭或重新打开后再读。文件任务还会在预期帧数之前收到 EOF 时失败。
+
+自编实现继承 `Decoder`，实现 `open/read/close`，按需实现 `check`。在 [CLI](../src/cli/joc_cli.cpp) 创建后端的位置改为自己的工厂，把实例引用传给 `task::validate` 和 `task::run`，并在构建时链接实现。文件任务负责准备输入、根据布局打开后端并逐帧调用。`--backend` 保持原有 DSP 含义。兼容 C API 在 [joc_task_api.cpp](../src/api/joc_task_api.cpp) 自行选择原有默认实现。若希望这个入口也切换，只需改其工厂。容器提取可继续独立使用。重建、渲染和 ADM 不参与选择。
+
+[集成测试](../tests/test_core.cpp)中的 `test_injected_pcm_decoder` 给出可运行的最小后端。它只接受一帧 5.1 的请求，在内存中产生一个 LFE 脉冲并交给文件任务。测试显式指定不存在的 FFmpeg，不给 `--bed` 文件，核对输出中唯一非零样本的平面、采样号和幅度。

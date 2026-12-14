@@ -2,15 +2,14 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <deque>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "binaural/jochrtf_runtime.h"
-#include "eac3_transport/eac3_reader.h"
+#include "joc/rebuilder.h"
 #include "foundation/status.h"
 #include "hrtf/rosella_renderer.h"
-#include "joc_bitstream/joc_parser.h"
 #include "joc_core.h"
 #include "joc_stream.h"
 #include "oamd/oamd_parser.h"
@@ -64,30 +63,6 @@ struct Info {
     std::uint32_t ended = 0;
 };
 
-// One audio frame's metadata, queued while the matching core PCM arrives.
-//
-// One audio frame is the group of syncframes up to (and excluding) the first
-// repeated (codec, strmtyp, substreamid) combination; the JOC payload usually
-// lives in the dependent substream while the independent substream carries only
-// the 5.1 core.  The L2 fields below feed the spec section 11.2 cross-layer
-// checks.
-struct FrameMetadata {
-    joc_frame_params params{};
-    oamd::OamdUpdate update{};
-    bool has_update = false;
-    std::int64_t outer_offset = 0;
-    bool has_joc = false;
-    eac3::Frame core_frame{};   // independent substream header (codec/strmtyp=0)
-    bool has_core = false;
-    bool has_dependent = false;
-    bool has_chanmap = false;
-    std::uint16_t chanmap = 0;
-    std::size_t syncframe_offset = 0;
-    std::size_t syncframe_size = 0;
-    std::vector<eac3::Frame> streams;
-    std::vector<oamd::BedAssignment> bed_assignments;
-};
-
 class Stream {
 public:
     Stream() = default;
@@ -136,46 +111,31 @@ private:
     void reset_state();
     // 声明的 bed 布局只在首帧解析一次：bed 声道在 OAMD 里没有位置字段，方位由布局
     // 给出；流式路径和文件任务走同一套 SpeakerStep/双耳运行时，所以这里也要下发。
-    void apply_bed_positions(const FrameMetadata& entry);
+    void apply_bed_positions(const audio::ProgramState& program);
     // Drops the bed samples that have already been rendered, keeping the rest.
     void compact_bed_pending();
-    // Closes the audio frame currently being assembled and queues it.
-    Status flush_pending_frame();
-    // Resolves the bed layout from the first queued frame that carries JOC;
-    // returns false while it is still unknown and more input may arrive.
-    bool resolve_bed_plan();
     // Renders the queued objects16 frames, bounded by kMaxRenderAheadSamples.
     Status process_objects16_frames(bool drain_all);
 
     Config config_;
     Info info_;
-    eac3::FrameReader reader_;
-    std::deque<FrameMetadata> metadata_;
-    FrameMetadata pending_metadata_;
-    FrameMetadata pending_frame_;
-    joc::BedPlan bed_plan_;
-    std::size_t bed_channels_ = 0;
-    int config_idx_ = -1;
-    int core_channels_ = 0;
-    bool bed_plan_failed_ = false;
-    Status bed_plan_error_;
+    std::unique_ptr<rebuild::Rebuilder> rebuilder_;
+    audio::CorePcmFrame core_pcm_;
+    audio::ObjectAudioFrame rebuilt_;
+    std::optional<oamd::OamdUpdate> pending_metadata_;
     std::uint32_t bed_input_channels_ = 0;
     std::vector<float> bed_pending_;
     std::size_t bed_read_offset_ = 0;
-    std::vector<float> bed5_;
-    std::vector<float> lfe_;
     virtual_speaker::Input pcm_input_;
     oamd::OamdUpdate fixed_update_{};
     bool has_fixed_update_ = false;
     std::vector<float> objects_pending_;
     std::size_t objects_read_offset_ = 0;
     std::vector<float> objects_frame_;
-    std::vector<float> objects16_;
     std::vector<float> output_;
     std::size_t read_offset_ = 0;
     std::uint32_t output_channels_ = 0;
 
-    ejoc_renderer_handle rebuilder_ = nullptr;
     speaker::SpeakerStep speaker_;
     binaural::JochrtfRuntime binaural_;
     hrtf::RosellaRuntime rosella_;
@@ -187,7 +147,6 @@ private:
     bool binaural_ready_ = false;
     bool bed_positions_ready_ = false;
     bool rosella_ready_ = false;
-    float gain_ = 1.0f;
 };
 
 }  // namespace joc::stream

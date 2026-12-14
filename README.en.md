@@ -108,7 +108,7 @@ model; the `.jochrtf` path rejects it. See
 (`--metadata-dir`, `--metadata-cache`, `--metadata-backend sidecar`) are unavailable
 in this build and fail immediately with an explanation instead of being ignored.
 This build adds `--bed` (pre-decoded
-6-channel float32 PCM, which skips ffmpeg decoding), `--kernels`, `--work-dir`,
+6- or 8-channel interleaved float32 PCM, which skips ffmpeg decoding), `--kernels`, `--work-dir`,
 `--report-json`, `--dry-run`, `--quiet` and `--rosella-filterbank`.
 
 ## Speaker layouts and channel order
@@ -164,14 +164,17 @@ anything larger as an unsupported variant.
 
 ## Library integration
 
+The [E-AC-3 Decoder](src/eac3_decoder/README.md) and [JOC Rebuilder](src/joc_rebuilder/README.md) can be built independently with C++20. The current decoder wraps the FFmpeg command line. The rebuilder accepts in-memory PCM and returns [object audio frames](docs/object-audio.md). The [reconstruction guide](docs/joc-rebuilder-math.md) explains the math in Chinese.
+
 The engine and the file task are exposed by `joc_core.h`: `joc_task_validate` /
 `joc_task_execute` run a file task and report state events through a callback, and
 `joc_task_result` carries frame counts, peak, byte count and SHA-256.
 
 Players and decoder components use `joc_stream.h`: the caller pushes E-AC-3 bytes
 and the matching core PCM (or already-rebuilt objects16) at its own pace and pulls
-rendered PCM. Any chunking is allowed, and the result is byte-identical to the file
-task.
+rendered PCM. Both inputs may be chunked and must end at the same sample. If only the
+surround phase flag changes midstream, streaming follows the current frame while
+file tasks retain the initial flag.
 
 ```c
 joc_stream_config config = {0};
@@ -197,7 +200,8 @@ drains the binaural room tail.
 ```text
 include/     public C ABI: joc_core.h (engine/file task), joc_stream.h (streaming),
              eac3joc_core.h (upstream ABI)
-src/         implementation: eac3_transport, emdf, joc_bitstream, joc_core, oamd,
+include/joc/ public C++20 interfaces and frame types
+src/         eac3_decoder, eac3_transport, emdf, joc_bitstream, joc_rebuilder, oamd,
              timeline, speaker, binaural, hrtf, adm, io, telemetry, task, stream,
              api, cli, simd
 tests/       unit tests (CTest, self-contained, no external data)
@@ -239,18 +243,16 @@ and rendering process.
 
 ### How `joc_clipgain` is applied
 
-`joc_clipgain` is applied directly as the **analysis-side scalar** `g = 2^(x-4)·(1 + y/32)` from the
-8-bit field `x:3 | y:5` (range 0.0625..15.75), so the clamp sits **after** the gain
-(`clamp(IQMF·g_interp)`). The scalar is kept in two per-frame slots: the first 256 samples of a frame
-ramp linearly from the previous value, the rest stays constant, and the first frame after a reset takes
-the new value directly. For `g = 1` the interpolation is the identity and `clamp(x)·1 == clamp(x·1)`.
-LFE bypasses the analysis but applies the same full `g` as a sample-wise ramp before its 1217-sample
-delay.
+The implementation reads a 3-bit `x` and a 5-bit `y` and computes the frame target
+`g = 2^(x-4)·(1 + y/32)`, ranging from 0.0625 to 15.75. The first frame after a reset uses
+its target immediately. Later frames ramp from the previous target over the first 256 samples.
+Each carrier and the LFE receive this gain sample by sample at the input, before any alignment
+delay or QMF analysis. The LFE path then delays the signal by 1217 samples. Normal output is
+clamped after synthesis or LFE delay, then scaled by the user gain. A varying gain cannot be
+moved past the filters. [Sections 3 and 9 of the reconstruction guide](docs/joc-rebuilder-math.md)
+compare the implementation with the printed specification and trace a two-frame example.
 
-`object_delay_samples` defaults to **1473**, preserving the behaviour of the existing
-implementation; it is a configurable field and changing it changes the OAMD/ADM time
-alignment. Upstream investigation suggests the value should be 0; this project keeps
-the current default to stay byte-identical.
+`object_delay_samples` defaults to **1473** for OAMD event alignment. This accounts for a 256-sample initial offset when retained in the core PCM, plus 1217 samples of reconstruction delay. See [section 11.2 of the reconstruction guide](docs/joc-rebuilder-math.md).
 
 ### `joc_dmx_config_idx` 0..4
 
@@ -312,15 +314,12 @@ the zero matrix, while a core channel count change also clears the LFE delay rin
 the clipgain ramp state. Before the first valid frame the renderer passes the core PCM
 through.
 
-A frame with no JOC EMDF at all (for example when the encoder wrote none for the first frame)
-always takes the passthrough path: the eight core planes L, R, C, LFE, Ls, Rs, (Lrs, Rrs) are
-written to output slots 0..7 by identity, each delayed by 1217 samples, slots 8..15 stay zero,
-and the 8-plane history keeps advancing. Those frames are counted separately in the statistics,
-and E-AC-3 input without JOC metadata (ID11 + ID14) is outside the supported scope. A frame whose
-ID14 payload ended inside `joc_data` is not one of these: it takes the hold path above and is
-counted separately in the stream statistics (`truncated_joc_frames`). While hold or
-passthrough runs without fresh parameters, the analysis scalar and the LFE ramp keep the
-currently held clipgain.
+Before the first valid frame, missing JOC metadata gives delayed core passthrough.
+Slots 0..7 carry LFE, L, R, C, Ls, Rs and the extra pair with a 1217-sample
+delay. Unused slots are silent. After reconstruction starts, missing metadata
+holds the previous frame-end matrices and applies them to new audio. A stream
+without any valid JOC cannot establish a layout. Truncated payloads are counted
+separately in `truncated_joc_frames`. See the [reconstruction guide](docs/joc-rebuilder-math.md).
 
 ## License
 

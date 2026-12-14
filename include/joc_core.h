@@ -92,45 +92,7 @@ enum {
 /* ------------------------------------------------------------------ */
 /* [T1] library / error surface                                        */
 /* ------------------------------------------------------------------ */
-typedef enum joc_error {
-    JOC_OK = 0,
-    JOC_ERR_INVALID_ARGUMENT,
-    JOC_ERR_INVALID_CONFIG,
-    JOC_ERR_OUT_OF_MEMORY,
-    JOC_ERR_IO,
-    JOC_ERR_UNSUPPORTED_PLATFORM,
-    JOC_ERR_LIBRARY_MISSING,
-    /* input / bitstream */
-    JOC_ERR_INPUT_NOT_FOUND,
-    JOC_ERR_INPUT_FORMAT,
-    JOC_ERR_EAC3_SYNCFRAME,
-    JOC_ERR_EMDF_TRANSPORT,
-    JOC_ERR_EMDF_SYNTAX,
-    JOC_ERR_JOC_SYNTAX,
-    JOC_ERR_JOC_UNSUPPORTED_VARIANT,
-    JOC_ERR_OAMD_SYNTAX,
-    JOC_ERR_OAMD_UNSUPPORTED_VARIANT,
-    JOC_ERR_BITSTREAM_TRUNCATED,
-    JOC_ERR_BITSTREAM_PADDING,
-    /* resources */
-    JOC_ERR_HRTF_NOT_FOUND,
-    JOC_ERR_HRTF_FORMAT,
-    JOC_ERR_HRTF_VERSION,
-    JOC_ERR_HRTF_HASH,
-    JOC_ERR_HRTF_UNSUPPORTED_CONVENTION,
-    /* rendering / output */
-    JOC_ERR_LAYOUT_UNSUPPORTED,
-    JOC_ERR_RENDER_FAILED,
-    JOC_ERR_OUTPUT_OPEN,
-    JOC_ERR_OUTPUT_WRITE,
-    JOC_ERR_OUTPUT_CLIP_ABORT,
-    JOC_ERR_ADM_VALIDATION,
-    /* task / stream */
-    JOC_ERR_CANCELLED,
-    JOC_ERR_STATE,
-    JOC_ERR_NOT_SUPPORTED,
-    JOC_ERR_INTERNAL
-} joc_error;
+#include "joc/error.h"
 
 JOC_API uint32_t JOC_CALL joc_abi_version(void);
 JOC_API const char* JOC_CALL joc_version_string(void);

@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "foundation/bit_reader.h"
@@ -1205,25 +1206,7 @@ Status parse_full(const std::uint8_t* payload, std::size_t payload_size, OamdUpd
         }
     }
 
-    // 旧接口字段：16 槽位置视图、block 0 的时间参数与节目声明。
-    if (!state.blocks.empty()) {
-        out->block_offset_samples = state.blocks[0].block_offset_samples;
-        out->ramp_duration_samples = state.blocks[0].ramp_duration_samples;
-    }
-    out->object_count = object_count;
-    out->dynamic_object_only = program.dynamic_object_only;
-    out->lfe_present = program.lfe_present;
-    out->num_bed_objects = program.num_bed_objects;
-    out->num_isf_objects = program.num_isf_objects;
-    out->num_dynamic_objects = program.num_dynamic_objects;
-    out->content_bed = program.content_bed;
-    out->content_isf = program.content_isf;
-    out->content_dynamic = program.content_dynamic;
-    out->has_trim = state.has_trim;
-    out->trim = state.trim;
-    fill_legacy_slots(state, out);
-    out->has_frame_state = true;
-    out->frame_state = std::move(state);
+    *out = make_update(std::move(state));
 
     if (trace != nullptr) {
         trace->bed_assignments = program.bed_assignments;
@@ -1301,6 +1284,31 @@ int q_of(int k, int n) {
         std::floor(32768.0 * static_cast<double>(k) / static_cast<double>(n) + 0.5);
     const int quantised = static_cast<int>(value);
     return quantised > 32767 ? 32767 : quantised;
+}
+
+OamdUpdate make_update(FrameState state) {
+    OamdUpdate update;
+    const auto& program = state.program;
+    // 旧接口字段：16 槽位置视图、block 0 的时间参数与节目声明。
+    if (!state.blocks.empty()) {
+        update.block_offset_samples = state.blocks[0].block_offset_samples;
+        update.ramp_duration_samples = state.blocks[0].ramp_duration_samples;
+    }
+    update.object_count = state.object_count;
+    update.dynamic_object_only = program.dynamic_object_only;
+    update.lfe_present = program.lfe_present;
+    update.num_bed_objects = program.num_bed_objects;
+    update.num_isf_objects = program.num_isf_objects;
+    update.num_dynamic_objects = program.num_dynamic_objects;
+    update.content_bed = program.content_bed;
+    update.content_isf = program.content_isf;
+    update.content_dynamic = program.content_dynamic;
+    update.has_trim = state.has_trim;
+    update.trim = state.trim;
+    fill_legacy_slots(state, &update);
+    update.has_frame_state = true;
+    update.frame_state = std::move(state);
+    return update;
 }
 
 std::uint32_t standard_bed_mask(std::uint32_t bed_mask) {

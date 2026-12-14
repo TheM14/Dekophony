@@ -1,5 +1,7 @@
 # JustOneCacophony — E-AC-3 JOC 解码与渲染数学
 
+对象重建的详细推导和异常状态见[独立数学说明](joc-rebuilder-math.md)。本页第 7、8 节取用户增益为 0 dB。
+
 [English](math.en.md) · [返回 README](../README.md)
 
 本文只说明 JustOneCacophony 研究路径中使用的信号模型和公式：JOC 参数如何与核心 PCM 结合并重建对象信号，以及 OAMD 坐标如何转换为扬声器增益。
@@ -11,13 +13,12 @@
 对象重建路径：
 
 ```text
-E-AC-3 核心 5.1 PCM
-  + ID14 JOC 矩阵参数
-  → analysis QMF
-  → 参数带展开与时间插值
-  → 对象矩阵
-  → inverse QMF
-  → LFE + 15 路对象 PCM
+ID14 → 逐点增益 G[n]、相移配置、对象矩阵参数
+5 或 7 路载体 PCM × G[n] → QMF 分析与对齐、环绕相移补偿
+矩阵参数 → 差分还原与去量化 → 按子带展开、按时槽插值
+对齐后的载体子带与矩阵 → 15 路对象子带 → 合成 QMF → 钳位
+LFE PCM × G[n] → 延迟 1217 点 → 钳位
+ID11 → 与输出 PCM 配对的场景及时间信息
 ```
 
 扬声器渲染路径：
@@ -36,7 +37,7 @@ LFE + 15 路对象 PCM
 
 | 符号 | 含义 |
 |---|---|
-| $c=0\ldots4$ | 核心声道 L、R、C、Ls、Rs |
+| $c=0,\ldots,N-1$ | $N=5$ 或 $7$，L、R、C、Ls、Rs 及可选的附加两路 |
 | $o=0\ldots14$ | 15 个 JOC 对象 |
 | $b=0\ldots63$ | 复 QMF 子带 |
 | $t=0\ldots23$ | 每帧 24 个 64-sample 时槽 |
@@ -107,7 +108,7 @@ $$
 \left(\kappa_{o,d,p-1}+V_{o,d,p}\right)\bmod N_q,
 $$
 
-sparse 起点比 dense 的中心偏移高两个量化级：
+sparse 起点比 dense 的中心偏移高两个粗量化级或四个细量化级。
 
 $$
 O^{(s)}_q=
@@ -143,7 +144,7 @@ $$
 
 ### 2.4 JOC clipgain
 
-若 clipgain 字段由整数 $x$ 和尾数 $y$ 组成，则
+当前实现将字段拆成 $x$ 和 $y$，按下式计算帧目标。与规范印刷式的差异见[重建数学第 3 节](joc-rebuilder-math.md)。
 
 $$
 G_{\mathrm{clip}}=
@@ -184,7 +185,7 @@ $$
 \end{aligned}
 $$
 
-其中 $p(b)=k$ 当且仅当 $b\in\mathcal B_k$。其他参数带数使用各自的子带边界。
+其中 $p(b)=k$ 当且仅当 $b\in\mathcal B_k$。[重建数学第 6.4 节](joc-rebuilder-math.md)列出了全部 8 种映射与频率区间的计算方法。
 
 ### 3.2 单数据点插值
 
@@ -237,7 +238,7 @@ $$
 ## 4. 核心 PCM 的 analysis QMF
 
 矩阵输入使用 $N$ 个核心声道（$N \in \lbrace 5, 7 \rbrace$，由 `joc_dmx_config_idx` 查表得到，
-$k=0\ldots4$ 对应 $N=5,7,7,5,7$）；LFE 走独立路径。核心 PCM 先按逐样本斜坡 $G[n]$（见 §2.4）乘以 $G_{\mathrm{clip}}$：
+$k=0\ldots4$ 对应 $N=5,7,7,5,7$）；LFE 走独立路径。核心 PCM 先乘一次第 2.4 节定义的逐采样增益 $G[n]$。
 
 $$
 \widetilde x_c[n]=x_c[n]\cdot G[n].
@@ -253,7 +254,7 @@ X_{c,b,t}=
 \right).
 $$
 
-该过程依次包含 analysis window/polyphase、调制、64 点 FFT 和子带重排。历史状态跨时槽和帧连续推进。
+[重建数学第 4 节](joc-rebuilder-math.md)给出了窗乘、折叠、调制与子带重排的逐项公式。本概览的 $X$ 统一按未额外延迟的输入定义，$t-10$ 跨帧时引用上一帧。实际计算把 L、R、C 和附加声道提前在时域延迟 640 点，等价性见该文第 5.1 节。
 
 ## 5. 核心声道的 QMF 域处理
 
@@ -731,7 +732,7 @@ B\left\lfloor
 \right\rfloor.
 $$
 
-因此，对 frame-aligned 更新有 `align32(1473)=1472`。1473 是 metadata interface 的理论 decoder delay；1472 是当前 32-sample control block 中的有效边界。inverse-QMF 使用的 640 项 window/state 不属于这条 metadata timing 公式。
+因此，对 frame-aligned 更新有 `align32(1473)=1472`。1473 是默认元数据补偿，1472 是当前 32 点控制网格中的有效边界。基础 PCM 保留 256 点起始偏移时，波形偏移为 256 加上重建器的 1217 点，详见[重建数学第 11.2 节](joc-rebuilder-math.md)。
 
 给定 ramp duration $D$，block 数为
 

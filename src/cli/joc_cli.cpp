@@ -19,6 +19,8 @@
 
 #include "foundation/fs_utf8.h"
 #include "joc_core.h"
+#include "eac3_decoder/file_input.h"
+#include "task/task.h"
 
 namespace {
 
@@ -146,7 +148,7 @@ void print_usage() {
         "  --progress-every N    进度输出间隔，默认 1000 帧（渲染与收尾写盘同一节奏）\n"
         "\n"
         "本构建特有（Python 版没有对应参数）:\n"
-        "  --bed PATH            已解码的 6 通道 float32 PCM；给出后不调用 ffmpeg 解码\n"
+        "  --bed PATH            已解码的 6 或 8 通道 float32 PCM；给出后不调用 ffmpeg 解码\n"
         "  --kernels PATH        双耳滤波器组表 rosella_kernels.npz\n"
         "  --work-dir DIR        临时目录\n"
         "  --report-json PATH    结果 JSON 路径；默认 <输出>.report.json\n"
@@ -672,9 +674,14 @@ int main(int argc, char** argv) {
     config.jochrtf_room = options.jochrtf_room == "off" ? 0u : 1u;
     config.kernels_path = kernels_path.empty() ? nullptr : kernels_path.c_str();
 
-    joc_validation_issue issues[32];
-    std::uint32_t issue_count = 0;
-    const joc_error validated = joc_task_validate(&config, issues, 32u, &issue_count);
+    // Select the PCM provider here. The file pipeline only calls Decoder.
+    auto decoder = options.bed.empty()
+                       ? joc::decoder::make_ffmpeg_decoder(options.ffmpeg, options.work_dir)
+                       : joc::decoder::make_pcm_reader(options.bed);
+    std::vector<joc_validation_issue> issues;
+    std::uint32_t errors = 0;
+    const auto validated = joc::task::validate(config, &issues, &errors, *decoder);
+    const auto issue_count = static_cast<std::uint32_t>(issues.size());
     for (std::uint32_t index = 0; index < std::min(issue_count, 32u); ++index) {
         if (issues[index].severity >= 2u) {
             std::fprintf(stderr, "[error] %s: %s\n", issues[index].field, issues[index].message);
@@ -683,7 +690,7 @@ int main(int argc, char** argv) {
                          issues[index].message);
         }
     }
-    if (validated != JOC_OK) {
+    if (!validated.ok()) {
         std::fprintf(stderr, "joc_cli: error: configuration rejected (%u issue(s))\n", issue_count);
         return 2;
     }
@@ -705,7 +712,7 @@ int main(int argc, char** argv) {
     }
 
     joc_task_result result{};
-    const joc_error status = joc_task_execute(&config, &sink, &result);
+    const joc_error status = joc::task::run(config, &sink, &result, *decoder).code();
 
     const std::string report_path =
         options.report_json_set ? options.report_json : (output_path + ".report.json");

@@ -14,7 +14,6 @@
 #include <fstream>
 #include <functional>
 #include <mutex>
-#include <random>
 #include <string>
 #include <thread>
 #include <utility>
@@ -38,11 +37,11 @@
 #include "hrtf/rosella_model.h"
 #include "hrtf/rosella_renderer.h"
 #include "io/adm_writer.h"
-#include "io/process.h"
+#include "eac3_decoder/file_input.h"
 #include "io/wav_writer.h"
 #include "joc_bitstream/joc_parser.h"
 #include "joc_bitstream/bed_layout_map.h"
-#include "joc_core/objects16.h"
+#include "joc/rebuilder.h"
 #include "oamd/oamd_parser.h"
 #include "speaker/speaker_step.h"
 #include "telemetry/event_bus.h"
@@ -51,25 +50,10 @@ namespace joc::task {
 
 namespace {
 
-namespace fs = std::filesystem;
 using Clock = std::chrono::steady_clock;
 
 constexpr std::size_t kReadChunk = 1u << 20;
 constexpr double kDefaultTailThreshold = 1.0e-8;
-
-std::string lower(std::string text) {
-    for (char& c : text) {
-        if (c >= 'A' && c <= 'Z') {
-            c = static_cast<char>(c - 'A' + 'a');
-        }
-    }
-    return text;
-}
-
-bool ends_with(const std::string& text, const char* suffix) {
-    const std::size_t length = std::strlen(suffix);
-    return text.size() >= length && text.compare(text.size() - length, length, suffix) == 0;
-}
 
 std::string fmt(const char* format, ...) {
     char buffer[512];
@@ -82,13 +66,6 @@ std::string fmt(const char* format, ...) {
 
 struct Settings {
     std::string input_path;
-    // ffmpeg is a command rather than a path: the reference is what the caller asked
-    // for (and what a message names), the path is the executable it resolved to.
-    std::string ffmpeg_reference = "ffmpeg";
-    std::string ffmpeg_path;
-    bool ffmpeg_explicit = false;
-    std::string bed_path;
-    std::string work_dir;
     std::string output_path;
     std::string layout;
     std::string hrtf_path;
@@ -122,21 +99,6 @@ struct Settings {
 Settings normalise(const joc_task_config& raw) {
     Settings cfg;
     if (raw.input_path != nullptr) { cfg.input_path = raw.input_path; }
-    // Resolving ffmpeg here gives every caller the same lookup and gives the run a
-    // concrete executable instead of a name the child process has to find itself: an
-    // explicit configuration wins, then FFMPEG, then the plain name on PATH.
-    if (raw.ffmpeg_path != nullptr && raw.ffmpeg_path[0] != '\0') {
-        cfg.ffmpeg_reference = raw.ffmpeg_path;
-        cfg.ffmpeg_explicit = true;
-    } else {
-        const char* from_environment = std::getenv("FFMPEG");
-        if (from_environment != nullptr && from_environment[0] != '\0') {
-            cfg.ffmpeg_reference = from_environment;
-        }
-    }
-    cfg.ffmpeg_path = fs_utf8::find_executable(cfg.ffmpeg_reference);
-    if (raw.bed_path != nullptr) { cfg.bed_path = raw.bed_path; }
-    if (raw.work_dir != nullptr) { cfg.work_dir = raw.work_dir; }
     if (raw.output_path != nullptr) { cfg.output_path = raw.output_path; }
     if (raw.speaker_layout_name != nullptr) { cfg.layout = raw.speaker_layout_name; }
     if (raw.hrtf_path != nullptr) { cfg.hrtf_path = raw.hrtf_path; }
@@ -198,14 +160,6 @@ bool cancelled(const Settings& cfg) {
     return cfg.cancel != nullptr && joc_cancel_token_is_requested(cfg.cancel) != 0;
 }
 
-std::string create_temp_dir(const Settings& cfg) {    const fs::path base = cfg.work_dir.empty() ? fs::temp_directory_path()
-                                               : fs_utf8::to_path(cfg.work_dir);
-    const fs::path target = base / fmt("joc_task_%u", static_cast<unsigned>(std::random_device{}()));
-    std::error_code error;
-    fs::create_directories(target, error);
-    return fs_utf8::from_path(target);
-}
-
 // One audio frame is every syncframe up to (and excluding) the first repeated
 // (codec, strmtyp, substreamid) combination: a 7-channel program interleaves an
 // independent substream with a dependent one, and an AC-3 core may come first.
@@ -264,54 +218,6 @@ bool stdin_is_interactive() {
 #else
     return isatty(fileno(stdin)) != 0;
 #endif
-}
-
-// Reads joc_dmx_config_idx from the first syncframe that carries a JOC payload,
-// without decoding anything else.  Returns -1 when the stream has no JOC.
-int probe_config_idx(const std::string& path) {
-    std::ifstream input = fs_utf8::open_input(path);
-    if (!input) {
-        return -1;
-    }
-    ::joc::eac3::FrameReader reader;
-    std::vector<char> chunk(1u << 16);
-    int config = -1;
-    bool done = false;
-    while (!done && config < 0) {
-        input.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
-        const std::streamsize got = input.gcount();
-        if (got > 0) {
-            reader.push(reinterpret_cast<const std::uint8_t*>(chunk.data()),
-                        static_cast<std::size_t>(got));
-        } else {
-            reader.finish();
-            done = true;
-        }
-        for (;;) {
-            ::joc::eac3::Frame frame;
-            const ::joc::eac3::FrameReader::Next state = reader.next(&frame);
-            if (state != ::joc::eac3::FrameReader::Next::Ok) {
-                break;
-            }
-            bool present = false;
-            ::joc::emdf::Container container;
-            if (!::joc::emdf::find_joc_emdf_optional(
-                     frame.data, frame.size, &present, &container,
-                     &::joc::joc::score_container_as_joc, nullptr)
-                     .ok() ||
-                !present) {
-                continue;
-            }
-            joc_frame_params params{};
-            if (::joc::joc::parse_eac3_frame(frame.data, frame.size, &params, &container, nullptr)
-                    .ok() &&
-                params.status == JOC_FRAME_STATUS_OK) {
-                config = static_cast<int>(params.dmx_config_idx);
-                break;
-            }
-        }
-    }
-    return config;
 }
 
 // Reads the programme trim element from the leading audio frames, without
@@ -768,52 +674,25 @@ Status report_metadata(const Settings& cfg, telemetry::EventBus* bus, const std:
     return failure;
 }
 
-// The decoded core PCM, read one frame at a time and laid out for the JOC
-// kernel according to the bed plan (spec section 3: map by channel code, not by
-// bed channel number).
-class BedSource {
-public:
-    bool open(const std::string& path, std::size_t channels) {
-        channels_ = channels;
-        file_.open(path, std::ios::binary);
-        return static_cast<bool>(file_);
-    }
-
-    bool read_frame(std::uint64_t index, int core_channels, const ::joc::joc::BedPlan& plan,
-                    std::vector<float>* bed, std::vector<float>* lfe) {
-        bed->assign(static_cast<std::size_t>(core_channels) * JOC_FRAME_SAMPLES, 0.0f);
-        lfe->assign(JOC_FRAME_SAMPLES, 0.0f);
-        const std::size_t frame_values = static_cast<std::size_t>(JOC_FRAME_SAMPLES) * channels_;
-        interleaved_.assign(frame_values, 0.0f);
-        file_.clear();
-        file_.seekg(static_cast<std::streamoff>(index * frame_values * sizeof(float)),
-                    std::ios::beg);
-        file_.read(reinterpret_cast<char*>(interleaved_.data()),
-                   static_cast<std::streamsize>(frame_values * sizeof(float)));
-        if (file_.gcount() != static_cast<std::streamsize>(frame_values * sizeof(float))) {
-            return false;
+// Feed only a bounded byte chunk at a time. The same Rebuilder groups
+// independent and dependent substreams for file tasks and streaming clients.
+Status read_metadata(std::ifstream& input, rebuild::Rebuilder& rebuilder) {
+    std::uint8_t chunk[16384];
+    while (!rebuilder.ready()) {
+        input.read(reinterpret_cast<char*>(chunk), sizeof(chunk));
+        if (input.bad()) {
+            return Status::fail(JOC_ERR_INPUT_FORMAT, "input", "cannot read metadata stream");
         }
-        for (std::size_t n = 0; n < JOC_FRAME_SAMPLES; ++n) {
-            for (int lane = 0; lane < core_channels; ++lane) {
-                const int source = plan.lane[lane];
-                if (source >= 0) {
-                    (*bed)[static_cast<std::size_t>(lane) * JOC_FRAME_SAMPLES + n] =
-                        interleaved_[n * channels_ + static_cast<std::size_t>(source)];
-                }
-            }
-            if (plan.lfe_channel >= 0) {
-                (*lfe)[n] = interleaved_[n * channels_ +
-                                         static_cast<std::size_t>(plan.lfe_channel)];
-            }
+        if (!input.gcount()) {
+            const auto status = rebuilder.finish_metadata();
+            if (!status.ok() || rebuilder.ready()) { return status; }
+            return Status::fail(JOC_ERR_INPUT_FORMAT, "input", "metadata ended before core PCM");
         }
-        return true;
+        const auto status = rebuilder.push_metadata({chunk, static_cast<std::size_t>(input.gcount())});
+        if (!status.ok()) { return status; }
     }
-
-private:
-    std::ifstream file_;
-    std::size_t channels_ = 6;
-    std::vector<float> interleaved_;
-};
+    return Status::success();
+}
 
 // ---------------------------------------------------------------------------
 // Overlapped frame pipeline
@@ -855,10 +734,7 @@ constexpr std::size_t kOutputRingDepth = 4;
 // One frame on its way from the bitstream stage to the DSP.
 struct JocJob {
     std::uint64_t index = 0;
-    std::vector<float> objects16;  // channel-major, 16 x 1536
-    oamd::OamdUpdate update;
-    bool has_update = false;
-    std::int64_t outer_offset = 0;
+    audio::ObjectAudioFrame audio;
     unsigned objects = 0;  // for the per-frame trace event
     double clipgain = 0.0;
 };
@@ -870,6 +746,7 @@ struct OutputJob {
     std::vector<double> dsp;  // interleaved render, the spool payload
     std::size_t dsp_frames = 0;
     std::vector<float> objects16;  // only when the ADM writer or --keep-raw needs it
+    std::vector<audio::BedChannel> fixed_bed;
     oamd::OamdUpdate update;
     bool has_update = false;
     std::int64_t outer_offset = 0;
@@ -1102,7 +979,7 @@ private:
 }  // namespace
 
 Status validate(const joc_task_config& raw, std::vector<joc_validation_issue>* issues,
-                std::uint32_t* error_count) {
+                std::uint32_t* error_count, const decoder::Decoder& backend) {
     const Settings cfg = normalise(raw);
     std::uint32_t errors = 0;
     auto fail = [&](joc_error code, const char* field, const std::string& message) {
@@ -1199,26 +1076,18 @@ Status validate(const joc_task_config& raw, std::vector<joc_validation_issue>* i
         warn(JOC_ERR_INVALID_CONFIG, "native_threads",
              "native_threads is clamped to the 15 JOC objects");
     }
-    // ffmpeg is needed exactly where the task shells out to it: unpacking a container,
-    // and decoding the core PCM when no bed is supplied.  An unresolvable executable is
-    // a hard error there, because the alternative is a run that fails inside the child
-    // process; an explicitly requested one that goes unused is only worth a note.
-    const bool elementary_stream_input =
-        ends_with(lower(cfg.input_path), ".eac3") || ends_with(lower(cfg.input_path), ".ec3");
-    const bool needs_ffmpeg =
-        !elementary_stream_input || (cfg.bed_path.empty() && !cfg.metadata_only);
-    if (cfg.ffmpeg_path.empty()) {
-        const std::string origin = cfg.ffmpeg_explicit ? " (--ffmpeg)" : "";
-        if (needs_ffmpeg) {
-            fail(JOC_ERR_LIBRARY_MISSING, "ffmpeg_path",
-                 "ffmpeg not found: '" + cfg.ffmpeg_reference + "'" + origin +
-                     " is not an executable file and is not on PATH; pass --ffmpeg PATH, set the "
-                     "FFMPEG environment variable, or supply an already decoded --bed PCM");
-        } else if (cfg.ffmpeg_explicit) {
-            warn(JOC_ERR_LIBRARY_MISSING, "ffmpeg_path",
-                 "ffmpeg not found: '" + cfg.ffmpeg_reference +
-                     "' (--ffmpeg); this task does not need ffmpeg, so the option is unused");
-        }
+    const decoder::ElementaryFile input(raw.input_path, raw.ffmpeg_path, raw.work_dir);
+    auto available = input.check();
+    if (available.ok() && !cfg.metadata_only) {
+        available = backend.check();
+    }
+    if (!available.ok()) {
+        fail(available.code(), available.stage().c_str(), available.message());
+    } else if (!input.needs_demux() && raw.ffmpeg_path && *raw.ffmpeg_path &&
+               (cfg.metadata_only || (raw.bed_path && *raw.bed_path)) &&
+               fs_utf8::find_executable(raw.ffmpeg_path).empty()) {
+        warn(JOC_ERR_LIBRARY_MISSING, "ffmpeg_path",
+             "ffmpeg not found; this task does not need ffmpeg, so the option is unused");
     }
     if (error_count != nullptr) {
         *error_count = errors;
@@ -1228,7 +1097,8 @@ Status validate(const joc_task_config& raw, std::vector<joc_validation_issue>* i
                                       std::to_string(errors) + " configuration error(s)");
 }
 
-Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_result* out) {
+Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_result* out,
+           decoder::Decoder& backend) {
     const Settings cfg = normalise(raw);
     const auto started = Clock::now();
     telemetry::EventBus bus(sink);
@@ -1242,7 +1112,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
 
     std::vector<joc_validation_issue> issues;
     std::uint32_t error_count = 0;
-    const Status validated = validate(raw, &issues, &error_count);
+    const Status validated = validate(raw, &issues, &error_count, backend);
     for (const joc_validation_issue& issue : issues) {
         if (issue.severity >= 2u) {
             bus.error(issue.code, issue.field, issue.message);
@@ -1269,81 +1139,17 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
     }
 
     const auto decode_started = Clock::now();
-    std::string temp_dir;
-    std::string eac3_path = cfg.input_path;
-    const std::string lowered = lower(cfg.input_path);
-    if (!ends_with(lowered, ".eac3") && !ends_with(lowered, ".ec3")) {
-        temp_dir = create_temp_dir(cfg);
-        // Joined as a path rather than with a separator character: a hard-coded
-        // backslash names a file that can only ever exist on Windows, so on POSIX the
-        // child process wrote somewhere else while the checks below looked in vain.
-        eac3_path = fs_utf8::from_path(fs_utf8::to_path(temp_dir) / "input.eac3");
+    decoder::ElementaryFile source(raw.input_path, raw.ffmpeg_path, raw.work_dir);
+    if (source.needs_demux()) {
         bus.stage(JOC_STAGE_INPUT, "extracting the E-AC-3 elementary stream");
-        const io::ProcessResult extracted = [&] {
-            io::ProcessResult result;
-            run_process({cfg.ffmpeg_path, "-hide_banner", "-loglevel", "error", "-y", "-i",
-                         cfg.input_path, "-map", "0:a:0", "-vn", "-c:a", "copy", "-f", "eac3",
-                         eac3_path},
-                        &result);
-            return result;
-        }();
-        if (!fs_utf8::exists(eac3_path)) {
-            return finalize_with_error(JOC_ERR_INPUT_FORMAT, "input",
-                                       "ffmpeg could not extract E-AC-3: " +
-                                           (extracted.output.empty() ? "no output"
-                                                                     : extracted.output));
-        }
     }
-
-    // The stream itself decides how many channels the decoded bed has; the same
-    // answer feeds the ffmpeg decode below and the bed reader.
-    const int stream_config_idx = probe_config_idx(eac3_path);
-    const int stream_core_channels =
-        stream_config_idx >= 0
-            ? static_cast<int>(::joc::joc::num_channels_for_config(
-                  static_cast<std::uint32_t>(stream_config_idx)))
-            : static_cast<int>(JOC_CORE_CHANNELS);
-    const std::size_t stream_bed_channels =
-        stream_core_channels == JOC_MAX_CORE_CHANNELS ? 8u : 6u;
-
-    std::string bed_path = cfg.bed_path;
-    if (bed_path.empty() && !cfg.metadata_only) {
-        if (temp_dir.empty()) {
-            temp_dir = create_temp_dir(cfg);
-        }
-        bed_path = fs_utf8::from_path(fs_utf8::to_path(temp_dir) / "core_f32le.raw");
-        // A 7-channel program decodes to 8 bed channels; -ac 6 would downmix
-        // 5.1.2/7.1 into 5.1 and drop the extra pair, and -ac 8 would remap
-        // 5.1.2 into 7.1, so the native decoder layout is what we want there.
-        const bool native_bed = stream_core_channels == JOC_MAX_CORE_CHANNELS;
-        bus.stage(JOC_STAGE_DECODE, native_bed
-                                        ? "decoding the core PCM with ffmpeg (native layout)"
-                                        : "decoding the 5.1 core PCM with ffmpeg");
-        std::vector<std::string> argv = {cfg.ffmpeg_path, "-hide_banner", "-loglevel", "error", "-y",
-                                         "-i", eac3_path};
-        argv.insert(argv.end(), {"-map", "0:a:0", "-vn"});
-        if (!native_bed) {
-            argv.insert(argv.end(), {"-ac", "6"});
-        }
-        argv.insert(argv.end(), {"-ar", "48000", "-c:a", "pcm_f32le", "-f", "f32le", bed_path});
-        argv.insert(argv.begin() + 4, {"-drc_scale", fmt("%.10g", cfg.drc_scale)});
-        if (cfg.target_level != 0) {
-            argv.insert(argv.begin() + 4, {"-target_level", std::to_string(cfg.target_level)});
-        }
-        io::ProcessResult decoded;
-        const Status status = io::run_process(argv, &decoded);
-        if (!status.ok()) {
-            return finalize_with_error(JOC_ERR_INPUT_FORMAT, "decode",
-                                       "ffmpeg could not decode the core PCM: " + decoded.output);
-        }
+    const auto prepared = source.prepare();
+    if (!prepared.ok()) {
+        return finalize_with_error(prepared.code(), prepared.stage(), prepared.message());
     }
-    if (!bed_path.empty() && !fs_utf8::exists(bed_path)) {
-        return finalize_with_error(JOC_ERR_INPUT_NOT_FOUND, "bed_path",
-                                   "core PCM not found: " + bed_path);
-    }
-    const double t_decode = std::chrono::duration<double>(Clock::now() - decode_started).count();
-
-    std::uint64_t total_frames = count_frames(eac3_path);
+    const auto& eac3_path = source.path();
+    const auto input_frames = count_frames(eac3_path);
+    std::uint64_t total_frames = input_frames;
     if (total_frames == 0u) {
         return finalize_with_error(JOC_ERR_INPUT_FORMAT, "input", "no E-AC-3 frames found");
     }
@@ -1369,12 +1175,8 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
             out->input_frames = total_frames;
             out->duration_sec = static_cast<double>(total_frames) *
                                 static_cast<double>(JOC_FRAME_SAMPLES) / 48000.0;
-            out->t_decode_bed = t_decode;
+            out->t_decode_bed = std::chrono::duration<double>(Clock::now() - decode_started).count();
             out->t_total = std::chrono::duration<double>(Clock::now() - started).count();
-        }
-        if (!temp_dir.empty()) {
-            std::error_code ignored;
-            fs::remove_all(fs_utf8::to_path(temp_dir), ignored);
         }
         bus.emit(JOC_EV_TASK_COMPLETED, JOC_STAGE_DONE, JOC_LOG_INFO,
                  fmt("metadata only: %llu frames",
@@ -1382,18 +1184,30 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         return Status::success();
     }
 
-    const float gain = static_cast<float>(std::pow(10.0, cfg.gain_db / 20.0));
-    ejoc_renderer_handle rebuilder = ejoc_renderer_create();
-    if (rebuilder == nullptr) {
-        return finalize_with_error(JOC_ERR_OUT_OF_MEMORY, "joc", "cannot create the JOC kernel");
+    rebuild::Rebuilder rebuilder;
+    auto setup = rebuilder.open({cfg.gain_db, cfg.native_threads, cfg.object_delay_samples,
+                                 cfg.duration_frames, /*lock_initial_phase=*/true});
+    std::ifstream input = fs_utf8::open_input(eac3_path);
+    if (!input) {
+        return finalize_with_error(JOC_ERR_INPUT_NOT_FOUND, "input",
+                                   "cannot open the E-AC-3 stream: " + eac3_path);
     }
-    struct KernelGuard {
-        ejoc_renderer_handle handle;
-        ~KernelGuard() { ejoc_renderer_destroy(handle); }
-    } guard{rebuilder};
-    if (cfg.native_threads != 0u) {
-        ejoc_renderer_set_threads(rebuilder, cfg.native_threads);
+    if (setup.ok()) { setup = read_metadata(input, rebuilder); }
+    if (!setup.ok()) {
+        return finalize_with_error(setup.code(), setup.stage(), setup.message());
     }
+
+    bus.stage(JOC_STAGE_DECODE, "opening the aligned core PCM stream");
+    struct DecoderGuard {
+        decoder::Decoder& backend;
+        ~DecoderGuard() { backend.close(); }
+    } guard{backend};
+    const auto opened = backend.open({eac3_path, rebuilder.layout(), input_frames,
+                                      cfg.drc_scale, cfg.target_level, cfg.duration_frames});
+    if (!opened.ok()) {
+        return finalize_with_error(opened.code(), opened.stage(), opened.message());
+    }
+    const double t_decode = std::chrono::duration<double>(Clock::now() - decode_started).count();
 
     ::joc::speaker::SpeakerStep speaker;
     bool bed_positions_ready = false;
@@ -1555,17 +1369,6 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         }
     }
 
-    BedSource bed;
-    if (!bed.open(bed_path, stream_bed_channels)) {
-        return finalize_with_error(JOC_ERR_INPUT_NOT_FOUND, "bed_path",
-                                   "cannot open the core PCM: " + bed_path);
-    }
-    std::ifstream input = fs_utf8::open_input(eac3_path);
-    if (!input) {
-        return finalize_with_error(JOC_ERR_INPUT_NOT_FOUND, "input",
-                                   "cannot open the E-AC-3 stream: " + eac3_path);
-    }
-
     double dsp_seconds = 0.0;
     double write_seconds = 0.0;        // the writer thread's own write time
     double write_setup_seconds = 0.0;  // the caller's share of the same stage
@@ -1576,11 +1379,6 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
     double peak = 0.0;
     std::uint64_t over_unity = 0;
     std::uint64_t processed = 0;
-    ::joc::eac3::FrameReader reader;
-    std::vector<char> chunk(kReadChunk);
-    std::vector<float> bed5;
-    std::vector<float> lfe;
-    std::vector<float> objects16;
 
     FrameRing<JocJob> joc_ring(kBitstreamRingDepth);
     FrameRing<OutputJob> output_ring(kOutputRingDepth);
@@ -1590,359 +1388,33 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
     std::thread producer;
     std::thread writer;
     StageJoiner joiner(&joc_ring, &output_ring, &stop, &producer, &writer);
-    // Metadata the JOC stage had to work around, counted there and reported after
-    // the stages join: frames with no JOC payload, frames whose declared object
-    // count was clamped to 15, and frames whose syncframe carried a second EMDF
-    // container that is not this frame's JOC metadata.
-    std::uint64_t missing_joc_frames = 0;
-    std::uint64_t truncated_joc_frames = 0;
-    std::uint64_t objects_clamped_frames = 0;
-    std::uint64_t bad_parameter_band_frames = 0;
-    std::uint64_t bad_offset_ts_frames = 0;
-    std::uint64_t trailing_data_frames = 0;
-    std::uint64_t extra_container_frames = 0;
-    std::uint64_t chanmap_pair_mismatch_frames = 0;
-    std::uint64_t bed_mask_mismatch_frames = 0;
-
-    // ---- stage 1: the bitstream, on its own thread ------------------------ //
-    // The serial loop's read/decode/JOC section, verbatim apart from its error
-    // paths: it records failures instead of returning, because the calling
-    // thread owns the return value, the result struct and the event sink.
+    // ---- stage 1: read aligned PCM and metadata, then rebuild objects ---- //
     producer = std::thread([&]() {
         std::uint64_t produced = 0;
-        bool stream_done = false;
         double seconds = 0.0;
         JocJob job;
-        // Audio-frame assembly state (kept across chunk reads).
-        std::vector<::joc::eac3::Frame> group;
-        ::joc::eac3::Frame group_core;
-        bool group_has_core = false;
-        bool group_has_dependent = false;
-        bool group_has_chanmap = false;
-        bool group_has_joc = false;
-        std::uint16_t group_chanmap = 0;
-        joc_frame_params group_params{};
-        std::vector<::joc::oamd::BedAssignment> group_bed_assignments;
-        ::joc::joc::BedPlan plan;
-        bool plan_ready = false;
-        int resolved_core_channels = 0;
+        audio::CorePcmFrame pcm;
         try {
-            while (!stream_done && !stop.requested()) {
-                auto stage_started = Clock::now();
-
-                // Emits the audio frame the group has accumulated so far.
-                auto emit_group = [&]() -> Status {
-                    const bool has_joc = group_has_joc;
-                    joc_frame_params params = group_params;
-                    const bool has_core = group_has_core;
-                    const eac3::Frame core_header = group_core;
-                    const bool has_dependent = group_has_dependent;
-                    const bool has_chanmap = group_has_chanmap;
-                    const std::uint16_t chanmap = group_chanmap;
-                    std::vector<::joc::oamd::BedAssignment> assignments =
-                        std::move(group_bed_assignments);
-                    group.clear();
-                    group_has_core = false;
-                    group_has_dependent = false;
-                    group_has_chanmap = false;
-                    group_has_joc = false;
-                    group_chanmap = 0;
-                    group_params = joc_frame_params{};
-                    group_bed_assignments.clear();
-
-                    if (has_joc) {
-                        if (params.status == JOC_FRAME_STATUS_OK) {
-                            std::string error;
-                            ::joc::joc::CrossLayerNotes notes;
-                            const Status checked = ::joc::joc::check_cross_layer(
-                                params, has_core ? &core_header : nullptr, has_core, has_dependent,
-                                has_chanmap, chanmap,
-                                assignments.empty() ? nullptr : &assignments, &error, &notes);
-                            if (!checked.ok()) {
-                                return Status::fail(checked.code(), checked.stage(),
-                                                    error.empty() ? checked.message() : error);
-                            }
-                            if (notes.chanmap_pair_mismatch) {
-                                ++chanmap_pair_mismatch_frames;
-                            }
-                            if (notes.bed_mask_mismatch) {
-                                ++bed_mask_mismatch_frames;
-                            }
-                        }
-                        if (params.objects_clamped != 0u) {
-                            ++objects_clamped_frames;
-                        }
-                        switch (params.status) {
-                        case JOC_FRAME_STATUS_BAD_PARAMETER_BAND:
-                            ++bad_parameter_band_frames;
-                            break;
-                        case JOC_FRAME_STATUS_BAD_OFFSET_TS:
-                            ++bad_offset_ts_frames;
-                            break;
-                        case JOC_FRAME_STATUS_TRAILING_DATA:
-                            ++trailing_data_frames;
-                            break;
-                        case JOC_FRAME_STATUS_TRUNCATED:
-                            ++truncated_joc_frames;
-                            break;
-                        default:
-                            break;
-                        }
-                    } else {
-                        ++missing_joc_frames;
-                    }
-                    if (!plan_ready) {
-                        if (stream_config_idx < 0) {
-                            return Status::fail(JOC_ERR_EMDF_TRANSPORT, "emdf",
-                                                "no_contiguous_joc_container: the input carries "
-                                                "no JOC EMDF container in any audio frame");
-                        }
-                        const Status planned = ::joc::joc::compute_bed_plan(
-                            has_core ? &core_header : nullptr, has_core, has_dependent,
-                            has_chanmap, chanmap,
-                            static_cast<std::uint8_t>(stream_config_idx), &plan);
-                        if (!planned.ok()) {
-                            return planned;
-                        }
-                        resolved_core_channels = stream_core_channels;
-                        plan_ready = true;
-                    }
-                    if (!has_joc) {
-                        ::joc::joc::make_silent_frame_params(&params);
-                    }
-                    params.dmx_config_idx = static_cast<std::uint8_t>(stream_config_idx);
-                    params.n_channels = static_cast<std::uint8_t>(resolved_core_channels);
-                    if (!bed.read_frame(produced, resolved_core_channels, plan, &bed5, &lfe)) {
-                        return Status::fail(JOC_ERR_INPUT_FORMAT, "bed_path",
-                                            "core PCM ended before frame " +
-                                                std::to_string(produced));
-                    }
-                    std::string dsp_error;
-                    const Status rebuilt = ::joc::joc::rebuild_objects16(
-                        rebuilder, params, bed5.data(), lfe.data(),
-                        static_cast<std::uint32_t>(resolved_core_channels), has_joc, gain,
-                        &objects16, &dsp_error);
-                    if (!rebuilt.ok()) {
-                        return Status::fail(rebuilt.code(), "joc", dsp_error);
-                    }
-                    job.index = produced;
-                    job.objects = params.n_objects;
-                    job.clipgain = params.clipgain;
-                    job.objects16.swap(objects16);
-                    // The clock stops before the handoff, so the stage's number is
-                    // its own work (including the chunk read) and never the time it
-                    // spent waiting for the DSP to make room in the ring.
-                    seconds +=
-                        std::chrono::duration<double>(Clock::now() - stage_started).count();
-                    if (!joc_ring.push(&job)) {
-                        return Status::fail(JOC_ERR_STATE, "output",
-                                            "the output ring closed while rendering");
-                    }
-                    ++produced;
-                    stage_started = Clock::now();
-                    return Status::success();
-                };
-                input.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
-                const std::streamsize got = input.gcount();
-                if (got > 0) {
-                    reader.push(reinterpret_cast<const std::uint8_t*>(chunk.data()),
-                                static_cast<std::size_t>(got));
-                } else {
-                    reader.finish();
-                    stream_done = true;
+            while (produced < total_frames && !stop.requested()) {
+                const auto stage_started = Clock::now();
+                auto status = read_metadata(input, rebuilder);
+                bool eof = false;
+                if (status.ok()) { status = backend.read(pcm, eof); }
+                if (status.ok() && eof) {
+                    status = Status::fail(JOC_ERR_INPUT_FORMAT, "decode", "early core PCM EOF");
                 }
-                for (;;) {
-                    ::joc::eac3::Frame frame;
-                    const ::joc::eac3::FrameReader::Next state = reader.next(&frame);
-                    if (state == ::joc::eac3::FrameReader::Next::End) {
-                        break;
-                    }
-                    if (state == ::joc::eac3::FrameReader::Next::Fail) {
-                        failures.record(produced, StageRank::kJoc, reader.error(), "eac3_transport",
-                                        reader.error_message());
-                        stream_done = true;
-                        break;
-                    }
-                    if (produced >= total_frames) {
-                        stream_done = true;
-                        break;
-                    }
-                    // A repeated (codec, strmtyp, substreamid) combination closes the
-                    // audio frame the group is holding.
-                    bool repeats = false;
-                    for (const ::joc::eac3::Frame& prior : group) {
-                        if (prior.same_stream(frame)) {
-                            repeats = true;
-                            break;
-                        }
-                    }
-                    if (repeats) {
-                        const Status emitted = emit_group();
-                        if (!emitted.ok()) {
-                            failures.record(produced, StageRank::kJoc, emitted.code(),
-                                            emitted.stage(), emitted.message());
-                            stream_done = true;
-                            break;
-                        }
-                        if (produced >= total_frames) {
-                            stream_done = true;
-                            break;
-                        }
-                    }
-                    ::joc::eac3::Frame header = frame;
-                    header.data = nullptr;
-                    header.size = 0;
-                    group.push_back(header);
-                    if (frame.codec == 0u || frame.strmtyp == 0u) {
-                        group_core = header;
-                        group_has_core = true;
-                    } else {
-                        group_has_dependent = true;
-                        if (frame.has_chanmap != 0u) {
-                            group_has_chanmap = true;
-                            group_chanmap = frame.chanmap;
-                        }
-                    }
-
-                    bool present = false;
-                    bool extra_container_ignored = false;
-                    ::joc::emdf::Container container;
-                    const Status found = ::joc::emdf::find_joc_emdf_optional(
-                        frame.data, frame.size, &present, &container,
-                        &::joc::joc::score_container_as_joc, &extra_container_ignored);
-                    if (extra_container_ignored) {
-                        ++extra_container_frames;
-                    }
-                    if (!found.ok()) {
-                        failures.record(produced, StageRank::kJoc, found.code(), found.stage(),
-                                        "frame " + std::to_string(produced) + ": " +
-                                            found.message());
-                        stream_done = true;
-                        break;
-                    }
-                    if (!present || container.find(::joc::emdf::kIdJoc) == nullptr) {
-                        continue;
-                    }
-                    joc_frame_params params{};
-                    const Status parsed = ::joc::joc::parse_eac3_frame(frame.data, frame.size,
-                                                                       &params, &container, nullptr);
-                    if (!parsed.ok()) {
-                        failures.record(produced, StageRank::kJoc, parsed.code(), parsed.stage(),
-                                        "frame " + std::to_string(produced) + ": " +
-                                            parsed.message());
-                        stream_done = true;
-                        break;
-                    }
-                    group_params = params;
-                    group_has_joc = true;
-                    job.update = ::joc::oamd::OamdUpdate{};
-                    job.has_update = false;
-                    job.outer_offset = 0;
-                    if (const ::joc::emdf::Payload* payload = container.find(::joc::emdf::kIdOamd)) {
-                        std::vector<std::uint8_t> bytes;
-                        const Status extracted = ::joc::emdf::extract_payload_bytes(
-                            frame.data, frame.size, *payload, &bytes);
-                        if (!extracted.ok()) {
-                            failures.record(produced, StageRank::kJoc, extracted.code(),
-                                            extracted.stage(), extracted.message());
-                            stream_done = true;
-                            break;
-                        }
-                        // The speaker, binaural and ADM paths consume the full per-object
-                        // block state (multi-block and every declared object); the legacy
-                        // stream/ADM single-block view only needs the slot fields.
-                        const bool full_metadata_state =
-                            speaker_enabled || binaural_enabled || adm_enabled;
-                        const Status oamd =
-                            full_metadata_state
-                                ? ::joc::oamd::parse_id11_state(bytes.data(), bytes.size(),
-                                                               &job.update)
-                                : ::joc::oamd::parse_id11(bytes.data(), bytes.size(),
-                                                          &job.update);
-                        if (!oamd.ok()) {
-                            failures.record(produced, StageRank::kJoc, oamd.code(), oamd.stage(),
-                                            "frame " + std::to_string(produced) + ": " +
-                                                oamd.message());
-                            stream_done = true;
-                            break;
-                        }
-                        job.has_update = true;
-                        job.outer_offset = static_cast<std::int64_t>(payload->sample_offset);
-                        const Status bed_ok = ::joc::oamd::parse_id11_bed_assignments(
-                            bytes.data(), bytes.size(), &group_bed_assignments);
-                        if (bed_ok.ok() && !bed_positions_ready &&
-                            !group_bed_assignments.empty()) {
-                            const ::joc::joc::BedLayout bed_layout =
-                                ::joc::joc::resolve_bed_layout(
-                                    group_bed_assignments,
-                                    job.update.content_bed && !job.update.content_isf &&
-                                        !job.update.content_dynamic);
-                            if (bed_layout.present) {
-                                bed_positions_ready = true;
-                                bus.emit(JOC_EV_RENDERER_INITIALIZED, JOC_STAGE_RENDER,
-                                         JOC_LOG_INFO,
-                                         fmt("bed layout: %s (%u bed channels)",
-                                             bed_layout.name[0] != '\0'
-                                                 ? bed_layout.name : "custom",
-                                             static_cast<unsigned>(
-                                                 bed_layout.channels.size())));
-                                if (bed_layout.bed_only) {
-                                    // bed 声道是固定通道：OAMD 不给位置，方位由声明的 bed 布局给出。
-                                    for (std::size_t slot = 0;
-                                         slot < bed_layout.channels.size() &&
-                                         slot < static_cast<std::size_t>(::joc::oamd::kObjects);
-                                         ++slot) {
-                                        const ::joc::joc::BedChannel channel =
-                                            bed_layout.channels[slot];
-                                        double xyz[3] = {0.0, 0.0, 0.0};
-                                        if (::joc::joc::bed_channel_adm_position(channel, xyz)) {
-                                            trajectory.set_fixed_position(
-                                                static_cast<int>(slot) + 1, xyz[0], xyz[1],
-                                                xyz[2]);
-                                            if (binaural_enabled) {
-                                                binaural.set_fixed_position(
-                                                    static_cast<int>(slot) + 1, xyz);
-                                            }
-                                            if (rosella_enabled) {
-                                                rosella.set_fixed_position(
-                                                    static_cast<int>(slot) + 1, xyz);
-                                            }
-                                        }
-                                        if (!speaker_enabled) {
-                                            continue;
-                                        }
-                                        // 目标布局有同名扬声器时直连该声道，否则按标准方位声像。
-                                        std::uint16_t q15[3] = {0, 0, 0};
-                                        if (!::joc::joc::layout_bed_anchor(
-                                                speaker.layout.out_ch_config, channel, q15) &&
-                                            !::joc::joc::bed_channel_q15(channel, q15)) {
-                                            continue;
-                                        }
-                                        speaker.bed_override[slot] = true;
-                                        for (int axis = 0; axis < ::joc::oamd::kAxes; ++axis) {
-                                            speaker.bed_positions[slot][axis] = q15[axis];
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        if (!bed_ok.ok()) {
-                            failures.record(produced, StageRank::kJoc, bed_ok.code(),
-                                            bed_ok.stage(), bed_ok.message());
-                            stream_done = true;
-                            break;
-                        }
-                    }
+                if (status.ok()) { status = rebuilder.rebuild(pcm, job.audio); }
+                if (!status.ok()) {
+                    failures.record(produced, StageRank::kJoc, status.code(), status.stage(),
+                                    "frame " + std::to_string(produced) + ": " + status.message());
+                    break;
                 }
-                // The final frame of an input that ends exactly on a group boundary
-                // has already been emitted above.
-                if (stream_done && !group.empty() && produced < total_frames) {
-                    const Status emitted = emit_group();
-                    if (!emitted.ok()) {
-                        failures.record(produced, StageRank::kJoc, emitted.code(),
-                                        emitted.stage(), emitted.message());
-                    }
-                }
+                job.index = job.audio.pts_samples / job.audio.frame_samples;
+                job.objects = rebuilder.stats().last_object_count;
+                job.clipgain = rebuilder.stats().last_clipgain;
+                seconds += std::chrono::duration<double>(Clock::now() - stage_started).count();
+                if (!joc_ring.push(&job)) { break; }
+                ++produced;
             }
         } catch (...) {
             // On the calling thread this would have propagated out of run(); on a
@@ -1981,6 +1453,13 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
                                                                    sizeof(float)));
                 }
                 if (adm_enabled && !job.objects16.empty()) {
+                    for (std::size_t i = 0; i < job.fixed_bed.size(); ++i) {
+                        double xyz[3]{};
+                        if (joc::bed_channel_adm_position(job.fixed_bed[i], xyz)) {
+                            trajectory.set_fixed_position(static_cast<int>(i) + 1,
+                                                          xyz[0], xyz[1], xyz[2]);
+                        }
+                    }
                     trajectory.submit_frame(static_cast<std::int64_t>(job.index),
                                             job.has_update ? &job.update : nullptr,
                                             job.outer_offset);
@@ -2061,6 +1540,47 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
                      static_cast<unsigned long long>(frame.index),
                      static_cast<unsigned>(frame.objects), frame.clipgain));
 
+        // Translate the shared scene at the boundary of the existing renderers.
+        // Only the writer touches the ADM trajectory, including fixed positions.
+        pending.fixed_bed.clear();
+        auto& audio = frame.audio;
+        oamd::OamdUpdate update;
+        if (audio.metadata) {
+            update = oamd::make_update(std::move(*audio.metadata));
+            if (!bed_positions_ready) {
+                const auto bed = joc::scene_bed_layout(update.frame_state.program);
+                if (bed.present) {
+                    bed_positions_ready = true;
+                    bus.emit(JOC_EV_RENDERER_INITIALIZED, JOC_STAGE_RENDER, JOC_LOG_INFO,
+                             fmt("bed layout: %s (%u bed channels)",
+                                 *bed.name ? bed.name : "custom",
+                                 static_cast<unsigned>(bed.channels.size())));
+                }
+                if (bed.bed_only) {
+                    for (std::size_t slot = 0; slot < bed.channels.size() &&
+                                               slot < JOC_MAX_OBJECTS; ++slot) {
+                        const auto channel = bed.channels[slot];
+                        if (adm_enabled) {
+                            pending.fixed_bed.push_back(channel);
+                        } else if (speaker_enabled) {
+                            auto* q15 = speaker.bed_positions[slot];
+                            speaker.bed_override[slot] = joc::layout_bed_anchor(
+                                speaker.layout.out_ch_config, channel, q15) ||
+                                joc::bed_channel_q15(channel, q15);
+                        } else {
+                            double xyz[3]{};
+                            if (joc::bed_channel_adm_position(channel, xyz)) {
+                                const int id = static_cast<int>(slot) + 1;
+                                if (rosella_enabled) { rosella.set_fixed_position(id, xyz); }
+                                else { binaural.set_fixed_position(id, xyz); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        const auto* metadata = audio.metadata ? &update : nullptr;
+
         // The DSP and the output write are timed apart: the DSP dominates the
         // frame loop, so charging it to the write made that number meaningless.
         double frame_dsp_seconds = 0.0;
@@ -2071,7 +1591,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
             if (speaker_enabled) {
                 std::string speaker_error;
                 const Status stepped = ::joc::speaker::step(
-                    &speaker, frame.objects16, frame.has_update ? &frame.update : nullptr,
+                    &speaker, audio.pcm_planar, metadata,
                     &speaker_error);
                 if (!stepped.ok()) {
                     failures.record(frame.index, StageRank::kDsp, stepped.code(), "render",
@@ -2081,17 +1601,17 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
             } else {
                 const Status submitted =
                     rosella_enabled
-                        ? rosella.submit_frame(frame.objects16.data(),
-                                               frame.has_update ? &frame.update : nullptr,
+                        ? rosella.submit_frame(audio.pcm_planar.data(),
+                                               metadata,
                                                static_cast<std::int64_t>(frame.index),
-                                               frame.outer_offset,
-                                               static_cast<std::int64_t>(cfg.object_delay_samples))
-                        : binaural.submit_frame(frame.objects16.data(),
-                                                frame.has_update ? &frame.update : nullptr,
+                                               audio.outer_offset,
+                                               static_cast<std::int64_t>(audio.object_delay_samples))
+                        : binaural.submit_frame(audio.pcm_planar.data(),
+                                                metadata,
                                                 static_cast<std::int64_t>(frame.index),
-                                                frame.outer_offset,
+                                                audio.outer_offset,
                                                 static_cast<std::int64_t>(
-                                                    cfg.object_delay_samples));
+                                                    audio.object_delay_samples));
                 if (!submitted.ok()) {
                     failures.record(frame.index, StageRank::kDsp, submitted.code(), "render",
                                     "frame " + std::to_string(frame.index) + ": " +
@@ -2118,14 +1638,14 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         pending.outer_offset = 0;
         if (adm_enabled) {
             // objects16 goes straight into the BWF, so the writer owns it now.
-            pending.objects16.swap(frame.objects16);
-            pending.update = frame.update;
-            pending.has_update = frame.has_update;
-            pending.outer_offset = frame.outer_offset;
+            pending.objects16.swap(audio.pcm_planar);
+            pending.update = std::move(update);
+            pending.has_update = metadata != nullptr;
+            pending.outer_offset = audio.outer_offset;
         } else {
             if (raw_objects.is_open()) {
                 // --keep-raw interleaves objects16 for every operation.
-                pending.objects16.swap(frame.objects16);
+                pending.objects16.swap(audio.pcm_planar);
             }
             if (speaker_enabled) {
                 pending.dsp = speaker.output;
@@ -2202,43 +1722,44 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
     // frames and join it.  Every in-loop write is finished before the finalize
     // (tail flush, spool -> WAV, SHA-256, report) looks at the output.
     joiner.shutdown(false);
-    if (missing_joc_frames != 0u) {
-        bus.warning(std::to_string(missing_joc_frames) +
-                    " audio frame(s) carried no JOC payload; their core PCM was passed "
-                    "through (8 core planes, 1217-sample delay)");
+    const auto& stats = rebuilder.stats();
+    if (stats.missing_joc_frames != 0u) {
+        bus.warning(std::to_string(stats.missing_joc_frames) +
+                    " audio frame(s) carried no JOC payload; delayed core before initial "
+                    "lock, previous matrices held after lock");
     }
-    if (objects_clamped_frames != 0u) {
-        bus.warning(std::to_string(objects_clamped_frames) +
+    if (stats.objects_clamped_frames != 0u) {
+        bus.warning(std::to_string(stats.objects_clamped_frames) +
                     " audio frame(s) declared more than 15 objects; the count was clamped "
                     "to 15 and the frame took the invalid-frame path");
     }
-    if (bad_parameter_band_frames != 0u) {
-        bus.warning(std::to_string(bad_parameter_band_frames) +
+    if (stats.bad_parameter_band_frames != 0u) {
+        bus.warning(std::to_string(stats.bad_parameter_band_frames) +
                     " audio frame(s) declared an unknown JOC parameter-band count; the "
                     "frame took the invalid-frame path");
     }
-    if (bad_offset_ts_frames != 0u) {
-        bus.warning(std::to_string(bad_offset_ts_frames) +
+    if (stats.bad_offset_ts_frames != 0u) {
+        bus.warning(std::to_string(stats.bad_offset_ts_frames) +
                     " audio frame(s) carried an invalid JOC offset_ts value; the frame "
                     "took the invalid-frame path");
     }
-    if (trailing_data_frames != 0u) {
-        bus.warning(std::to_string(trailing_data_frames) +
+    if (stats.trailing_data_frames != 0u) {
+        bus.warning(std::to_string(stats.trailing_data_frames) +
                     " audio frame(s) carried JOC data after the byte-alignment padding; "
                     "the frame took the invalid-frame path");
     }
-    if (truncated_joc_frames != 0u) {
-        bus.warning(std::to_string(truncated_joc_frames) +
+    if (stats.truncated_joc_frames != 0u) {
+        bus.warning(std::to_string(stats.truncated_joc_frames) +
                     " audio frame(s) carried a JOC payload that ends inside joc_data; "
                     "the frame took the invalid-frame path and held the previous matrices");
     }
-    if (extra_container_frames != 0u) {
-        bus.warning(std::to_string(extra_container_frames) +
+    if (stats.extra_container_frames != 0u) {
+        bus.warning(std::to_string(stats.extra_container_frames) +
                     " audio frame(s) carried a second EMDF container; the container whose OAMD "
                     "and JOC payloads share a group id (and whose JOC payload parses) was used");
     }
-    if (chanmap_pair_mismatch_frames != 0u) {
-        bus.warning(std::to_string(chanmap_pair_mismatch_frames) +
+    if (stats.chanmap_pair_mismatch_frames != 0u) {
+        bus.warning(std::to_string(stats.chanmap_pair_mismatch_frames) +
                     " audio frame(s): the chanmap declares a different extra pair than "
                     "joc_dmx_config_idx; the bed mapping follows the chanmap");
     }
@@ -2431,10 +1952,6 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
     if (speaker.handle != nullptr) {
         ejoc_speaker_renderer_destroy(speaker.handle);
         speaker.handle = nullptr;
-    }
-    if (!temp_dir.empty()) {
-        std::error_code ignored;
-        fs::remove_all(fs_utf8::to_path(temp_dir), ignored);
     }
     bus.emit(JOC_EV_OUTPUT_FINALIZED, JOC_STAGE_OUTPUT, JOC_LOG_INFO,
              fmt("%s (%llu bytes, sha256 %s)", cfg.output_path.c_str(),

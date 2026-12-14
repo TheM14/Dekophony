@@ -93,7 +93,7 @@ joc_cli input.eac3 --metadata-only --print-metadata summary   # 只解析并打�
 
 **与上游参数的差异**：`--backend python` 与 metadata sidecar（`--metadata-dir`/
 `--metadata-cache`/`--metadata-backend sidecar`）在本构建中不可用，给出时立刻报错并说明原因，
-而不是静默忽略。本构建额外提供 `--bed`（已解码的 6 通道 float32 PCM，给出后不调用 ffmpeg
+而不是静默忽略。本构建额外提供 `--bed`（已解码的 6 或 8 通道交错 float32 PCM，给出后不调用 ffmpeg
 解码）、`--kernels`（滤波器组表路径）、`--work-dir`、`--report-json`、`--dry-run`、
 `--quiet`、`--rosella-filterbank`。
 
@@ -140,11 +140,13 @@ priority 尺寸预算、element 5 位置细化、ISF 基矩阵和 bed distribute
 
 ## 库集成
 
+C++20 可单独构建 [E-AC-3 Decoder](src/eac3_decoder/README.md) 和 [JOC Rebuilder](src/joc_rebuilder/README.md)。前者目前封装 FFmpeg 命令行，后者通过内存接收基础 PCM，输出[对象音频帧](docs/object-audio.md)。[重建数学](docs/joc-rebuilder-math.md)给出帧和子带定义、逐项公式、频带分配表和从输入到输出的算例。
+
 引擎与文件任务使用 `joc_core.h`：`joc_task_validate` / `joc_task_execute` 跑一个文件任务并
 通过回调返回状态事件，`joc_task_result` 给出帧数、峰值、字节数与 SHA-256。
 
 播放器或解码组件使用 `joc_stream.h`：调用方按自己的节奏推入 E-AC-3 字节与对应的核心 PCM
-（或已重建的 objects16），再拉取渲染后的 PCM；分块粒度任意，输出与文件任务逐字节一致。
+（或已重建的 objects16），再拉取渲染后的 PCM。两路输入可分块，结束时须在同一采样处对齐。若节目中途仅切换环绕相移标志，流接口按当前帧切换，文件任务沿用初始配置。
 
 ```c
 joc_stream_config config = {0};
@@ -167,7 +169,8 @@ joc_stream_destroy(stream);
 
 ```text
 include/     公共 C ABI：joc_core.h（引擎/文件任务）、joc_stream.h（流式）、eac3joc_core.h（上游 ABI）
-src/         实现：eac3_transport、emdf、joc_bitstream、joc_core、oamd、timeline、speaker、
+include/joc/ 公共 C++20 接口和帧类型
+src/         eac3_decoder、eac3_transport、emdf、joc_bitstream、joc_rebuilder、oamd、timeline、speaker、
              binaural、hrtf、adm、io、telemetry、task、stream、api、cli、simd
 tests/       单元测试（CTest，自足，不需要外部素材）
 docs/        数学说明、双耳渲染流程与 SIMD 派发
@@ -203,14 +206,12 @@ ISF 压缩基系数与布局描述以查表方式提供：表数据写在生成�
 
 ### `joc_clipgain` 的施加方式
 
-`joc_clipgain` 在**分析端**直接作为分析标量 `g`（`g = 2^(x−4)·(1 + y/32)`，8 bit 字段
-`x:3 | y:5`，值域 0.0625..15.75）乘在核心 bed 上，因此 clamp 处在增益**之后**
-（`clamp(IQMF·g_interp)`）。标量按帧保存在两个槽里：本帧前 256 个采样从上一帧值线性过渡、之后为
-常数，复位后的第一帧直接取新值。`g = 1` 时插值恒等，且 `clamp(x)·1 == clamp(x·1)`。LFE 走独立
-通路，但使用同一个完整 `g` 的逐点斜坡，并乘在 1217-sample 延迟之前。
+当前实现将 8 位字段拆成 3 位的 `x` 与 5 位的 `y`，计算帧目标 `g = 2^(x−4)·(1 + y/32)`，范围为 0.0625 至 15.75。
+复位后第一帧直接使用目标，此后每帧前 256 点从上一帧目标线性过渡。每个载体和 LFE 都在输入端逐点乘以这个增益。
+载体随后进入延迟与 QMF 处理，LFE 直接延迟 1217 点。正常输出在合成或延迟后钳位，再乘用户增益。
+时变增益不能移到合成后统一相乘。与规范印刷式的差异及数值示例见[重建数学第 3、9 节](docs/joc-rebuilder-math.md)。
 
-`object_delay_samples` 默认 **1473**，与既有实现的行为保持一致；它是可配置字段，改动它会
-改变 OAMD/ADM 时间对齐。上游调查认为该值应为 0，本项目为保持逐字节等价暂不改默认值。
+`object_delay_samples` 默认 **1473**，用于 OAMD 事件对齐。基础 PCM 保留一个音频块的起始偏移时，这一数值涵盖 256 点核心偏移与 1217 点重建延迟。测量条件见[重建数学第 11.2 节](docs/joc-rebuilder-math.md)。
 
 ### `joc_dmx_config_idx` 0..4
 
@@ -256,11 +257,10 @@ OAMD 与 JOC 载荷 groupid 相同且 ID14 能完整解析的优先，其次只�
 触发硬切：所有对象矩阵清零、每个对象的 previous 状态置零，核心声道数变化还清空 LFE 延迟环
 但保留 clipgain 斜坡状态。首个有效帧之前，渲染器输出核心 PCM 直通。
 
-音频帧内完全没有 JOC EMDF 时（例如编码器没写首帧元数据），该帧一律走直通路径：8 路核心平面
-L、R、C、LFE、Ls、Rs、(Lrs, Rrs) 按 identity 写入输出槽 0..7，每路延迟 1217 采样，槽 8..15
-保持零，8 平面历史照常推进。这类帧在统计里单独计数；不含 JOC 元数据（ID11 + ID14）的 E-AC-3
-输入不在支持范围。ID14 载荷在 `joc_data` 内提前结束的帧不属于这一类：它走上面的保持路径，
-在流接口统计里单独计数（`truncated_joc_frames`）。保持或直通期间没有新参数时，分析标量与 LFE 斜坡沿用当前保持的 clipgain。
+首个有效帧之前缺少 JOC EMDF 时，槽 0..7 依次承载 LFE、L、R、C、Ls、Rs 和额外两路，
+各自延迟 1217 点，空槽补零。已开始重建后缺帧则沿用上一帧末矩阵处理新声音。
+整条输入都缺少有效 JOC 时无法确定布局。载荷内部截断单独计入 `truncated_joc_frames`。
+时序、增益和错误恢复见[重建数学](docs/joc-rebuilder-math.md)。
 
 ## 许可
 

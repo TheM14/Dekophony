@@ -1,0 +1,36 @@
+cmake_minimum_required(VERSION 3.20)
+if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+    project(eac3_decoder LANGUAGES CXX)
+    option(JOC_BUILD_TESTS "Build the component tests" ON)
+    enable_testing()
+endif()
+include(../../cmake/JocNative.cmake)
+
+add_library(eac3_decoder STATIC
+    file_input.cpp
+    ../foundation/fs_utf8.cpp
+    ../io/process.cpp
+)
+joc_component(eac3_decoder)
+if(WIN32)
+    target_link_libraries(eac3_decoder PRIVATE shell32)
+endif()
+
+if(JOC_BUILD_TESTS)
+    add_executable(eac3_decoder_tests ../../tests/test_decoder.cpp)
+    joc_native_settings(eac3_decoder_tests)
+    target_link_libraries(eac3_decoder_tests PRIVATE eac3_decoder)
+    add_test(NAME decoder_pcm COMMAND eac3_decoder_tests)
+
+    find_program(JOC_TEST_FFMPEG ffmpeg)
+    if(JOC_TEST_FFMPEG)
+        add_test(NAME decoder_fixture COMMAND "${JOC_TEST_FFMPEG}"
+            -hide_banner -loglevel error -y -f lavfi
+            -i "aevalsrc=0.2*sin(2*PI*440*t)|0|0|0|0|0:s=48000:c=5.1(side)"
+            -frames:a 4 -c:a eac3 -b:a 640k decoder_fixture.eac3)
+        set_tests_properties(decoder_fixture PROPERTIES FIXTURES_SETUP encoded_pcm)
+        add_test(NAME decoder_ffmpeg COMMAND eac3_decoder_tests decoder_fixture.eac3)
+        set_tests_properties(decoder_ffmpeg PROPERTIES FIXTURES_REQUIRED encoded_pcm
+            ENVIRONMENT "FFMPEG=${JOC_TEST_FFMPEG}")
+    endif()
+endif()

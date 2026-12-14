@@ -1,37 +1,9 @@
-
 #pragma once
 
-#include <string>
-#include <utility>
-
+#include "joc/status.h"
 #include "joc_core.h"
 
 namespace joc {
-
-class Status {
-public:
-    Status() = default;
-
-    static Status success() { return Status(); }
-
-    static Status fail(joc_error code, std::string stage, std::string message) {
-        Status s;
-        s.code_ = code;
-        s.stage_ = std::move(stage);
-        s.message_ = std::move(message);
-        return s;
-    }
-
-    bool ok() const { return code_ == JOC_OK; }
-    joc_error code() const { return code_; }
-    const std::string& stage() const { return stage_; }
-    const std::string& message() const { return message_; }
-
-private:
-    joc_error code_ = JOC_OK;
-    std::string stage_ = "none";
-    std::string message_;
-};
 
 // Structured detail of the most recent failing call, as returned by
 // joc_last_error_detail().  It is one instance per thread across the whole
@@ -51,7 +23,7 @@ inline void record_error_detail(const Status& status) {
     last_error_detail.append(status.message());
 }
 
-// Stage names are kept as plain literals so that C++ and the Python frontend
+// Stage names used in status messages and error reports.
 namespace stage {
 inline constexpr const char* kFoundation = "foundation";
 inline constexpr const char* kEac3 = "eac3_transport";

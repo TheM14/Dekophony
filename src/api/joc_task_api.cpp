@@ -8,6 +8,7 @@
 #include "foundation/status.h"
 #include "joc_core.h"
 #include "task/task.h"
+#include "eac3_decoder/file_input.h"
 
 // task and whichever frontend wants to stop it (plan 29.1/29.2).
 struct joc_cancel_token {
@@ -17,6 +18,15 @@ struct joc_cancel_token {
 namespace {
 
 thread_local std::string g_task_detail;
+
+// Preserve the original C ABI for applications that do not inject a backend.
+std::unique_ptr<joc::decoder::Decoder> legacy_decoder(const joc_task_config& config) {
+    if (config.bed_path && *config.bed_path) {
+        return joc::decoder::make_pcm_reader(config.bed_path);
+    }
+    return joc::decoder::make_ffmpeg_decoder(config.ffmpeg_path ? config.ffmpeg_path : "",
+                                              config.work_dir ? config.work_dir : "");
+}
 
 joc_error finish_task(const joc::Status& status) {
     if (status.ok()) {
@@ -60,7 +70,7 @@ joc_error JOC_CALL joc_task_validate(const joc_task_config* config,
     }
     std::vector<joc_validation_issue> found;
     std::uint32_t errors = 0;
-    const joc::Status status = joc::task::validate(*config, &found, &errors);
+    const joc::Status status = joc::task::validate(*config, &found, &errors, *legacy_decoder(*config));
     if (count != nullptr) {
         *count = static_cast<std::uint32_t>(found.size());
     }
@@ -82,7 +92,8 @@ joc_error JOC_CALL joc_task_execute(const joc_task_config* config, const joc_eve
         out->struct_size = sizeof(joc_task_result);
         out->struct_version = JOC_TASK_RESULT_VERSION;
     }
-    const joc::Status status = joc::task::run(*config, sink, out);
+    auto backend = legacy_decoder(*config);
+    const joc::Status status = joc::task::run(*config, sink, out, *backend);
     if (!status.ok() && out != nullptr && out->status == 0u) {
         out->status = JOC_TASK_FAILED;
         out->error_code = static_cast<std::uint32_t>(status.code());

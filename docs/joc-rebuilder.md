@@ -1,0 +1,80 @@
+# JOC Rebuilder 接口
+
+[模块入口](../src/joc_rebuilder/README.md) · [公共头文件](../include/joc/rebuilder.h) · [重建数学](joc-rebuilder-math.md) · [对象帧](object-audio.md) · [基础 PCM](eac3-decoder.md)
+
+## 输入和输出
+
+`joc::rebuild::Rebuilder` 有两路输入。按原顺序提供裸 E-AC-3 同步帧字节，保留独立与依赖子流，以及码流已有的 AC-3 核心。组件自行定位 EMDF 容器，配对 ID14（重建矩阵）和 ID11（对象位置、属性、节目声明与时间）。第二路是 `audio::CorePcmFrame`。音频可以由任何解码器或内存数据源提供，必须可追溯到同一时间段。这个接口接收**含元数据的完整同步帧**，不接收 MP4 封装、孤立的 ID14 字段或已经渲染好的扬声器音频。
+
+每次 `rebuild` 成功都会交付一个 [`audio::ObjectAudioFrame`](object-audio.md)。它和对应的 PCM 输入共用相同的首采样编号。内部滤波已经造成时延，调用方不要再移动波形。当前解析器要求同一 EMDF 容器同时含有 ID11 和 ID14。整组没有这样的容器时 `metadata` 为空，找出多个候选但无法唯一选择时会报错。选定的 ID11 须可解析。重建只计算对象波形，位置和对象增益交给使用方。固定 15 个全频段槽与 1 路 LFE 不取决于输出设备或导出轨道布局。
+
+## 会话与顺序
+
+1. `open(const Options& = {})` 创建独立状态。再次调用会清除未消费字节、排队帧、滤波历史、序号和统计。禁止复制实例或并发操作同一实例。`open` 失败后须重新打开。
+2. `push_metadata(std::span<const std::uint8_t>)` 可以任意分块，调用结束后输入内存即可复用。同步帧的键是编码类型、子流类型和子流编号。遇到本组重复的键时，上一组结束，重复的那一帧属于下一组。本文把这样的一组音频数据称为一个音频帧。
+3. `layout()` 在首个可用的完整 JOC 组到达之前返回 `CoreLayout::Unknown`。仅此后才可据它启动文件解码器。开头截断的 ID14 即使带有配置号也不能决定布局。数量矛盾、不可映射或会话中途改变布局会报错。额外一对声道的身份冲突会计数，按实际声道映射工作。
+4. `ready()` 为真时，为队首组准备**下一帧** PCM。`rebuild(const CorePcmFrame&, ObjectAudioFrame&)` 先核对 48 kHz、布局、大小和 `pts_samples == stats().frames * 1536`。错误的 PCM 可更正后重试，队首和 DSP 历史不前移。成功后再消费下一帧。
+5. 输入结束调用 `finish_metadata()`，使最后一个没有后继同步帧的组也能入队，再循环读取直到 `ready()` 为假。重复结束安全，结束后不可追加。它只封闭元数据流，不会额外合成一帧。空输入不产生帧。有组却始终无完整 JOC 时返回 `JOC_ERR_EMDF_TRANSPORT`。最终应核对实际产出数和输入长度。
+6. 解析、跨层检查和内核处理失败后检查 `Status`，重新 `open` 才能恢复。未打开或没有就绪组时调用 `rebuild` 返回 `JOC_ERR_STATE`。析构释放内核和队列。
+
+推入整个长节目会积累尚未配对的元数据。连续使用时应一边推入一边消费。组件不保存整条 PCM。若 PCM 先到，先在调用方暂存。已有 C 流式入口的缓冲和渲染上限由 `Stream` 管理。
+
+| `Options` 字段 | 默认值 | 说明 |
+|---|---:|---|
+| `gain_db` | 0 | 输出幅度增益，有限且在 −200 到 200 dB 内。 |
+| `native_threads` | 0 | 内核自行选择，非零指定包含调用线程的总数，上限 15。 |
+| `object_delay_samples` | 1473 | 传给使用方的元数据补偿，单位为采样。C++ 接口可以显式写 0。原文件任务配置的 0 表示采用默认值。 |
+| `frame_limit` | 0 | 0 为不限，非零为输出前缀长度。达到上限即停止喂入。若前缀全是坏帧，仍需向后查找首个可靠布局。 |
+| `lock_initial_phase` | false | 同一布局内，默认随每个有效 ID14 选择环绕相移，与 C 流式入口一致。文件任务设为 true，沿用首个有效配置的相移选择，保持原有文件处理行为。 |
+
+`stats()` 返回只读引用。`frames`、`last_object_count`、`last_clipgain` 随成功输出更新，后两项是最近一次交给内核的参数。其他计数随解析提前更新，包括 OAMD 载荷数、缺帧、截断、对象数限制、参数带和时槽错误、多余数据、多容器及跨层不一致。重开或销毁实例会使先前引用失效。缺失 ID14 和载荷内部损坏并非一律致命，详见[数学说明](joc-rebuilder-math.md)中的状态表。
+
+## 连续调用示例
+
+示例接收一个从头开始的裸流和已知完整音频帧数。使用 `Decoder&` 方便演示实际连接，Rebuilder 库本身只需要 PCM 和码流。外层调用者负责释放解码器，下面的局部守卫负责关闭会话。
+
+```cpp
+#include "joc/eac3_decoder.h"
+#include "joc/rebuilder.h"
+#include <fstream>
+
+bool run(const std::string& path, std::uint64_t frames, joc::decoder::Decoder& decoder) {
+    std::ifstream input(path, std::ios::binary);  // 示例使用 ASCII 路径
+    joc::rebuild::Rebuilder r;
+    if (!input || !r.open().ok()) { return false; }
+    struct Guard {
+        joc::decoder::Decoder& d;
+        ~Guard() { d.close(); }
+    } guard{decoder};
+    std::uint8_t bytes[16384];
+    joc::audio::CorePcmFrame pcm;
+    joc::audio::ObjectAudioFrame objects;
+    bool opened = false;
+    for (;;) {
+        input.read(reinterpret_cast<char*>(bytes), sizeof(bytes));
+        if (input.bad()) { return false; }
+        const auto n = static_cast<std::size_t>(input.gcount());
+        if (!(n ? r.push_metadata({bytes, n}) : r.finish_metadata()).ok()) { return false; }
+        if (!opened && r.ready()) {
+            if (!decoder.open({path, r.layout(), frames}).ok()) { return false; }
+            opened = true;
+        }
+        while (r.ready()) {
+            bool eof = false;
+            if (!decoder.read(pcm, eof).ok() || eof ||
+                !r.rebuild(pcm, objects).ok() || !objects.valid()) { return false; }
+            // 在下一次写入 objects 前消费它，或把帧移给下游。
+        }
+        if (!n) { break; }
+    }
+    return opened && r.stats().frames == frames;
+}
+```
+
+## 现有入口怎样接入
+
+[CLI](../src/cli/joc_cli.cpp) 选择后端，[文件任务](../src/task/task.cpp) 管理输入、线程和有界队列。重建线程传递整帧对象音频。使用方通过 `oamd::make_update` 把公共场景转换成已有渲染器和 ADM 使用的兼容视图。固定声道按节目标签设置，目标扬声器选择逻辑留在下游。
+
+[C 流式入口](../include/joc_stream.h) 的 `JOC_STREAM_IN_EAC3` 接受裸流字节，`JOC_STREAM_IN_CORE_PCM` 接受同一顺序的交错 PCM。允许跨多次调用拼齐一帧，声道数 0 沿用六声道缺省，采样率 0 沿用 48 kHz 缺省。显式给错采样率或在结束时两路长度不等会报错。`JOC_STREAM_OUT_PCM_OBJECTS16` 仍只输出平面音频。需要完整场景时使用上面的 C++ 接口。原有非 E-AC-3 输入继续走原路径。
+
+要更换重建器，在前端组装处改用能产生同一 `ObjectAudioFrame` 的实现。当前渲染器的兼容适配要求每帧 1536 点、15 个对象槽。无需在渲染器内识别解码后端。

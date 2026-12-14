@@ -109,6 +109,12 @@ joc_error JOC_CALL joc_stream_push(joc_stream* stream, const joc_stream_buffer* 
             }
             return pushed;
         }
+        if (input->kind != JOC_STREAM_IN_CORE_PCM ||
+            (input->sample_rate && input->sample_rate != joc::audio::kSampleRate) ||
+            (!input->pcm && input->sample_count)) {
+            return joc::Status::fail(JOC_ERR_INVALID_ARGUMENT, joc::stage::kDsp,
+                                     "expected 48 kHz interleaved core PCM");
+        }
         std::size_t consumed = 0;
         const std::uint32_t channels = input->channels != 0u ? input->channels : 6u;
         const joc::Status pushed =

@@ -91,6 +91,14 @@ set(JOC_REUSED_SOURCES
     src/binaural/binaural_renderer.cpp
 )
 
+include(cmake/JocNative.cmake)
+if(JOC_BUILD_TESTS)
+    enable_testing()
+endif()
+set(JOC_BUILD_SHARED_KERNEL ON)
+add_subdirectory(src/eac3_decoder)
+add_subdirectory(src/joc_rebuilder)
+
 set(JOC_INTERNAL_SOURCES
     src/adm/adm_metadata.cpp
     src/adm/adm_tracks.cpp
@@ -99,11 +107,7 @@ set(JOC_INTERNAL_SOURCES
     src/binaural/multichannel_layout.cpp
     src/binaural/pcm_resampler.cpp
     src/virtual_speaker/virtual_speaker.cpp
-    src/eac3_transport/eac3_reader.cpp
-    src/emdf/emdf_parser.cpp
-    src/foundation/bit_reader.cpp
     src/foundation/fft.cpp
-    src/foundation/fs_utf8.cpp
     src/foundation/mini_json.cpp
     src/foundation/sha256.cpp
     src/foundation/status.cpp
@@ -120,16 +124,11 @@ set(JOC_INTERNAL_SOURCES
     src/io/npy.cpp
     src/io/npy_writer.cpp
     src/io/wav_pcm.cpp
-    src/io/process.cpp
     src/io/wav_writer.cpp
     src/io/zip_reader.cpp
     src/joc_bitstream/bed_layout_map.cpp
-    src/joc_bitstream/joc_parser.cpp
-    src/joc_core/eac3joc_core.cpp
-    src/joc_core/objects16.cpp
     src/oamd/oamd_math.cpp
     src/oamd/oamd_params.cpp
-    src/oamd/oamd_parser.cpp
     src/speaker/speaker_renderer.cpp
     src/speaker/speaker_layout_lookup.cpp
     src/speaker/speaker_step.cpp
@@ -236,23 +235,13 @@ target_compile_definitions(joc_simd PRIVATE ${JOC_SIMD_DEFINES})
 # position independent even though an object library does not inherit that.
 set_target_properties(joc_simd PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-# Static form of the engine, used by the in-tree tools and tests so they can use
-# internal modules without exporting them from the shared library.
-if(JOC_BUILD_TESTS OR JOC_BUILD_DEVTOOLS)
-    add_library(joc_core_impl STATIC ${JOC_INTERNAL_SOURCES} ${JOC_REUSED_SOURCES}
-        $<TARGET_OBJECTS:joc_simd>)
-    target_include_directories(joc_core_impl
-        PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
-        PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
-    )
-    target_link_libraries(joc_core_impl PUBLIC Threads::Threads)
-    # The same sources back both the shared library and this static archive.  In
-    # the archive the C entry points are plain definitions: EJOC_STATIC stops the
-    # kernel sources that carry their own EJOC_BUILD_DLL define from marking them
-    # as dllexports, which would collide with the DLL import library in a link
-    # that uses both libraries (the tests do).
-    target_compile_definitions(joc_core_impl PUBLIC EJOC_STATIC)
-endif()
+# The CLI assembles the C++ pipeline in-process. Keep C++ containers and
+# ownership on one side of the DLL boundary even with a static MSVC runtime.
+add_library(joc_core_impl STATIC ${JOC_INTERNAL_SOURCES} ${JOC_REUSED_SOURCES}
+    $<TARGET_OBJECTS:joc_simd>)
+target_include_directories(joc_core_impl PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(joc_core_impl PUBLIC joc_rebuilder eac3_decoder Threads::Threads)
+target_compile_definitions(joc_core_impl PUBLIC EJOC_STATIC)
 
 if(JOC_BUILD_TESTS OR JOC_BUILD_DEVTOOLS)
     add_executable(joc_multichannel src/cli/joc_multichannel.cpp)
@@ -260,6 +249,9 @@ if(JOC_BUILD_TESTS OR JOC_BUILD_DEVTOOLS)
     target_include_directories(joc_multichannel PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     set_target_properties(joc_multichannel PROPERTIES
         MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    if(MSVC)
+        target_compile_options(joc_multichannel PRIVATE /utf-8)
+    endif()
     if(WIN32)
         target_link_libraries(joc_multichannel PRIVATE shell32)
     endif()
@@ -269,6 +261,8 @@ add_library(joc_core SHARED
     src/api/joc_api.cpp
     src/api/joc_stream_api.cpp
     src/api/joc_task_api.cpp
+    $<TARGET_OBJECTS:joc_rebuilder_objects>
+    $<TARGET_OBJECTS:joc_rebuilder_kernel>
     ${JOC_INTERNAL_SOURCES}
     ${JOC_REUSED_SOURCES}
     $<TARGET_OBJECTS:joc_simd>
@@ -278,7 +272,7 @@ target_include_directories(joc_core
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
 target_compile_definitions(joc_core PRIVATE JOC_BUILD_DLL)
-target_link_libraries(joc_core PRIVATE Threads::Threads)
+target_link_libraries(joc_core PRIVATE Threads::Threads eac3_decoder)
 set_target_properties(joc_core PROPERTIES
     OUTPUT_NAME "joc_core"
     CXX_VISIBILITY_PRESET hidden
@@ -286,10 +280,8 @@ set_target_properties(joc_core PROPERTIES
     POSITION_INDEPENDENT_CODE YES
 )
 
-# The frontend compiles the UTF-8 path shim itself: it is small, and the shared
-# library keeps its internals unexported.
-add_executable(joc_cli src/cli/joc_cli.cpp src/foundation/fs_utf8.cpp)
-target_link_libraries(joc_cli PRIVATE joc_core)
+add_executable(joc_cli src/cli/joc_cli.cpp)
+target_link_libraries(joc_cli PRIVATE joc_core_impl joc_rebuilder joc_core)
 target_include_directories(joc_cli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 # The install tree keeps the CLI in bin/ with the shared library next to it in
@@ -307,11 +299,10 @@ if(UNIX)
 endif()
 
 if(JOC_BUILD_TESTS)
-    enable_testing()
     add_executable(joc_tests tests/test_core.cpp)
     # The stream tests reach the core the shared library exports, so the static
     # library alone is not enough to link them.
-    target_link_libraries(joc_tests PRIVATE joc_core_impl joc_core)
+    target_link_libraries(joc_tests PRIVATE joc_core_impl joc_rebuilder joc_core)
     target_include_directories(joc_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     add_test(NAME core COMMAND joc_tests)
     add_executable(joc_rosella_filterbank_tests tests/test_rosella_filterbank.cpp)
@@ -343,44 +334,17 @@ if(JOC_BUILD_DEVTOOLS)
     target_link_libraries(joc_stream_probe PRIVATE joc_core)
 endif()
 
-set(JOC_MSVC_TARGETS joc_core joc_cli joc_simd)
-if(JOC_BUILD_TESTS OR JOC_BUILD_DEVTOOLS)
-    list(APPEND JOC_MSVC_TARGETS joc_core_impl)
-endif()
+set(JOC_NATIVE_TARGETS joc_core joc_cli joc_simd joc_core_impl)
 if(JOC_BUILD_TESTS)
-    list(APPEND JOC_MSVC_TARGETS joc_tests joc_rosella_filterbank_tests
+    list(APPEND JOC_NATIVE_TARGETS joc_tests joc_rosella_filterbank_tests
          joc_oamd_metadata_tests joc_headers_c joc_headers_cpp)
 endif()
-if(JOC_BUILD_DEVTOOLS)
-endif()
-
+foreach(target IN LISTS JOC_NATIVE_TARGETS)
+    joc_native_settings(${target})
+endforeach()
 if(MSVC)
-    set(JOC_MSVC_FLAGS /W4 /permissive- /Zc:__cplusplus /utf-8 /EHsc /GR- /fp:precise)
-    # The writers use std::fopen for seekable, byte-exact output.
-    set(JOC_MSVC_DEFINES _CRT_SECURE_NO_WARNINGS)
-    # C4324 comes from the reused kernel's std::barrier member at /W4; it is
-    # pre-existing behaviour of a verbatim file, so the warning is silenced
-    # rather than the file edited.
-    set_source_files_properties(src/joc_core/eac3joc_core.cpp
-        PROPERTIES COMPILE_OPTIONS "/wd4324")
-    foreach(target IN LISTS JOC_MSVC_TARGETS)
-        set_property(TARGET ${target} PROPERTY
-            MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-        # No /arch here on purpose: the baseline units keep the architecture's
-        # guaranteed ISA and only the src/simd `kernels_intrin_*` units carry a
-        # wider one (their flags are set per source file above).
-        target_compile_options(${target} PRIVATE ${JOC_MSVC_FLAGS}
-            $<$<CONFIG:Release>:/O2>
-            $<$<CONFIG:Release>:/Oi>)
-        target_compile_definitions(${target} PRIVATE ${JOC_MSVC_DEFINES})
-    endforeach()
     target_link_options(joc_core PRIVATE /INCREMENTAL:NO /OPT:REF /OPT:ICF)
     target_link_options(joc_cli PRIVATE /INCREMENTAL:NO)
-else()
-    foreach(target IN LISTS JOC_MSVC_TARGETS)
-        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -fno-fast-math
-            $<$<CONFIG:Release>:-O3>)
-    endforeach()
 endif()
 
 # Headers listed for IDE visibility.
@@ -389,7 +353,6 @@ target_sources(joc_core PRIVATE
     include/joc_stream.h
     include/eac3joc_core.h
     src/joc_bitstream/joc_huffman_tables.h
-    src/joc_core/qmf_tables.h
     src/oamd/oamd_parser.h
     src/speaker/speaker_layouts.h
 )

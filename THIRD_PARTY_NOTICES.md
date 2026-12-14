@@ -1,7 +1,7 @@
 # Third-party notices / 第三方通知
 
 本文件记录 64-QMF / 77-hybrid 滤波器组表（`src/hrtf/public_filterbank.h`、
-`src/joc_core/qmf_tables.h`）与 JOC Huffman 表（`src/joc_bitstream/joc_huffman_tables.h`）
+`src/joc_rebuilder/qmf_tables.h`）与 JOC Huffman 表（`src/joc_bitstream/joc_huffman_tables.h`）
 的公开标准来源，以及 HRTF 数据与专利的边界说明。
 
 ## 公开标准来源

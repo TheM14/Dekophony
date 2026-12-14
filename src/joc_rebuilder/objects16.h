@@ -18,7 +18,8 @@ namespace joc::joc {
 // separate core LFE plane (NULL = zeros; the LFE ring still advances).
 //
 // has_metadata is false for an audio frame without a JOC EMDF container: such a
-// frame always passes the 8 core planes through to output slots 0..7.  For a
+// frame passes through the delayed core before initial lock, then holds the
+// previous object matrices once the sequence has started. For a
 // frame with metadata, params.status selects normal rendering or the invalid
 // frame path (hold / hard cut), and params.seq_count drives the state machine.
 // gain is the user output gain (not joc_clipgain).

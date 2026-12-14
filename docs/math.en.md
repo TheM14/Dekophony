@@ -1,5 +1,7 @@
 # JustOneCacophony — E-AC-3 JOC decoding and rendering mathematics
 
+See the [reconstruction guide in Chinese](joc-rebuilder-math.md) for the derivation and recovery states. Sections 7 and 8 assume 0 dB of user gain.
+
 [中文](math.md) · [Back to README](../README.en.md)
 
 This document covers only the signal model and formulas used in the JustOneCacophony research path: how JOC parameters combine with core PCM to reconstruct object signals, and how OAMD coordinates become speaker gains.
@@ -11,13 +13,12 @@ The formulas describe the JOC matrix parameters (both the dense and the sparse d
 Object reconstruction:
 
 ```text
-E-AC-3 core 5.1 PCM
-  + ID14 JOC matrix parameters
-  → analysis QMF
-  → parameter-band expansion and time interpolation
-  → object matrix
-  → inverse QMF
-  → LFE + 15 object PCM channels
+ID14 → sample-wise gain G[n], phase setting, matrix parameters
+5 or 7 carrier PCM channels × G[n] → QMF analysis, alignment and surround phase correction
+Matrix parameters → differential decoding and dequantization → subband mapping and slot interpolation
+Aligned carrier subbands and matrix → 15 object subband signals → synthesis QMF → clamp
+LFE PCM × G[n] → 1217-sample delay → clamp
+ID11 → scene and timing associated with the output PCM
 ```
 
 Speaker rendering:
@@ -36,7 +37,7 @@ Main notation:
 
 | Symbol | Meaning |
 |---|---|
-| $c=0\ldots4$ | core channels L, R, C, Ls, Rs |
+| $c=0,\ldots,N-1$ | $N=5$ or $7$, L, R, C, Ls, Rs and the optional extra pair |
 | $o=0\ldots14$ | 15 JOC objects |
 | $b=0\ldots63$ | complex QMF subbands |
 | $t=0\ldots23$ | 24 64-sample slots per frame |
@@ -107,7 +108,7 @@ $$
 \left(\kappa_{o,d,p-1}+V_{o,d,p}\right)\bmod N_q,
 $$
 
-with a sparse starting point two quantization levels above the dense center offset:
+where the sparse starting point exceeds the dense center offset by two coarse or four fine quantization levels.
 
 $$
 O^{(s)}_q=
@@ -143,7 +144,7 @@ The effective denominator is therefore 4096 in coarse mode and 8192 in fine mode
 
 ### 2.4 JOC clipgain
 
-If the clipgain field consists of integer $x$ and mantissa $y$, then
+The implementation uses the following frame target for fields $x$ and $y$. [Section 3 of the reconstruction guide](joc-rebuilder-math.md) compares this with the printed formula.
 
 $$
 G_{\mathrm{clip}}=
@@ -186,7 +187,7 @@ $$
 \end{aligned}
 $$
 
-Thus $p(b)=k$ if and only if $b\in\mathcal B_k$. Other parameter-band counts use their corresponding subband boundaries.
+Thus $p(b)=k$ if and only if $b\in\mathcal B_k$. [Section 6.4 of the reconstruction guide](joc-rebuilder-math.md) lists all eight mappings and gives the corresponding frequency intervals.
 
 ### 3.2 One-data-point interpolation
 
@@ -258,7 +259,7 @@ X_{c,b,t}=
 \right).
 $$
 
-This consists of the analysis window/polyphase stage, modulation, a 64-point FFT, and subband reordering. History state advances continuously across slots and frames.
+[Section 4 of the reconstruction guide](joc-rebuilder-math.md) gives the element formulas for windowing, folding, modulation and subband reordering. This overview defines $X$ on the undelayed input. A negative $t-10$ refers to a slot in the preceding frame. In the implementation L, R, C and the optional pair are delayed by 640 samples before analysis. Section 5.1 of the guide proves the equivalence.
 
 ## 5. QMF-domain processing of core channels
 
@@ -762,7 +763,7 @@ B\left\lfloor
 \right\rfloor.
 $$
 
-Thus, for frame-aligned updates, `align32(1473)=1472`. The 1473 value is the theoretical decoder delay at the metadata interface; 1472 is its effective boundary in the current 32-sample control block. The 640-value inverse-QMF window/state is not part of this metadata-timing formula.
+For frame-aligned updates, `align32(1473)=1472`. The default metadata offset covers a 256-sample initial offset when present in the decoded PCM and 1217 samples of reconstruction delay. See [section 11.2 of the reconstruction guide](joc-rebuilder-math.md).
 
 For ramp duration $D$, the number of blocks is
 

@@ -1,6 +1,6 @@
 #include "joc_bitstream/joc_parser.h"
 
-#include "joc_bitstream/bed_layout_map.h"
+#include "joc_bitstream/bed_layout.h"
 
 #include <algorithm>
 #include <cmath>
@@ -616,9 +616,7 @@ struct PositionBit {
     std::uint32_t bit;
 };
 
-// Position -> ffmpeg channel bit.  A decoded bed frame lists its channels in
-// ascending bit order, so sorting the positions by bit reproduces the decoder's
-// channel order without asking the decoder.
+// Ascending channel-mask order is the interleaving order of CorePcmFrame.
 constexpr PositionBit kPositionBits[] = {
     {Position::kLeft, 0x1u},
     {Position::kRight, 0x2u},
@@ -856,6 +854,13 @@ int bed_channels_for_core(int core_channels) {
     return core_channels == 7 ? 8 : 6;
 }
 
+static audio::CoreLayout core_layout(const std::vector<Position>& extra) {
+    if (extra.empty()) { return audio::CoreLayout::Surround51; }
+    if (extra.front() == Position::kLeftRearSurround) { return audio::CoreLayout::Rear71; }
+    if (extra.front() == Position::kTopSurroundLeft) { return audio::CoreLayout::Top512; }
+    return audio::CoreLayout::Height512;
+}
+
 Status compute_bed_plan(const eac3::Frame* core_frame, bool has_core, bool has_dependent,
                         bool has_chanmap, std::uint16_t chanmap, std::uint8_t dmx_config_idx,
                         BedPlan* out) {
@@ -901,6 +906,7 @@ Status compute_bed_plan(const eac3::Frame* core_frame, bool has_core, bool has_d
 
     BedPlan plan;
     plan.channels = static_cast<int>(ordered.size());
+    plan.layout = core_layout(extra);
     const int expected_channels = bed_channels_for_core(core_channels);
     if (plan.channels != expected_channels) {
         return variant_error("eac3", "core_channel_count_mismatch",
@@ -976,6 +982,7 @@ Status compute_bed_plan_for_config(std::uint8_t dmx_config_idx, BedPlan* out) {
 
     BedPlan plan;
     plan.channels = static_cast<int>(ordered.size());
+    plan.layout = core_layout(extra);
     for (int index = 0; index < plan.channels; ++index) {
         if (ordered[index] == Position::kLfe) {
             plan.lfe_channel = index;
@@ -1113,4 +1120,3 @@ Status check_cross_layer(const joc_frame_params& params, const eac3::Frame* core
 }
 
 }  // namespace joc::joc
-

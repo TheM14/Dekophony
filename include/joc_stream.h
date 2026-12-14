@@ -40,7 +40,7 @@ typedef struct joc_stream joc_stream;
 typedef enum joc_stream_input {
     JOC_STREAM_IN_EAC3 = 0,          /* bare E-AC-3 syncframes (the metadata stream) */
     JOC_STREAM_IN_PCM_OBJECTS16 = 1, /* objects16 frames, planar [16][1536] each    */
-    JOC_STREAM_IN_CORE_PCM = 3,      /* the 5.1 core PCM of the pushed E-AC-3 frames */
+    JOC_STREAM_IN_CORE_PCM = 3,      /* interleaved 48 kHz core PCM, 6 or 8 channels */
     JOC_STREAM_IN_PCM_LAYOUT = 4     /* interleaved 48k f32, mapped by pcm_layout */
 } joc_stream_input;
 

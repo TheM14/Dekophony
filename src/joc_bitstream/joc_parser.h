@@ -50,9 +50,8 @@ Status check_id14_padding(const std::uint8_t* payload, std::size_t payload_size,
 int score_container_as_joc(const std::uint8_t* data, std::size_t size,
                            const emdf::Container& container);
 
-// Parameters for an audio frame that carries no JOC payload: every object is
-// "present" with an all-zero matrix, so the kernel renders silence while its
-// analysis and synthesis state keep advancing in step with the stream.
+// Fallback fields for an audio frame without a JOC payload. The kernel's
+// no-metadata state selects delayed core passthrough or matrix hold.
 void make_silent_frame_params(joc_frame_params* out);
 
 std::int16_t num_channels_for_config(std::uint32_t dmx_config_idx);
@@ -105,6 +104,7 @@ int bed_channels_for_core(int core_channels);
 
 // bed[lane] = decoded PCM channel index feeding JOC lane 'lane'.
 struct BedPlan {
+    audio::CoreLayout layout = audio::CoreLayout::Unknown;
     int channels = 0;                                              // 6 or 8
     int lfe_channel = -1;
     int lane[JOC_MAX_CORE_CHANNELS] = {-1, -1, -1, -1, -1, -1, -1};

@@ -1,0 +1,38 @@
+# E-AC-3 Decoder
+
+**目前没有自主实现 E-AC-3 解码算法。** 这个组件是 [Decoder 公共接口](../../include/joc/eac3_decoder.h) 的占位实现。默认后端封装 FFmpeg 命令行，解出基础多声道音频，再按帧返回内存中的 PCM。它不解析 JOC 矩阵，不重建对象。
+
+- 输入为从头开始的裸码流路径、预计的总音频帧数和核心布局。容器由文件前端先提取第一条音轨。实际项目用码流分组计数和 Rebuilder 识别的布局。
+- 输出为 48 kHz、每声道 1536 个采样的交错 float32 帧，带起始采样编号和布局。六声道显式指定 `-ac 6`，八声道保留原顺序。完整命令、声道表、错误及替换步骤见[接口说明](../../docs/eac3-decoder.md)。
+- 构建需要 CMake 3.20+ 和 C++20。运行默认后端需要能解 E-AC-3 的 `ffmpeg`，可设置环境变量 `FFMPEG`，否则从 PATH 查找。主 CLI 可用 `--ffmpeg PATH` 覆盖。`make_pcm_reader` 只读已有 PCM，运行时不需要 FFmpeg。
+
+从仓库根目录独立构建并测试
+
+```sh
+cmake -S src/eac3_decoder -B build/decoder -DCMAKE_BUILD_TYPE=Release -DJOC_BUILD_TESTS=ON
+cmake --build build/decoder --config Release --target eac3_decoder_tests
+ctest --test-dir build/decoder -C Release -R "^decoder_" --output-on-failure
+```
+
+只需库时构建 `eac3_decoder`。下例读取一个已知为 **4 帧 5.1** 的文件，与可选的 CTest 生成样本对应。调用方通过 CMake 链接 `eac3_decoder`。
+
+```cpp
+#include "joc/eac3_decoder.h"
+
+int main() {
+    auto decoder = joc::decoder::make_default_decoder();
+    if (!decoder->open({"decoder_fixture.eac3", joc::audio::CoreLayout::Surround51, 4}).ok()) {
+        return 1;
+    }
+    joc::audio::CorePcmFrame frame;
+    bool eof = false;
+    for (;;) {
+        if (!decoder->read(frame, eof).ok()) { return 2; }
+        if (eof) { break; }
+        if (!frame.valid()) { return 3; }  // 此处可交给 Rebuilder
+    }
+    decoder->close();
+}
+```
+
+[独立测试](../../tests/test_decoder.cpp)覆盖直接读 PCM 和真实子进程。配置时找不到 FFmpeg 时只注册前者。未来自主后端实现同一组 `Decoder` 操作，在 CLI 选择它即可。下游仍然接收相同的 [CorePcmFrame](../../include/joc/core_pcm.h)。

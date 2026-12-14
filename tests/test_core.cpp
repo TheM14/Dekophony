@@ -1399,7 +1399,7 @@ void test_rosella_filterbank_config() {
         config.rosella_filterbank = selector;
         std::vector<joc_validation_issue> issues;
         std::uint32_t errors = 0;
-        joc::task::validate(config, &issues, &errors);
+        joc::task::validate(config, &issues, &errors, *joc::decoder::make_default_decoder());
         for (const joc_validation_issue& issue : issues) {
             if (std::string(issue.field) == "rosella_filterbank") {
                 return true;
@@ -2585,28 +2585,91 @@ void test_joc_layout_change_on_hold_frame() {
     }
 }
 
+std::vector<std::uint8_t> wrap_eac3_51(const std::vector<std::uint8_t>& emdf) {
+    const std::size_t total = ((8u + emdf.size() + 1u) / 2u) * 2u;
+    const std::uint16_t frmsiz = static_cast<std::uint16_t>(total / 2u - 1u);
+    std::vector<std::uint8_t> out;
+    out.reserve(total);
+    out.push_back(0x0Bu);
+    out.push_back(0x77u);
+    out.push_back(static_cast<std::uint8_t>((frmsiz >> 8) & 0x07u));
+    out.push_back(static_cast<std::uint8_t>(frmsiz & 0xFFu));
+    out.push_back(0x3Fu);  // 48kHz, 6 blocks, acmod=7 (5ch), lfeon=1
+    out.push_back(0x80u);  // bsid=16 (E-AC-3)
+    out.push_back(0x00u);
+    out.push_back(0x00u);
+    out.insert(out.end(), emdf.begin(), emdf.end());
+    out.resize(total, 0u);
+    return out;
+}
+
+// Use the same assembly point as the CLI with neither FFmpeg nor a bed file.
+void test_injected_pcm_decoder() {
+    struct Pulse final : joc::decoder::Decoder {
+        bool opened = false;
+        unsigned frames = 0;
+        joc::Status open(const joc::decoder::DecodeRequest& request) override {
+            if (request.frame_count != 1 || request.layout != joc::audio::CoreLayout::Surround51) {
+                return joc::Status::fail(JOC_ERR_INPUT_FORMAT, "test", "unexpected request");
+            }
+            opened = true;
+            frames = 0;
+            return joc::Status::success();
+        }
+        joc::Status read(joc::audio::CorePcmFrame& out, bool& eof) override {
+            if (!opened) { return joc::Status::fail(JOC_ERR_STATE, "test", "closed"); }
+            eof = frames != 0;
+            if (!eof) {
+                out.layout = joc::audio::CoreLayout::Surround51;
+                out.pts_samples = 0;
+                out.interleaved.assign(6 * joc::audio::kFrameSamples, 0.0f);
+                out.interleaved[3] = 0.25f;
+                ++frames;
+            }
+            return joc::Status::success();
+        }
+        void close() override { opened = false; }
+    } decoder;
+
+    const auto bytes = wrap_eac3_51(make_joc_emdf_container(
+        from_hex("0304680004545313880D45301000"), make_id14_payload(Id14Spec{})));
+    joc_task_config config{};
+    config.struct_size = sizeof(config);
+    config.struct_version = JOC_TASK_CONFIG_VERSION;
+    config.input_path = "test_injected_pcm.ec3";
+    config.output_path = "test_injected_pcm.wav";
+    config.ffmpeg_path = "joc_no_such_program_9f2c";
+    config.operation = JOC_OP_ADM_BWF;
+    config.flags = JOC_TASK_F_QUIET | JOC_TASK_F_KEEP_INTERMEDIATE;
+    {
+        auto input = joc::fs_utf8::open_output(config.input_path);
+        input.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        CHECK(input.good());
+    }
+    joc_task_result result{};
+    CHECK(joc::task::run(config, nullptr, &result, decoder).ok());
+    CHECK(decoder.frames == 1 && !decoder.opened);
+    CHECK(result.input_frames == 1 && result.output_samples == JOC_FRAME_SAMPLES);
+    // The ADM path bypasses the speaker spool's peak meter. Check the
+    // interleaved object output itself, including the reference delay.
+    const std::string raw = std::string(config.output_path) + ".objects16.f32le";
+    {
+        auto output = joc::fs_utf8::open_input(raw);
+        std::vector<float> pcm(16 * JOC_FRAME_SAMPLES);
+        output.read(reinterpret_cast<char*>(pcm.data()), pcm.size() * sizeof(float));
+        CHECK(output.good());
+        CHECK(pcm[16 * 1217] == 0.25f);
+        CHECK(std::count(pcm.begin(), pcm.end(), 0.0f) == 16 * JOC_FRAME_SAMPLES - 1);
+    }
+    CHECK(joc::fs_utf8::remove(raw) == 0);
+    CHECK(joc::fs_utf8::remove(config.output_path) == 0);
+    CHECK(joc::fs_utf8::remove(config.input_path) == 0);
+}
+
 // A truncated leading ID14 payload whose dmx_config_idx disagrees with the
 // core substream must not decide the bed plan or fail the stream; once a
 // complete JOC frame arrives, the stream resolves the layout from it.
 void test_stream_truncated_leading_frame_defers_bed_plan() {
-    auto wrap_eac3_51 = [](const std::vector<std::uint8_t>& emdf) {
-        const std::size_t total = ((8u + emdf.size() + 1u) / 2u) * 2u;
-        const std::uint16_t frmsiz = static_cast<std::uint16_t>(total / 2u - 1u);
-        std::vector<std::uint8_t> out;
-        out.reserve(total);
-        out.push_back(0x0Bu);
-        out.push_back(0x77u);
-        out.push_back(static_cast<std::uint8_t>((frmsiz >> 8) & 0x07u));
-        out.push_back(static_cast<std::uint8_t>(frmsiz & 0xFFu));
-        out.push_back(0x3Fu);  // 48kHz, 6 blocks, acmod=7 (5ch), lfeon=1
-        out.push_back(0x80u);  // bsid=16 (E-AC-3)
-        out.push_back(0x00u);
-        out.push_back(0x00u);
-        out.insert(out.end(), emdf.begin(), emdf.end());
-        out.resize(total, 0u);
-        return out;
-    };
-
     const std::vector<std::uint8_t> valid_oamd = from_hex("0304680004545313880D45301000");
     // Frame 0: truncated ID14 claiming dmx_config_idx=4 (7ch) inside a 5.1 core.
     Id14Spec bad_spec;
@@ -2652,9 +2715,11 @@ void test_stream_truncated_leading_frame_defers_bed_plan() {
         buf.struct_version = JOC_ABI_VERSION;
         buf.kind = JOC_STREAM_IN_CORE_PCM;
         buf.channels = 6u;
-        buf.sample_rate = 48000u;
         buf.pcm = bed6.data();
         buf.sample_count = JOC_FRAME_SAMPLES * 2u;
+        buf.sample_rate = 44100u;
+        CHECK(joc_stream_push(stream, &buf, nullptr, nullptr) == JOC_ERR_INVALID_ARGUMENT);
+        buf.sample_rate = 48000u;
         CHECK(joc_stream_push(stream, &buf, nullptr, nullptr) == JOC_OK);
     }
     CHECK(joc_stream_flush(stream) == JOC_OK);
@@ -2665,6 +2730,31 @@ void test_stream_truncated_leading_frame_defers_bed_plan() {
     CHECK(joc_stream_status(stream, &st) == JOC_OK);
     CHECK(st.truncated_joc_frames == 1u);
     CHECK(st.frames_in == 2u);
+
+    // Flush must account for both inputs. Reset must discard a partial
+    // frame and restore the PCM and metadata clocks to the same origin.
+    CHECK(joc_stream_reset(stream) == JOC_OK);
+    CHECK(push_eac3_buf(frame1) == JOC_OK);
+    CHECK(joc_stream_flush(stream) == JOC_ERR_INPUT_FORMAT);
+    CHECK(joc_stream_reset(stream) == JOC_OK);
+    joc_stream_buffer pcm{};
+    pcm.struct_size = sizeof(pcm);
+    pcm.struct_version = JOC_ABI_VERSION;
+    pcm.kind = JOC_STREAM_IN_CORE_PCM;
+    pcm.pcm = bed6.data();
+    pcm.sample_count = 1u;
+    CHECK(joc_stream_push(stream, &pcm, nullptr, nullptr) == JOC_OK);
+    CHECK(joc_stream_flush(stream) == JOC_ERR_INPUT_FORMAT);
+
+    CHECK(joc_stream_reset(stream) == JOC_OK);
+    CHECK(joc_stream_push(stream, &pcm, nullptr, nullptr) == JOC_OK);
+    CHECK(push_eac3_buf(frame1) == JOC_OK);
+    pcm.sample_count = JOC_FRAME_SAMPLES - 1u;
+    pcm.pcm += 6;
+    CHECK(joc_stream_push(stream, &pcm, nullptr, nullptr) == JOC_OK);
+    CHECK(joc_stream_flush(stream) == JOC_OK);
+    CHECK(joc_stream_status(stream, &st) == JOC_OK);
+    CHECK(st.frames_in == 1u && st.truncated_joc_frames == 0u);
     joc_stream_destroy(stream);
 }
 
@@ -2713,6 +2803,7 @@ int main() {
     test_joc_no_previous_interpolation();
     test_binaural_timeline_full_frame_state();
     test_joc_layout_change_on_hold_frame();
+    test_injected_pcm_decoder();
     test_stream_truncated_leading_frame_defers_bed_plan();
     std::printf("%d checks, %d failure(s)\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

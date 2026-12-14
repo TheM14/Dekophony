@@ -1,8 +1,8 @@
 #include "stream/stream.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstring>
+#include <utility>
 
 #include "adm/adm_metadata.h"
 #include "foundation/status.h"
@@ -10,8 +10,6 @@
 #include "hrtf/jochrtf.h"
 #include "hrtf/rosella_model.h"
 #include "joc_bitstream/bed_layout_map.h"
-#include "joc_bitstream/joc_parser.h"
-#include "joc_core/objects16.h"
 
 namespace joc::stream {
 
@@ -22,10 +20,6 @@ constexpr std::size_t kFrameSamples = JOC_FRAME_SAMPLES;
 }  // namespace
 
 Stream::~Stream() {
-    if (rebuilder_ != nullptr) {
-        ejoc_renderer_destroy(rebuilder_);
-        rebuilder_ = nullptr;
-    }
     if (speaker_.handle != nullptr) {
         ejoc_speaker_renderer_destroy(speaker_.handle);
         speaker_.handle = nullptr;
@@ -33,19 +27,12 @@ Stream::~Stream() {
 }
 
 void Stream::reset_state() {
-    reader_ = eac3::FrameReader();
-    metadata_.clear();
-    pending_frame_ = FrameMetadata();
-    bed_plan_ = joc::BedPlan();
-    bed_channels_ = 0;
-    config_idx_ = -1;
-    core_channels_ = 0;
-    bed_plan_failed_ = false;
-    bed_plan_error_ = Status::success();
+    pending_metadata_.reset();
+    bed_positions_ready_ = false;
+    rebuilt_ = {};
     bed_input_channels_ = 0;
     bed_pending_.clear();
     bed_read_offset_ = 0;
-    objects16_.clear();
     pcm_input_.reset();
     objects_pending_.clear();
     objects_read_offset_ = 0;
@@ -53,13 +40,11 @@ void Stream::reset_state() {
     read_offset_ = 0;
     info_ = Info();
     info_.output_channels = output_channels_;
-    if (rebuilder_ != nullptr) {
-        ejoc_renderer_reset(rebuilder_);
-    }
     if (speaker_.handle != nullptr) {
         ejoc_speaker_renderer_reset(speaker_.handle);
         speaker_.state.reset();
         speaker_.output.clear();
+        for (auto& fixed : speaker_.bed_override) { fixed = false; }
         speaker_.last_had_payload = false;
         // Back to the initial controls; the next trim element replaces them.
         speaker_.controls_ready = false;
@@ -88,7 +73,6 @@ Status Stream::create(const Config& config) {
         return Status::fail(JOC_ERR_INVALID_CONFIG, stage::kRender,
                             "objects16 input with objects16 output would do nothing");
     }
-    gain_ = static_cast<float>(std::pow(10.0, config_.gain_db / 20.0));
     if (config_.input == JOC_STREAM_IN_PCM_LAYOUT && !config_.pcm_layout.empty() &&
         config_.pcm_layout != "auto") {
         const virtual_speaker::Layout* layout =
@@ -105,13 +89,10 @@ Status Stream::create(const Config& config) {
     }
 
     if (config_.input == JOC_STREAM_IN_EAC3) {
-        rebuilder_ = ejoc_renderer_create();
-        if (rebuilder_ == nullptr) {
-            return Status::fail(JOC_ERR_OUT_OF_MEMORY, stage::kDsp, "cannot create the JOC kernel");
-        }
-        if (config_.native_threads != 0u) {
-            ejoc_renderer_set_threads(rebuilder_, config_.native_threads);
-        }
+        rebuilder_ = std::make_unique<rebuild::Rebuilder>();
+        const auto status = rebuilder_->open({config_.gain_db, config_.native_threads,
+                                               config_.object_delay_samples});
+        if (!status.ok()) { return status; }
     }
 
     if (config_.output == JOC_STREAM_OUT_SPEAKER) {
@@ -191,13 +172,9 @@ Status Stream::create(const Config& config) {
     return Status::success();
 }
 
-void Stream::apply_bed_positions(const FrameMetadata& entry) {
-    if (bed_positions_ready_ || entry.bed_assignments.empty()) {
-        return;
-    }
-    const bool bed_only = entry.has_update && entry.update.content_bed &&
-                          !entry.update.content_isf && !entry.update.content_dynamic;
-    const ::joc::joc::BedLayout bed = ::joc::joc::resolve_bed_layout(entry.bed_assignments, bed_only);
+void Stream::apply_bed_positions(const audio::ProgramState& program) {
+    if (bed_positions_ready_ || program.bed_labels.empty()) { return; }
+    const auto bed = joc::scene_bed_layout(program);
     if (!bed.present) {
         return;
     }
@@ -233,159 +210,17 @@ void Stream::apply_bed_positions(const FrameMetadata& entry) {
     }
 }
 
-Status Stream::flush_pending_frame() {
-    if (pending_frame_.streams.empty()) {
-        return Status::success();
-    }
-    FrameMetadata entry = pending_frame_;
-    pending_frame_ = FrameMetadata();
-    if (entry.has_joc) {
-        apply_bed_positions(entry);
-    }
-    if (entry.has_joc) {
-        if (entry.params.status == JOC_FRAME_STATUS_OK) {
-            std::string error;
-            joc::CrossLayerNotes notes;
-            const Status checked = joc::check_cross_layer(
-                entry.params, entry.has_core ? &entry.core_frame : nullptr, entry.has_core,
-                entry.has_dependent, entry.has_chanmap, entry.chanmap,
-                entry.bed_assignments.empty() ? nullptr : &entry.bed_assignments, &error, &notes);
-            if (!checked.ok()) {
-                return Status::fail(checked.code(), checked.stage(),
-                                    error.empty() ? checked.message() : error);
-            }
-            if (notes.chanmap_pair_mismatch) {
-                ++info_.chanmap_pair_mismatch_frames;
-            }
-            if (notes.bed_mask_mismatch) {
-                ++info_.bed_mask_mismatch_frames;
-            }
-        }
-        if (entry.params.objects_clamped != 0u) {
-            ++info_.objects_clamped_frames;
-        }
-        if (entry.params.status == JOC_FRAME_STATUS_TRUNCATED) {
-            ++info_.truncated_joc_frames;
-        }
-    } else {
-        // No JOC metadata for this audio frame: the object channels stay silent
-        // while the kernel state still advances for the frame.
-        ++info_.missing_joc_frames;
-        joc::make_silent_frame_params(&entry.params);
-        entry.has_update = false;
-    }
-    metadata_.push_back(entry);
-    return Status::success();
-}
-
 Status Stream::push_eac3(const std::uint8_t* data, std::size_t size, std::size_t* consumed) {
-    if (rebuilder_ == nullptr) {
+    if (!rebuilder_) {
         return Status::fail(JOC_ERR_STATE, stage::kEmdf, "stream is not an E-AC-3 input");
     }
-    if (consumed != nullptr) {
-        *consumed = size;
+    if (!data && size) {
+        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kEmdf, "null metadata buffer");
     }
-    if (data != nullptr && size != 0u) {
-        reader_.push(data, size);
-        info_.bytes_in += size;
-    }
-    for (;;) {
-        eac3::Frame frame;
-        const eac3::FrameReader::Next state = reader_.next(&frame);
-        if (state == eac3::FrameReader::Next::End) {
-            break;
-        }
-        if (state == eac3::FrameReader::Next::Fail) {
-            return Status::fail(reader_.error(), stage::kEac3, reader_.error_message());
-        }
-        // A repeated (codec, strmtyp, substreamid) combination starts the next
-        // audio frame, so the group that is still open is complete.
-        bool repeats = false;
-        for (const eac3::Frame& prior : pending_frame_.streams) {
-            if (prior.same_stream(frame)) {
-                repeats = true;
-                break;
-            }
-        }
-        if (repeats) {
-            const Status flushed = flush_pending_frame();
-            if (!flushed.ok()) {
-                return flushed;
-            }
-        }
-        eac3::Frame header = frame;
-        header.data = nullptr;
-        header.size = 0;
-        header.offset = frame.offset;
-        pending_frame_.streams.push_back(header);
-        if (frame.codec == 0u || frame.strmtyp == 0u) {
-            pending_frame_.core_frame = header;
-            pending_frame_.has_core = true;
-        } else {
-            pending_frame_.has_dependent = true;
-            if (frame.has_chanmap != 0u) {
-                pending_frame_.has_chanmap = true;
-                pending_frame_.chanmap = frame.chanmap;
-            }
-        }
-
-        bool present = false;
-        bool ignored_extra = false;
-        emdf::Container container;
-        const Status found = emdf::find_joc_emdf_optional(
-            frame.data, frame.size, &present, &container, &joc::score_container_as_joc,
-            &ignored_extra);
-        if (!found.ok()) {
-            return found;
-        }
-        if (ignored_extra) {
-            ++info_.extra_container_frames;
-        }
-        if (!present) {
-            continue;
-        }
-        if (container.find(emdf::kIdJoc) == nullptr) {
-            continue;
-        }
-        joc_frame_params params;
-        const Status parsed =
-            joc::parse_eac3_frame(frame.data, frame.size, &params, &container, nullptr);
-        if (!parsed.ok()) {
-            return parsed;
-        }
-        pending_frame_.params = params;
-        pending_frame_.has_joc = true;
-        pending_frame_.syncframe_offset = frame.offset;
-        pending_frame_.syncframe_size = frame.size;
-        if (const emdf::Payload* payload = container.find(emdf::kIdOamd)) {
-            std::vector<std::uint8_t> bytes;
-            const Status extracted =
-                emdf::extract_payload_bytes(frame.data, frame.size, *payload, &bytes);
-            if (!extracted.ok()) {
-                return extracted;
-            }
-            // Speaker and binaural consume the full per-object block state; the
-            // other stream paths keep the reference's legacy single-block view.
-            const bool full_metadata_state = speaker_enabled_ || binaural_enabled_;
-            const Status oamd =
-                full_metadata_state ? oamd::parse_id11_state(bytes.data(), bytes.size(),
-                                                             &pending_frame_.update)
-                                    : oamd::parse_id11(bytes.data(), bytes.size(),
-                                                       &pending_frame_.update);
-            if (!oamd.ok()) {
-                return oamd;
-            }
-            pending_frame_.has_update = true;
-            pending_frame_.outer_offset = static_cast<std::int64_t>(payload->sample_offset);
-            const Status bed = oamd::parse_id11_bed_assignments(
-                bytes.data(), bytes.size(), &pending_frame_.bed_assignments);
-            if (!bed.ok()) {
-                return bed;
-            }
-        }
-    }
-    resolve_bed_plan();
-    return process_ready_frames(false);
+    if (consumed) { *consumed = size; }
+    info_.bytes_in += size;
+    const auto status = rebuilder_->push_metadata({data, size});
+    return status.ok() ? process_ready_frames(false) : status;
 }
 
 Status Stream::push_bed(const float* interleaved, std::size_t samples, std::uint32_t channels,
@@ -414,38 +249,6 @@ Status Stream::push_bed(const float* interleaved, std::size_t samples, std::uint
                             interleaved + samples * static_cast<std::size_t>(channels));
     }
     return process_ready_frames(false);
-}
-
-bool Stream::resolve_bed_plan() {
-    if (bed_channels_ != 0u) {
-        return true;
-    }
-    const FrameMetadata* joc_entry = nullptr;
-    for (const FrameMetadata& candidate : metadata_) {
-        // Only a complete, renderable JOC payload may decide the stream bed plan.
-        if (candidate.has_joc && candidate.params.status == JOC_FRAME_STATUS_OK) {
-            joc_entry = &candidate;
-            break;
-        }
-    }
-    if (joc_entry == nullptr) {
-        return false;
-    }
-    joc::BedPlan plan;
-    const Status status = joc::compute_bed_plan(
-        joc_entry->has_core ? &joc_entry->core_frame : nullptr, joc_entry->has_core,
-        joc_entry->has_dependent, joc_entry->has_chanmap, joc_entry->chanmap,
-        joc_entry->params.dmx_config_idx, &plan);
-    if (!status.ok()) {
-        bed_plan_failed_ = true;
-        bed_plan_error_ = status;
-        return false;
-    }
-    bed_plan_ = plan;
-    bed_channels_ = static_cast<std::size_t>(plan.channels);
-    config_idx_ = static_cast<int>(joc_entry->params.dmx_config_idx);
-    core_channels_ = static_cast<int>(joc_entry->params.n_channels);
-    return true;
 }
 
 Status Stream::push_objects16(const float* planar16, std::size_t samples, std::size_t* consumed) {
@@ -547,79 +350,41 @@ Status Stream::process_objects16_frames(bool drain_all) {
 }
 
 Status Stream::process_ready_frames(bool drain_all) {
-    if (bed_plan_failed_) {
-        return bed_plan_error_;
-    }
-    resolve_bed_plan();
-    if (bed_channels_ == 0u) {
-        if (!drain_all || metadata_.empty()) {
-            return Status::success();  // waiting for the first JOC-bearing frame
-        }
-        return Status::fail(JOC_ERR_EMDF_TRANSPORT, stage::kEmdf,
-                            "no_contiguous_joc_container: the input carries no JOC EMDF "
-                            "container in any audio frame");
-    }
-    if (bed_input_channels_ != 0u && bed_input_channels_ != bed_channels_) {
-        return Status::fail(JOC_ERR_JOC_UNSUPPORTED_VARIANT, "eac3",
-                            "core_channel_count_mismatch: the caller pushed " +
-                                std::to_string(bed_input_channels_) +
-                                "-channel bed PCM but joc_dmx_config_idx=" +
-                                std::to_string(config_idx_) + " decodes to " +
-                                std::to_string(bed_channels_) + " channels");
-    }
-    while (bed_pending_.size() - bed_read_offset_ >= kFrameSamples * bed_channels_ &&
-           !metadata_.empty()) {
-        // Leave the rest queued, in order, for a later push or for flush().
-        if (!drain_all && buffered_samples() >= kMaxRenderAheadSamples) {
-            break;
-        }
-        FrameMetadata entry = metadata_.front();
-        metadata_.pop_front();
+    if (!rebuilder_) { return Status::success(); }
+    const auto& stats = rebuilder_->stats();
+    info_.oamd_payloads = stats.oamd_payloads;
+    info_.missing_joc_frames = stats.missing_joc_frames;
+    info_.truncated_joc_frames = stats.truncated_joc_frames;
+    info_.objects_clamped_frames = stats.objects_clamped_frames;
+    info_.extra_container_frames = stats.extra_container_frames;
+    info_.chanmap_pair_mismatch_frames = stats.chanmap_pair_mismatch_frames;
+    info_.bed_mask_mismatch_frames = stats.bed_mask_mismatch_frames;
 
-        const bool renderable_joc =
-            entry.has_joc && entry.params.status == JOC_FRAME_STATUS_OK;
-        const int core_channels =
-            renderable_joc ? static_cast<int>(entry.params.n_channels) : core_channels_;
-        if (core_channels <= 0) {
-            return Status::fail(JOC_ERR_STATE, stage::kDsp,
-                                "the JOC core channel count is not known yet");
-        }
-        if (!renderable_joc) {
-            entry.params.dmx_config_idx = static_cast<std::uint8_t>(config_idx_);
-            entry.params.n_channels = static_cast<std::uint8_t>(core_channels);
-        }
-        const float* bed = bed_pending_.data() + bed_read_offset_;
-        bed5_.assign(static_cast<std::size_t>(core_channels) * kFrameSamples, 0.0f);
-        lfe_.assign(kFrameSamples, 0.0f);
-        for (std::size_t sample = 0; sample < kFrameSamples; ++sample) {
-            for (int lane = 0; lane < core_channels; ++lane) {
-                const int source = bed_plan_.lane[lane];
-                if (source >= 0) {
-                    bed5_[static_cast<std::size_t>(lane) * kFrameSamples + sample] =
-                        bed[sample * bed_channels_ + static_cast<std::size_t>(source)];
-                }
-            }
-            if (bed_plan_.lfe_channel >= 0) {
-                lfe_[sample] = bed[sample * bed_channels_ +
-                                   static_cast<std::size_t>(bed_plan_.lfe_channel)];
-            }
-        }
-        bed_read_offset_ += kFrameSamples * bed_channels_;
+    const auto channels = audio::channels(rebuilder_->layout());
+    if (channels && bed_input_channels_ && channels != bed_input_channels_) {
+        return Status::fail(JOC_ERR_JOC_UNSUPPORTED_VARIANT, "eac3",
+                            "core_channel_count_mismatch: expected " + std::to_string(channels) +
+                            " channels, got " + std::to_string(bed_input_channels_));
+    }
+    const auto values = kFrameSamples * channels;
+    while (rebuilder_->ready() && bed_pending_.size() - bed_read_offset_ >= values) {
+        if (!drain_all && buffered_samples() >= kMaxRenderAheadSamples) { break; }
+        core_pcm_.layout = rebuilder_->layout();
+        core_pcm_.pts_samples = info_.samples_in;
+        const float* first = bed_pending_.data() + bed_read_offset_;
+        core_pcm_.interleaved.assign(first, first + values);
+        const auto status = rebuilder_->rebuild(core_pcm_, rebuilt_);
+        if (!status.ok()) { return status; }
+        bed_read_offset_ += values;
         compact_bed_pending();
 
-        std::string error;
-        const Status rebuilt = joc::rebuild_objects16(
-            rebuilder_, entry.params, bed5_.data(), lfe_.data(),
-            static_cast<std::uint32_t>(core_channels), entry.has_joc, gain_, &objects16_,
-            &error);
-        if (!rebuilt.ok()) {
-            return Status::fail(rebuilt.code(), stage::kDsp, error);
+        pending_metadata_.reset();
+        if (rebuilt_.metadata) {
+            apply_bed_positions(rebuilt_.metadata->program);
+            pending_metadata_ = oamd::make_update(std::move(*rebuilt_.metadata));
         }
-        pending_metadata_ = entry;
-        const Status rendered = render_objects16(objects16_);
-        if (!rendered.ok()) {
-            return rendered;
-        }
+        const auto rendered = render_objects16(rebuilt_.pcm_planar);
+        if (!rendered.ok()) { return rendered; }
         ++info_.frames_in;
         info_.samples_in += kFrameSamples;
     }
@@ -653,8 +418,8 @@ Status Stream::render_objects16(const std::vector<float>& objects16) {
         std::string error;
         const Status stepped =
             speaker::step(&speaker_, objects16,
-                          pending_metadata_.has_update
-                              ? &pending_metadata_.update
+                          pending_metadata_
+                              ? &*pending_metadata_
                               : (pcm_input_.layout() != nullptr ? &pcm_input_.fixed_update()
                                                                 : nullptr),
                           &error);
@@ -675,10 +440,10 @@ Status Stream::render_objects16(const std::vector<float>& objects16) {
 
     const Status submitted =
         binaural_.submit_frame(objects16.data(),
-                               pending_metadata_.has_update ? &pending_metadata_.update
+                               pending_metadata_ ? &*pending_metadata_
                                                    : (pcm_input_.layout() != nullptr ? &pcm_input_.fixed_update() : nullptr),
                                static_cast<std::int64_t>(info_.frames_out),
-                               pending_metadata_.outer_offset,
+                               rebuilt_.outer_offset,
                                static_cast<std::int64_t>(config_.object_delay_samples));
     if (!submitted.ok()) {
         return submitted;
@@ -703,10 +468,10 @@ Status Stream::render_objects16(const std::vector<float>& objects16) {
 Status Stream::render_rosella_objects16(const std::vector<float>& objects16) {
     const Status submitted =
         rosella_.submit_frame(objects16.data(),
-                              pending_metadata_.has_update ? &pending_metadata_.update
+                              pending_metadata_ ? &*pending_metadata_
                                                    : (pcm_input_.layout() != nullptr ? &pcm_input_.fixed_update() : nullptr),
                               static_cast<std::int64_t>(info_.frames_out),
-                              pending_metadata_.outer_offset,
+                              rebuilt_.outer_offset,
                               static_cast<std::int64_t>(config_.object_delay_samples));
     if (!submitted.ok()) {
         return submitted;
@@ -776,13 +541,17 @@ Status Stream::pull(float* destination, std::size_t capacity_samples, std::size_
 Status Stream::flush() {
     // Input has ended, so drain what the cap held back: nothing else will
     // trigger rendering.
-    const Status pending = flush_pending_frame();
+    const Status pending = rebuilder_ ? rebuilder_->finish_metadata() : Status::success();
     if (!pending.ok()) {
         return pending;
     }
     const Status remaining = process_ready_frames(true);
     if (!remaining.ok()) {
         return remaining;
+    }
+    if (rebuilder_ && (rebuilder_->ready() || bed_pending_.size() != bed_read_offset_)) {
+        return Status::fail(JOC_ERR_INPUT_FORMAT, stage::kDsp,
+                            "E-AC-3 metadata and core PCM end at different samples");
     }
     const Status objects = process_objects16_frames(true);
     if (!objects.ok()) {
@@ -828,6 +597,10 @@ Status Stream::reset() {
         return Status::fail(JOC_ERR_STATE, stage::kRender, "stream is not created");
     }
     reset_state();
+    if (rebuilder_) {
+        return rebuilder_->open({config_.gain_db, config_.native_threads,
+                                 config_.object_delay_samples});
+    }
     return Status::success();
 }
 
