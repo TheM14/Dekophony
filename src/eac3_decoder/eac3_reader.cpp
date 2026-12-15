@@ -1,8 +1,6 @@
-#include "eac3_transport/eac3_reader.h"
+#include "eac3_reader.h"
 
 #include <utility>
-
-#include "foundation/status.h"
 
 namespace joc::eac3 {
 

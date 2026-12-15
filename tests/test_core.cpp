@@ -15,7 +15,6 @@
 #include "atmos_master_exporter/adm_tracks.h"
 #include "binaural/multichannel_layout.h"
 #include "binaural/pcm_resampler.h"
-#include "eac3_transport/eac3_reader.h"
 #include "eac3joc_core.h"
 #include "foundation/bit_reader.h"
 #include "foundation/fs_utf8.h"
@@ -25,6 +24,7 @@
 #include "hrtf/rosella_renderer.h"
 #include "joc_bitstream/joc_huffman_tables.h"
 #include "joc_bitstream/joc_parser.h"
+#include "joc_core.h"
 #include "foundation/mini_json.h"
 #include "foundation/sha256.h"
 #include "io/inflate.h"
@@ -240,13 +240,12 @@ void test_eac3_frame_bytes() {
     frame[3] = 0xFF;  // frmsiz words = 1536 -> 3072 bytes
     frame[5] = 0x80;  // bsid (bits 40..44) = 16 marks E-AC-3
     std::size_t size = 0;
-    CHECK(joc::eac3::FrameReader::frame_bytes(frame.data(), frame.size(), 0, &size) == JOC_OK);
+    CHECK(joc_eac3_frame_bytes(frame.data(), frame.size(), 0, &size) == JOC_OK);
     CHECK(size == 3072);
-    CHECK(joc::eac3::FrameReader::frame_bytes(frame.data(), 100, 0, &size) ==
-          JOC_ERR_BITSTREAM_TRUNCATED);
+    CHECK(joc_eac3_frame_bytes(frame.data(), 100, 0, &size) == JOC_ERR_BITSTREAM_TRUNCATED);
     frame[1] = 0x78;
-    CHECK(joc::eac3::FrameReader::frame_bytes(frame.data(), frame.size(), 0, &size) ==
-          JOC_ERR_EAC3_SYNCFRAME);
+    CHECK(joc_eac3_frame_bytes(frame.data(), frame.size(), 0, &size) == JOC_ERR_EAC3_SYNCFRAME);
+    CHECK(std::strcmp(joc_error_stage(JOC_ERR_EAC3_SYNCFRAME), "eac3_transport") == 0);
 
     // bsid <= 8 is AC-3: the frame length comes from fscod/frmsizecod instead.
     std::vector<std::uint8_t> ac3(2560, 0);
@@ -254,10 +253,9 @@ void test_eac3_frame_bytes() {
     ac3[1] = 0x77;
     ac3[4] = 0x24;  // fscod = 0, frmsizecod = 36 -> 1280 words -> 2560 bytes
     ac3[5] = 0x30;  // bsid = 6
-    CHECK(joc::eac3::FrameReader::frame_bytes(ac3.data(), ac3.size(), 0, &size) == JOC_OK);
+    CHECK(joc_eac3_frame_bytes(ac3.data(), ac3.size(), 0, &size) == JOC_OK);
     CHECK(size == 2560);
-    CHECK(joc::eac3::FrameReader::frame_bytes(ac3.data(), ac3.size() - 1, 0, &size) ==
-          JOC_ERR_BITSTREAM_TRUNCATED);
+    CHECK(joc_eac3_frame_bytes(ac3.data(), ac3.size() - 1, 0, &size) == JOC_ERR_BITSTREAM_TRUNCATED);
 }
 
 void test_mini_json() {

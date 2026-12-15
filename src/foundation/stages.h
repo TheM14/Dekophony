@@ -3,6 +3,7 @@
 // Stage names used in status messages and error reports.
 namespace joc::stage {
 inline constexpr const char* kFoundation = "foundation";
+// Stable diagnostic label for the C API and existing reports.
 inline constexpr const char* kEac3 = "eac3_transport";
 inline constexpr const char* kEmdf = "emdf";
 inline constexpr const char* kJoc = "joc";

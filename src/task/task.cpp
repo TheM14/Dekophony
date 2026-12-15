@@ -27,7 +27,8 @@
 
 #include "joc/atmos_master_exporter.h"
 #include "binaural/jochrtf_runtime.h"
-#include "eac3_transport/eac3_reader.h"
+#include "eac3_decoder/eac3_reader.h"
+#include "eac3_decoder/file_input.h"
 #include "emdf/emdf_parser.h"
 #include "foundation/mini_json.h"
 #include "foundation/sha256.h"
@@ -35,7 +36,6 @@
 #include "hrtf/rosella_bank.h"
 #include "hrtf/rosella_model.h"
 #include "hrtf/rosella_renderer.h"
-#include "eac3_decoder/file_input.h"
 #include "io/wav_writer.h"
 #include "joc_bitstream/joc_parser.h"
 #include "joc_bitstream/bed_layout_map.h"

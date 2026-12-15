@@ -14,13 +14,22 @@ function(joc_native_settings target)
     endif()
 endfunction()
 
-# Build the path shim once. Each component archive can still be used on its own.
-function(joc_use_utf8_paths target)
-    if(NOT TARGET joc_fs_utf8)
-        add_library(joc_fs_utf8 OBJECT "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../src/foundation/fs_utf8.cpp")
-        joc_component(joc_fs_utf8)
+# Compile shared implementation files once and embed them in each standalone archive.
+function(joc_use_shared_object target name source)
+    if(NOT TARGET ${name})
+        add_library(${name} OBJECT "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../src/${source}")
+        joc_component(${name})
     endif()
-    target_sources(${target} PRIVATE $<TARGET_OBJECTS:joc_fs_utf8>)
+    target_sources(${target} PRIVATE $<TARGET_OBJECTS:${name}>)
+endfunction()
+
+# The rebuilder needs syncframes even when its PCM comes from another backend.
+function(joc_use_eac3_reader target)
+    joc_use_shared_object(${target} joc_eac3_reader eac3_decoder/eac3_reader.cpp)
+endfunction()
+
+function(joc_use_utf8_paths target)
+    joc_use_shared_object(${target} joc_fs_utf8 foundation/fs_utf8.cpp)
     if(WIN32)
         target_link_libraries(${target} PRIVATE shell32)
     endif()

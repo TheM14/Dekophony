@@ -11,6 +11,7 @@ add_library(eac3_decoder STATIC
     ../io/process.cpp
 )
 joc_component(eac3_decoder)
+joc_use_eac3_reader(eac3_decoder)
 joc_use_utf8_paths(eac3_decoder)
 
 if(JOC_BUILD_TESTS)

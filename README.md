@@ -177,7 +177,7 @@ joc_stream_destroy(stream);
 ```text
 include/     公共 C ABI：joc_core.h（引擎/文件任务）、joc_stream.h（流式）、eac3joc_core.h（上游 ABI）
 include/joc/ 公共 C++20 接口和帧类型
-src/         eac3_decoder、eac3_transport、emdf、joc_bitstream、joc_rebuilder、oamd、timeline、speaker、
+src/         eac3_decoder、emdf、joc_bitstream、joc_rebuilder、oamd、timeline、speaker、
              binaural、hrtf、atmos_master_exporter、io、telemetry、task、stream、api、cli、simd
 tests/       单元测试（CTest，自足，不需要外部素材）
 docs/        数学说明、双耳渲染流程与 SIMD 派发

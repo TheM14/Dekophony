@@ -5,6 +5,8 @@
 #include <deque>
 #include <utility>
 
+#include "eac3_decoder/eac3_reader.h"
+#include "foundation/stages.h"
 #include "joc_bitstream/joc_parser.h"
 #include "joc_rebuilder/objects16.h"
 
@@ -152,7 +154,7 @@ struct Rebuilder::State {
             eac3::Frame frame;
             auto result = reader.next(&frame);
             if (result == eac3::FrameReader::Next::Fail) {
-                return Status::fail(reader.error(), "eac3_transport", reader.error_message());
+                return Status::fail(reader.error(), stage::kEac3, reader.error_message());
             }
             if (result == eac3::FrameReader::Next::End) {
                 return finished ? seal() : Status::success();

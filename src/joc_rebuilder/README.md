@@ -1,6 +1,8 @@
 # JOC Rebuilder
 
-把基础多声道 PCM 和同一时间段的原始同步帧组合成[对象音频帧](../../docs/object-audio.md)。从同步帧中提取 ID14 矩阵和 ID11 空间元数据，输出 48 kHz 平面 float32、一路 LFE 和 15 个对象槽。每帧 1536 个采样，未声明或不活动的槽仍占位。组件不调用 FFmpeg，不依赖 Decoder、扬声器、双耳、HRTF 或导出器。
+把基础多声道 PCM 和同一时间段的原始同步帧组合成[对象音频帧](../../docs/object-audio.md)。从同步帧中提取 ID14 矩阵和 ID11 空间元数据，输出 48 kHz 平面 float32、一路 LFE 和 15 个对象槽。每帧 1536 个采样，未声明或不活动的槽仍占位。
+
+`joc_rebuilder` 静态库包含 E-AC-3 Decoder 的[同步帧读取器](../eac3_decoder/eac3_reader.h)。调用方可以直接提供 PCM，无需链接解码后端、渲染器或导出器，也无需安装 FFmpeg 或 HRTF 资源。
 
 需要 CMake 3.20+、支持 `std::barrier` 的 C++20 编译器和线程库。从根目录运行
 

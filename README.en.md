@@ -217,7 +217,7 @@ drains the binaural room tail.
 include/     public C ABI: joc_core.h (engine/file task), joc_stream.h (streaming),
              eac3joc_core.h (upstream ABI)
 include/joc/ public C++20 interfaces and frame types
-src/         eac3_decoder, eac3_transport, emdf, joc_bitstream, joc_rebuilder, oamd,
+src/         eac3_decoder, emdf, joc_bitstream, joc_rebuilder, oamd,
              timeline, speaker, binaural, hrtf, atmos_master_exporter, io, telemetry,
              task, stream, api, cli, simd
 tests/       unit tests (CTest, self-contained, no external data)

@@ -11,7 +11,6 @@ find_package(Threads REQUIRED)
 add_library(joc_rebuilder_objects OBJECT
     rebuilder.cpp
     objects16.cpp
-    ../eac3_transport/eac3_reader.cpp
     ../emdf/emdf_parser.cpp
     ../foundation/bit_reader.cpp
     ../joc_bitstream/bed_layout.cpp
@@ -28,6 +27,7 @@ if(MSVC)
 endif()
 add_library(joc_rebuilder STATIC eac3joc_core.cpp $<TARGET_OBJECTS:joc_rebuilder_objects>)
 joc_component(joc_rebuilder)
+joc_use_eac3_reader(joc_rebuilder)
 target_compile_definitions(joc_rebuilder PRIVATE EJOC_STATIC)
 target_link_libraries(joc_rebuilder PUBLIC Threads::Threads)
 

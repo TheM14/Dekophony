@@ -4,7 +4,7 @@
 #include <cstring>
 #include <string>
 
-#include "eac3_transport/eac3_reader.h"
+#include "eac3_decoder/eac3_reader.h"
 #include "emdf/emdf_parser.h"
 #include "foundation/status.h"
 #include "joc_bitstream/joc_parser.h"
@@ -122,7 +122,7 @@ const char* JOC_CALL joc_error_stage(joc_error code) {
         case JOC_ERR_EAC3_SYNCFRAME:
         case JOC_ERR_INPUT_NOT_FOUND:
         case JOC_ERR_INPUT_FORMAT:
-            return "eac3_transport";
+            return joc::stage::kEac3;
         case JOC_ERR_EMDF_TRANSPORT:
         case JOC_ERR_EMDF_SYNTAX:
             return "emdf";

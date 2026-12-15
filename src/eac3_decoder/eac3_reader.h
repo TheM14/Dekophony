@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "joc_core.h"
+#include "joc/error.h"
 
 namespace joc::eac3 {
 
@@ -31,8 +31,8 @@ struct Frame {
 };
 
 // Parses the syncframe header at `offset`.  Returns false when the syncword is
-// missing or the declared size cannot be derived.  `out` may be null to query
-// only the size.  AC-3 and E-AC-3 are told apart by bsid (bits 40..44): <= 8 is
+// missing or the declared size cannot be derived. A null `out` only checks
+// the header. AC-3 and E-AC-3 are told apart by bsid (bits 40..44): <= 8 is
 // AC-3, whose frame size comes from fscod/frmsizecod, everything above is E-AC-3.
 bool parse_syncframe_header(const std::uint8_t* data, std::size_t size, std::size_t offset,
                             Frame* out);
@@ -54,9 +54,10 @@ public:
     // Appends bytes to the internal buffer (used in incremental mode).
     void push(const std::uint8_t* data, std::size_t size);
 
-    // Declares that no further bytes will arrive; a frame that is still
+    // After finish(), next() reports a partial final frame as an error.
     void finish() { finished_ = true; }
 
+    // Frame::data borrows the input buffer until the next push or destruction.
     Next next(Frame* out);
 
     joc_error error() const { return error_; }
@@ -65,7 +66,7 @@ public:
     std::size_t frames_emitted() const { return frames_emitted_; }
     std::size_t stream_offset() const { return stream_offset_; }
 
-    // report its declared byte length.
+    // Return the declared length only if the entire syncframe is available.
     static joc_error frame_bytes(const std::uint8_t* data, std::size_t size, std::size_t offset,
                                  std::size_t* out_frame_bytes);
 
