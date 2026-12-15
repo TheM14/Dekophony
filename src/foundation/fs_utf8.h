@@ -22,7 +22,8 @@ std::string from_path(const std::filesystem::path& path);
 std::FILE* fopen(const std::string& utf8_path, const char* mode);
 // Temporary spool handle: on Windows the file is opened delete-on-close, so killing
 // the process removes it instead of leaving a multi-gigabyte leftover behind.
-std::FILE* fopen_spool(const std::string& utf8_path);
+// Private spools refuse to replace an existing path and are removed automatically.
+std::FILE* fopen_spool(const std::string& utf8_path, bool private_file = false);
 int remove(const std::string& utf8_path);
 bool exists(const std::string& utf8_path);
 bool is_directory(const std::string& utf8_path);

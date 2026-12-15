@@ -11,8 +11,8 @@
 #include <string>
 #include <vector>
 
-#include "adm/adm_metadata.h"
-#include "adm/adm_tracks.h"
+#include "atmos_master_exporter/adm_metadata.h"
+#include "atmos_master_exporter/adm_tracks.h"
 #include "binaural/multichannel_layout.h"
 #include "binaural/pcm_resampler.h"
 #include "eac3_transport/eac3_reader.h"
@@ -42,6 +42,9 @@
 #include "timeline/position_timeline.h"
 
 namespace {
+
+namespace adm = joc::atmos::adm;
+namespace atmos = joc::atmos;
 
 int g_failures = 0;
 int g_checks = 0;
@@ -362,11 +365,11 @@ void test_oamd_and_adm_helpers() {
     CHECK(joc::oamd::q_of(31, 62) == 16384);
     CHECK(joc::oamd::q_of(15, 15) == 32767);
 
-    CHECK(joc::adm::ts(0.0) == "00:00:00.00000");
-    CHECK(joc::adm::ts(1.5) == "00:00:01.50000");
-    CHECK(joc::adm::ts(3661.25) == "01:01:01.25000");
+    CHECK(adm::ts(0.0) == "00:00:00.00000");
+    CHECK(adm::ts(1.5) == "00:00:01.50000");
+    CHECK(adm::ts(3661.25) == "01:01:01.25000");
     // 0.999999 s rounds to the next second, not to 100000 microseconds.
-    CHECK(joc::adm::ts(0.999999) == "00:00:01.00000");
+    CHECK(adm::ts(0.999999) == "00:00:01.00000");
 
     double x = 0.0;
     double y = 0.0;
@@ -382,7 +385,7 @@ void test_oamd_and_adm_helpers() {
 // layout the writer has always produced.
 void test_dbmd_auto_trim() {
     std::string dbmd;
-    CHECK(joc::adm::build_dbmd(25, joc::adm::BinauralMode::Mid, &dbmd).ok());
+    CHECK(adm::build_dbmd(atmos::kBed712, atmos::BinauralMode::Mid, &dbmd).ok());
 
     std::string segment10;
     std::size_t offset = 4;
@@ -425,9 +428,9 @@ void test_dbmd_auto_trim() {
     for (std::size_t i = 7 + 9 * 15; i < 7 + 9 * 15 + 25; ++i) {
         CHECK(static_cast<unsigned char>(segment10[i]) == 0);
     }
-    // Headphone modes: bed tracks clear, the object slots carry the mode value.
+    // Bed and object tracks use Mid except for the fourth track (LFE).
     for (std::size_t i = 0; i < 25; ++i) {
-        const unsigned char expected = i < 10 ? 0x00 : 0x03;
+        const unsigned char expected = i == 3 ? 0x00 : 0x03;
         CHECK(static_cast<unsigned char>(segment10[7 + 9 * 15 + 25 + i]) == expected);
     }
     // Nothing between the mode array and the trailing template fill changed.
@@ -867,7 +870,7 @@ void test_dbmd_and_axml_trim() {
     }
 
     std::string dbmd;
-    CHECK(joc::adm::build_dbmd(25, joc::adm::BinauralMode::Mid, &dbmd, &trim).ok());
+    CHECK(adm::build_dbmd(atmos::kBed712, atmos::BinauralMode::Mid, &dbmd, &trim).ok());
     std::string segment9;
     std::string segment10;
     std::size_t offset = 4;
@@ -904,16 +907,16 @@ void test_dbmd_and_axml_trim() {
         "010000000000000000000000000000"
         "010000000000000000000000000000"));
     CHECK(segment10.substr(7, 135) == expected_configs);
-    // The bypass table and headphone modes stay untouched.
-    for (std::size_t i = 7 + 9 * 15; i < 7 + 9 * 15 + 2 * 25; ++i) {
-        const unsigned char expected =
-            (i >= 7 + 9 * 15 + 25 + 10) ? 0x03u : 0x00u;
-        CHECK(static_cast<unsigned char>(segment10[i]) == expected);
+    // Trim configuration does not alter the bypass table or headphone modes.
+    constexpr std::size_t bypass = 7 + 9 * 15;
+    for (std::size_t i = 0; i < 25; ++i) {
+        CHECK(static_cast<unsigned char>(segment10[bypass + i]) == 0);
+        CHECK(static_cast<unsigned char>(segment10[bypass + 25 + i]) == (i == 3 ? 0u : 3u));
     }
 
     // Without a trim element the warp field keeps the template's zero.
     std::string plain;
-    CHECK(joc::adm::build_dbmd(25, joc::adm::BinauralMode::Mid, &plain).ok());
+    CHECK(adm::build_dbmd(atmos::kBed712, atmos::BinauralMode::Mid, &plain).ok());
     CHECK(plain.size() > 4);
     std::string plain_segment9;
     offset = 4;
@@ -930,11 +933,11 @@ void test_dbmd_and_axml_trim() {
     CHECK(plain_segment9.size() == 248);
     CHECK(static_cast<unsigned char>(plain_segment9[152]) == 0u);
 
-    std::vector<joc::adm::Track> tracks(15);
+    std::vector<adm::Track> tracks(15);
     for (std::size_t i = 0; i < tracks.size(); ++i) {
         tracks[i].name = "obj" + std::to_string(i);
     }
-    const std::string axml = joc::adm::build_axml(tracks, 1.0, 48000, &trim);
+    const std::string axml = adm::build_axml(tracks, 1.0, 48000, atmos::kBed712, &trim);
     const std::string expected_block =
         "<DolbyAtmosMasterFile><DolbyMasterContentInfo><render_warp_mode>2</render_warp_mode>"
         "</DolbyMasterContentInfo><DolbyTrimModeSetup>"
@@ -954,16 +957,16 @@ void test_dbmd_and_axml_trim() {
     const std::size_t found = axml.find(expected_block);
     CHECK(found != std::string::npos);
     CHECK(found < axml.find("</audioFormatExtended>"));
-    const std::string plain_axml = joc::adm::build_axml(tracks, 1.0, 48000);
+    const std::string plain_axml = adm::build_axml(tracks, 1.0, 48000, atmos::kBed712);
     CHECK(plain_axml.find("<DolbyAtmosMasterFile>") == std::string::npos);
 }
 
 void test_adm_object_metadata() {
-    std::vector<joc::adm::Track> tracks(15);
+    std::vector<adm::Track> tracks(15);
     for (std::size_t i = 0; i < tracks.size(); ++i) {
         tracks[i].name = "obj" + std::to_string(i);
     }
-    joc::adm::Keyframe block;
+    adm::Keyframe block;
     block.duration_samples = 48000;
     block.meta.gain = 0.5;
     block.meta.size[0] = 0.516155;
@@ -971,29 +974,31 @@ void test_adm_object_metadata() {
     block.meta.size[2] = 0.516155;
     block.meta.divergence = 0.25;
     tracks[1].blocks.push_back(block);
-    const std::string axml = joc::adm::build_axml(tracks, 1.0, 48000);
+    const std::string axml = adm::build_axml(tracks, 1.0, 48000, atmos::kBed712);
     CHECK(axml.find("<width>0.516155</width><height>0.516155</height><depth>0.516155</depth>") !=
           std::string::npos);
     CHECK(axml.find("<gain gainUnit=\"linear\">0.500000</gain>") != std::string::npos);
     CHECK(axml.find("<objectDivergence positionRange=\"0.250000\"/>") != std::string::npos);
 
     // Default metadata writes no fields.
-    tracks[1].blocks[0].meta = joc::adm::ObjectMetadata{};
-    const std::string plain = joc::adm::build_axml(tracks, 1.0, 48000);
+    tracks[1].blocks[0].meta = adm::ObjectMetadata{};
+    const std::string plain = adm::build_axml(tracks, 1.0, 48000, atmos::kBed712);
     CHECK(plain.find("<width>") == std::string::npos);
     CHECK(plain.find("<gain ") == std::string::npos);
     CHECK(plain.find("<objectDivergence ") == std::string::npos);
 
     // TrajectoryBuilder carries block-0 metadata and drops divergence when the
     // next payload does not send it, matching the speaker renderer.
-    joc::adm::TrajectoryBuilder builder;
-    joc::oamd::OamdUpdate update;
-    update.has_frame_state = true;
-    update.object_count = 3;
-    update.frame_state.object_count = 3;
-    update.frame_state.block_count = 1;
-    update.frame_state.objects.resize(3);
-    auto& element = update.frame_state.objects[2];
+    adm::TrajectoryBuilder builder;
+    joc::audio::ObjectAudioFrame frame;
+    auto& scene = frame.metadata.emplace();
+    scene.object_count = 3;
+    scene.block_count = 1;
+    scene.blocks.resize(1);
+    scene.objects.resize(3);
+    scene.objects[0].kind = joc::audio::ObjectKind::kBed;
+    scene.program.bed_labels = {joc::audio::BedChannel::kLfe};
+    auto& element = scene.objects[2];
     element.kind = joc::oamd::ObjectKind::kDynamic;
     element.blocks.resize(1);
     auto& render = element.blocks[0].render;
@@ -1001,12 +1006,12 @@ void test_adm_object_metadata() {
     render.size_mode = 1;
     render.size_q[0] = render.size_q[1] = render.size_q[2] = 16384;
     render.divergence_q = 16384;
-    builder.submit_frame(0, &update, 0);
-    joc::oamd::OamdUpdate second = update;
-    second.frame_state.objects[2].blocks[0].render.divergence_q = 0;
-    builder.submit_frame(40, &second, 0);
-    std::vector<joc::adm::Track> trajectory;
-    CHECK(builder.build(96000, joc::adm::TrajectoryMode::Compact, &trajectory).ok());
+    builder.submit_frame(frame);
+    frame.pts_samples = 40 * 1536;
+    render.divergence_q = 0;
+    builder.submit_frame(frame);
+    std::vector<adm::Track> trajectory;
+    CHECK(builder.build(96000, atmos::TrajectoryMode::Compact, &trajectory).ok());
     CHECK(trajectory[1].blocks.size() >= 2);
     CHECK(std::fabs(trajectory[1].blocks.front().meta.gain - 0.5) < 1e-12);
     CHECK(trajectory[1].blocks.back().meta.divergence == 0.0);
@@ -2476,10 +2481,12 @@ void test_binaural_timeline_full_frame_state() {
     CHECK(std::fabs(positions[0][2] - expected_z) < 1e-12);
 
     // ADM TrajectoryBuilder uses the same non-LFE mapping when lfe_present=0.
-    joc::adm::TrajectoryBuilder adm_tracks;
-    adm_tracks.submit_frame(0, &update, 0);
-    std::vector<joc::adm::Track> built_tracks;
-    CHECK(adm_tracks.build(1536, joc::adm::TrajectoryMode::Compact, &built_tracks).ok());
+    adm::TrajectoryBuilder adm_tracks;
+    joc::audio::ObjectAudioFrame adm_frame;
+    adm_frame.metadata = update.frame_state;
+    adm_tracks.submit_frame(adm_frame);
+    std::vector<adm::Track> built_tracks;
+    CHECK(adm_tracks.build(1536, atmos::TrajectoryMode::Compact, &built_tracks).ok());
     CHECK(!built_tracks.empty() && !built_tracks[0].blocks.empty());
     CHECK(std::fabs(built_tracks[0].blocks[0].x - expected_x) < 1e-12);
     CHECK(std::fabs(built_tracks[0].blocks[0].y - expected_y) < 1e-12);
@@ -2650,8 +2657,8 @@ void test_injected_pcm_decoder() {
     CHECK(joc::task::run(config, nullptr, &result, decoder).ok());
     CHECK(decoder.frames == 1 && !decoder.opened);
     CHECK(result.input_frames == 1 && result.output_samples == JOC_FRAME_SAMPLES);
-    // The ADM path bypasses the speaker spool's peak meter. Check the
-    // interleaved object output itself, including the reference delay.
+    CHECK(result.output_peak == 0.25 && result.output_over_unity_values == 0);
+    // Check the interleaved object output itself, including the reference delay.
     const std::string raw = std::string(config.output_path) + ".objects16.f32le";
     {
         auto output = joc::fs_utf8::open_input(raw);
@@ -2663,6 +2670,65 @@ void test_injected_pcm_decoder() {
     }
     CHECK(joc::fs_utf8::remove(raw) == 0);
     CHECK(joc::fs_utf8::remove(config.output_path) == 0);
+
+    // The same injected decoder drives the DAMF path. The 0.1 bed puts
+    // the unchanged LFE impulse on the first CAF track.
+    config.operation = JOC_OP_DAMF;
+    config.output_path = "test_injected_pcm.atmos";
+    config.flags = JOC_TASK_F_QUIET;
+    CHECK(joc::task::run(config, nullptr, &result, decoder).ok());
+    CHECK(decoder.frames == 1 && !decoder.opened);
+    CHECK(result.output_samples == JOC_FRAME_SAMPLES && result.t_render_dsp == 0.0);
+    const std::string damf = config.output_path;
+    {
+        auto caf = joc::fs_utf8::open_input(damf + ".audio");
+        caf.seekg(68 + 1217 * 16 * 3);
+        CHECK(caf.get() == 0x1f && caf.get() == 0xff && caf.get() == 0xff);
+    }
+    CHECK(joc::fs_utf8::remove(damf + ".audio") == 0);
+    CHECK(joc::fs_utf8::remove(damf + ".metadata") == 0);
+    CHECK(joc::fs_utf8::remove(damf) == 0);
+
+    // Drive the same pulse above full scale. The master must ignore the WAV
+    // abort policy, preserve the raw signal and report the actual reduction.
+    config.gain_db = 20.0 * std::log10(8.0);
+    config.flags |= JOC_TASK_F_KEEP_INTERMEDIATE;
+    config.clip_action = JOC_CLIP_ABORT;
+    std::string notice;
+    joc_event_sink sink{};
+    sink.struct_size = sizeof(sink);
+    sink.user = &notice;
+    sink.callback = [](void* user, const joc_event* event) {
+        if (event->type == JOC_EV_WARNING) { *static_cast<std::string*>(user) += event->message; }
+    };
+    atmos::Statistics levels;
+    CHECK(joc::task::run(config, &sink, &result, decoder, &levels).ok());
+    CHECK(levels.input_peak == 2.0 && std::abs(levels.attenuation_db - 6.12059991328) < 1e-9);
+    CHECK(std::abs(result.output_peak - 0.988553095) < 1e-7 && result.output_over_unity_values == 0);
+    CHECK(notice.find("6.121 dB") != std::string::npos && notice.find("-0.100 dBFS") != std::string::npos);
+    std::string report;
+    CHECK(joc::task::result_to_json(result, &report, &levels).ok());
+    std::vector<joc::json::Member> fields;
+    std::string parse_error;
+    CHECK(joc::json::parse_object(report, &fields, &parse_error));
+    const auto* peak = joc::json::find(fields, "master_input_peak");
+    const auto* attenuation = joc::json::find(fields, "master_attenuation_db");
+    double value = 0;
+    CHECK(peak && joc::json::as_number(*peak, &value) && value == levels.input_peak);
+    CHECK(attenuation && joc::json::as_number(*attenuation, &value) &&
+          std::abs(value - levels.attenuation_db) < 1e-8);
+    const auto raw_damf = damf + ".objects16.f32le";
+    {
+        auto input = joc::fs_utf8::open_input(raw_damf);
+        input.seekg(16 * 1217 * sizeof(float));
+        float impulse = 0;
+        input.read(reinterpret_cast<char*>(&impulse), sizeof(impulse));
+        CHECK(input.good() && impulse == 2.0f);
+    }
+    CHECK(joc::fs_utf8::remove(raw_damf) == 0);
+    CHECK(joc::fs_utf8::remove(damf + ".audio") == 0);
+    CHECK(joc::fs_utf8::remove(damf + ".metadata") == 0);
+    CHECK(joc::fs_utf8::remove(damf) == 0);
     CHECK(joc::fs_utf8::remove(config.input_path) == 0);
 }
 
@@ -2758,6 +2824,51 @@ void test_stream_truncated_leading_frame_defers_bed_plan() {
     joc_stream_destroy(stream);
 }
 
+void test_master_task_config() {
+    joc_task_config cfg{};
+    cfg.struct_size = sizeof(cfg);
+    cfg.struct_version = JOC_TASK_CONFIG_VERSION;
+    cfg.flags = JOC_TASK_F_METADATA_ONLY;
+    cfg.input_path = "test_layout.ec3";
+    std::ofstream(cfg.input_path) << "fixture";
+    cfg.output_path = "fixture.wav";
+    auto validate = [&] { return joc_task_validate(&cfg, nullptr, 0, nullptr); };
+    cfg.operation = JOC_OP_ADM_BWF;
+    cfg.bed_layout = "0.1";
+    CHECK(validate() == JOC_ERR_INVALID_CONFIG);
+    cfg.adm_binaural_mode = 5;
+    cfg.trajectory_mode = 2;
+    std::uint32_t count = 0;
+    joc_validation_issue issues[3]{};
+    CHECK(joc_task_validate(&cfg, issues, 3, &count) == JOC_ERR_INVALID_CONFIG);
+    CHECK(count == 3);
+    CHECK(std::strcmp(issues[0].field, "bed_layout") == 0);
+    CHECK(std::strcmp(issues[1].field, "adm_binaural_mode") == 0);
+    CHECK(std::strcmp(issues[2].field, "trajectory_mode") == 0);
+    cfg.adm_binaural_mode = JOC_BINAURAL_MID;
+    cfg.trajectory_mode = JOC_TRAJECTORY_COMPACT;
+    cfg.operation = JOC_OP_DAMF;
+    cfg.output_path = "fixture";
+    CHECK(validate() == JOC_OK);
+    cfg.metadata_json_path = "./fixture.atmos.audio";
+    CHECK(validate() == JOC_ERR_INVALID_CONFIG);
+    cfg.metadata_json_path = nullptr;
+    cfg.bed_layout = "9.1.6";
+    CHECK(validate() == JOC_ERR_INVALID_CONFIG);
+    cfg.operation = JOC_OP_SPEAKER;
+    cfg.speaker_layout_name = "5.1";
+    cfg.bed_layout = "5.1";
+    CHECK(validate() == JOC_ERR_INVALID_CONFIG);
+    cfg.operation = JOC_OP_ADM_BWF;
+    cfg.struct_version = 4;
+    cfg.struct_size = offsetof(joc_task_config, bed_layout);
+    cfg.bed_layout = "invalid"; // outside the v4 allocation
+    CHECK(validate() == JOC_OK);
+    --cfg.struct_size;
+    CHECK(validate() == JOC_ERR_INVALID_ARGUMENT);
+    CHECK(std::filesystem::remove(cfg.input_path));
+}
+
 int main() {
     test_sha256();
     test_crc32_and_inflate();
@@ -2767,6 +2878,7 @@ int main() {
     test_mini_json();
     test_json_text();
     test_task_result_json();
+    test_master_task_config();
     test_npy();
     test_oamd_and_adm_helpers();
     test_dbmd_auto_trim();

@@ -1,12 +1,12 @@
 # JustOneCacophony — C++ Core
 
-[中文](README.md) · [Mathematics](docs/math.en.md) · [Binaural rendering](docs/binaural.en.md) · [SIMD dispatch](docs/simd.en.md)
+[中文](README.md) · [Mathematics](docs/math.en.md) · [Dolby Atmos Master Exporter](src/atmos_master_exporter/README.md) · [Rosella Binaural Renderer](docs/binaural.en.md) · [SIMD dispatch](docs/simd.en.md)
 
 The C++ implementation of JustOneCacophony: an execution core for E-AC-3 JOC
 bitstream parsing, object reconstruction and rendering. It extracts EMDF, ID14 JOC
 parameters and ID11 OAMD metadata from E-AC-3 syncframes, combines them with the
-core 5.1 PCM decoded by FFmpeg to rebuild the LFE and 15 object signals, and writes
-ADM BWF, a WAV for a chosen speaker layout, or a binaural WAV using a compiled HRTF
+core 5.1 or 7.1 PCM decoded by FFmpeg to rebuild the LFE and 15 object signals, and writes
+ADM BWF, DAMF, a WAV for a chosen speaker layout, or a binaural WAV using a compiled HRTF
 directional field.
 
 This is research code, not a complete, standard-conformant or production JOC
@@ -55,23 +55,37 @@ non-ASCII path regression case runs in `ctest`.
 
 | Artifact | Purpose |
 |---|---|
-| `joc_core.dll` | The engine: bitstream parsing, JOC/OAMD, DSP, speaker and binaural rendering, ADM BWF/WAV writing, file task, streaming surface |
+| `joc_core.dll` | The engine: bitstream parsing, JOC/OAMD, DSP, speaker and binaural rendering, ADM BWF, DAMF and WAV writing, file task, streaming surface |
 | `joc_cli.exe` | Command line frontend for file tasks |
 | `include/joc_core.h` | Engine, telemetry and file-task interface (pure C) |
 | `include/joc_stream.h` | Embedder-facing streaming push/pull interface (pure C, self-contained) |
 
 ## Command line
 
-The arguments match the reference Python CLI exactly: the input is positional,
-**ADM BWF is the default output**, `--speaker-layout` or `--binaural` selects the
-other two modes, and without `-o` the result lands in `output/`.
+Pass the input as a positional argument. **ADM BWF defaults to a 5.1 bed** (21 tracks).
+`--damf` defaults to an LFE-only 0.1 bed (16 tracks). Both formats accept `--bed-layout`
+with 5.1, 7.1 or 7.1.2. Use `--speaker-layout` or `--binaural` to render a WAV directly.
+Without `-o`, files go to `output/` beside the executable. See the [export guide](docs/object-export.md)
+for channel order and compatibility tests.
+
+**The exporter always writes ADM BWF and DAMF as 48 kHz, 24-bit integer PCM.**
+The exporter scans the LFE and all objects over the entire programme. If any sample
+exceeds 1 in absolute value, it attenuates all tracks equally to bring the peak to
+**−0.1 dBFS**. Otherwise, it leaves levels unchanged. It then quantizes to 24 bits
+by truncating toward zero without dither. The CLI and JSON report show any attenuation in dB.
+
+Allow about 184 MB per minute of temporary space in the output directory.
+Use `--keep-raw` to save a separate copy of the `float32` audio before attenuation.
+`--clip-action` applies only to directly rendered WAV files.
 
 ```powershell
-# Default: ADM BWF (inherently 24-bit, so there is no format option)
+# Export ADM BWF by default
 joc_cli input.m4a
 #   -> output/input.adm.wav
 
-joc_cli input.m4a -o out/adm.wav                 # explicit output
+joc_cli input.m4a --bed-layout 7.1.2 -o out/adm.wav  # original 25 tracks
+joc_cli input.m4a --damf                             # output/input.atmos and two sidecars
+joc_cli input.m4a --damf --bed-layout 5.1 -o out/mix.atmos
 
 # Speaker layout
 joc_cli input.m4a --speaker-layout 5.1           # -> output/<name>.5.1.wav
@@ -159,8 +173,8 @@ Object position updates are scheduled from the complete `frame_state`: speaker a
 binaural rendering both accept multiple position blocks and programmes with more than
 16 objects and schedule every block at its own time and ramp. The binaural audio input
 is still one LFE plus fifteen object sources; the extra position tracks are followed
-but not panned. ADM export keeps the 15-track single-block position view and rejects
-anything larger as an unsupported variant.
+but not panned. ADM reads the first position block of each update. DAMF writes events
+for successive blocks. Both export the same 15 full-range object slots.
 
 ## Library integration
 
@@ -168,7 +182,9 @@ The [E-AC-3 Decoder](src/eac3_decoder/README.md) and [JOC Rebuilder](src/joc_reb
 
 The engine and the file task are exposed by `joc_core.h`: `joc_task_validate` /
 `joc_task_execute` run a file task and report state events through a callback, and
-`joc_task_result` carries frame counts, peak, byte count and SHA-256.
+version 5 of the task configuration adds `bed_layout`. ABI 7 still reads version 4
+configurations. For DAMF, the byte count and SHA-256 in `joc_task_result` refer to the
+`.atmos` manifest.
 
 Players and decoder components use `joc_stream.h`: the caller pushes E-AC-3 bytes
 and the matching core PCM (or already-rebuilt objects16) at its own pace and pulls
@@ -202,8 +218,8 @@ include/     public C ABI: joc_core.h (engine/file task), joc_stream.h (streamin
              eac3joc_core.h (upstream ABI)
 include/joc/ public C++20 interfaces and frame types
 src/         eac3_decoder, eac3_transport, emdf, joc_bitstream, joc_rebuilder, oamd,
-             timeline, speaker, binaural, hrtf, adm, io, telemetry, task, stream,
-             api, cli, simd
+             timeline, speaker, binaural, hrtf, atmos_master_exporter, io, telemetry,
+             task, stream, api, cli, simd
 tests/       unit tests (CTest, self-contained, no external data)
 docs/        mathematics, the binaural rendering flow and SIMD dispatch
 ```

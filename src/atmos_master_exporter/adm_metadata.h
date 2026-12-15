@@ -6,13 +6,10 @@
 #include <string>
 #include <vector>
 
-#include "foundation/status.h"
-#include "oamd/oamd_parser.h"
+#include "foundation/stages.h"
+#include "bed_layout.h"
 
-namespace joc::adm {
-
-inline constexpr int kObjectCount = 15;
-inline constexpr std::uint32_t kTrackCount = 25;
+namespace joc::atmos::adm {
 
 // Per-block OAMD render metadata the ADM audioBlockFormat can express.
 struct ObjectMetadata {
@@ -41,20 +38,16 @@ struct Track {
 // HH:MM:SS.fffff with the reference's truncation + round-half-even carry.
 std::string ts(double seconds);
 
-enum class BinauralMode : std::uint32_t { Off = 0, Near = 1, Far = 2, Mid = 3, Unspecified = 4 };
-
-bool binaural_mode_from_name(const char* name, BinauralMode* out);
-
 // ``trim`` is the OAMD trim element of the programme; when it is present the
 // AXML carries the Dolby master-file block (content info, trim records, warp
 // mode) and the dbmd chunk carries the per-configuration records and the warp
 // code.
 std::string build_axml(const std::vector<Track>& tracks, double duration_sec, std::uint32_t rate,
-                       const oamd::OamdTrim* trim = nullptr);
+                       const BedLayout& bed, const audio::ProgramTrim* trim = nullptr);
 
-std::string build_chna();
+std::string build_chna(const BedLayout& bed);
 
-Status build_dbmd(std::uint32_t object_count, BinauralMode mode, std::string* out,
-                  const oamd::OamdTrim* trim = nullptr);
+Status build_dbmd(const BedLayout& bed, BinauralMode mode, std::string* out,
+                  const audio::ProgramTrim* trim = nullptr);
 
-}  // namespace joc::adm
+}  // namespace joc::atmos::adm

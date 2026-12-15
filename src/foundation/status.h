@@ -1,5 +1,6 @@
 #pragma once
 
+#include "foundation/stages.h"
 #include "joc/status.h"
 #include "joc_core.h"
 
@@ -22,17 +23,5 @@ inline void record_error_detail(const Status& status) {
     last_error_detail.append(": ");
     last_error_detail.append(status.message());
 }
-
-// Stage names used in status messages and error reports.
-namespace stage {
-inline constexpr const char* kFoundation = "foundation";
-inline constexpr const char* kEac3 = "eac3_transport";
-inline constexpr const char* kEmdf = "emdf";
-inline constexpr const char* kJoc = "joc";
-inline constexpr const char* kOamd = "oamd";
-inline constexpr const char* kDsp = "dsp";
-inline constexpr const char* kRender = "render";
-inline constexpr const char* kOutput = "output";
-}  // namespace stage
 
 }  // namespace joc

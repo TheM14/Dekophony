@@ -1,4 +1,4 @@
-#include "adm/adm_metadata.h"
+#include "adm_metadata.h"
 
 #include <algorithm>
 #include <cmath>
@@ -6,21 +6,9 @@
 
 #include "foundation/py_num.h"
 
-namespace joc::adm {
+namespace joc::atmos::adm {
 
 namespace {
-
-constexpr const char* kBedNames[10] = {
-    "RoomCentricLeft", "RoomCentricRight", "RoomCentricCenter", "RoomCentricLFE",
-    "RoomCentricLeftSideSurround", "RoomCentricRightSideSurround",
-    "RoomCentricLeftRearSurround", "RoomCentricRightRearSurround",
-    "RoomCentricLeftTopSurround", "RoomCentricRightTopSurround"};
-constexpr const char* kBedLabels[10] = {"RC_L", "RC_R",  "RC_C",  "RC_LFE", "RC_Lss",
-                                        "RC_Rss", "RC_Lrs", "RC_Rrs", "RC_Lts", "RC_Rts"};
-constexpr double kBedPos[10][3] = {{-1.0, 1.0, 0.0},   {1.0, 1.0, 0.0},   {0.0, 1.0, 0.0},
-                                   {-1.0, 1.0, -1.0},  {-1.0, 0.0, 0.0},  {1.0, 0.0, 0.0},
-                                   {-1.0, -1.0, 0.0},  {1.0, -1.0, 0.0},  {-1.0, 0.0, 1.0},
-                                   {1.0, 0.0, 1.0}};
 
 std::string hex4(std::uint32_t value) {
     char buffer[16];
@@ -56,7 +44,7 @@ std::uint8_t checksum(const std::string& segment) {
 
 // OAMD trim element warp mode as the dbmd, DAMF and AXML warp field carry it:
 // 0 normal, 1 warping, 2 downmix_pl2x, 3 downmix_loro.
-std::uint32_t trim_warp_mode(const oamd::OamdTrim* trim) {
+std::uint32_t trim_warp_mode(const audio::ProgramTrim* trim) {
     if (trim == nullptr) {
         return 0;
     }
@@ -72,21 +60,21 @@ std::uint8_t balance_byte(double value) {
                                      (value < 0.0 ? 0x80u : 0x00u));
 }
 
-void append_trim_records(const oamd::OamdTrim& trim, std::string* out) {
+void append_trim_records(const audio::ProgramTrim& trim, std::string* out) {
     out->append("<DolbyTrimModeSetup>");
-    for (int index = 0; index < oamd::kTrimConfigs; ++index) {
-        const oamd::TrimConfig& record = trim.configs[index];
-        if (record.kind == oamd::TrimConfigKind::kAbsent) {
+    for (int index = 0; index < audio::kTrimConfigs; ++index) {
+        const audio::TrimConfig& record = trim.configs[index];
+        if (record.kind == audio::TrimConfigKind::kAbsent) {
             continue;
         }
         out->append("<records><type>");
         out->append(std::to_string(index));
         out->append("</type>");
-        if (record.kind == oamd::TrimConfigKind::kDefault) {
+        if (record.kind == audio::TrimConfigKind::kDefault) {
             out->append("</records>");
             continue;
         }
-        const bool explicit_record = record.kind == oamd::TrimConfigKind::kExplicit;
+        const bool explicit_record = record.kind == audio::TrimConfigKind::kExplicit;
         const double centre = explicit_record ? record.centre : 0.0;
         const double surround = explicit_record ? record.surround : 0.0;
         const double height = explicit_record ? record.height : 0.0;
@@ -104,7 +92,7 @@ void append_trim_records(const oamd::OamdTrim& trim, std::string* out) {
     out->append("</DolbyTrimModeSetup>");
 }
 
-void append_atmos_master_block(const oamd::OamdTrim& trim, std::string* out) {
+void append_atmos_master_block(const audio::ProgramTrim& trim, std::string* out) {
     const std::string warp = std::to_string(trim_warp_mode(&trim));
     out->append("<DolbyAtmosMasterFile><DolbyMasterContentInfo><render_warp_mode>");
     out->append(warp);
@@ -130,23 +118,11 @@ std::string ts(double seconds) {
     return std::string(buffer);
 }
 
-bool binaural_mode_from_name(const char* name, BinauralMode* out) {
-    if (name == nullptr || out == nullptr) {
-        return false;
-    }
-    if (std::strcmp(name, "off") == 0) { *out = BinauralMode::Off; return true; }
-    if (std::strcmp(name, "near") == 0) { *out = BinauralMode::Near; return true; }
-    if (std::strcmp(name, "far") == 0) { *out = BinauralMode::Far; return true; }
-    if (std::strcmp(name, "mid") == 0) { *out = BinauralMode::Mid; return true; }
-    if (std::strcmp(name, "unspecified") == 0) { *out = BinauralMode::Unspecified; return true; }
-    return false;
-}
-
-std::string build_chna() {
+std::string build_chna(const BedLayout& bed) {
     std::string out;
-    put_u16(&out, static_cast<std::uint16_t>(kTrackCount));
-    put_u16(&out, static_cast<std::uint16_t>(kTrackCount));
-    for (std::uint32_t i = 0; i < 10; ++i) {
+    put_u16(&out, static_cast<std::uint16_t>(bed.tracks()));
+    put_u16(&out, static_cast<std::uint16_t>(bed.tracks()));
+    for (std::uint32_t i = 0; i < bed.count; ++i) {
         put_u16(&out, static_cast<std::uint16_t>(i + 1));
         out += "ATU_" + hex8(i + 1);
         out += "AT_0001" + hex4(0x1001 + i) + "_01";
@@ -154,8 +130,8 @@ std::string build_chna() {
         out.push_back('\0');
     }
     for (std::uint32_t i = 0; i < kObjectCount; ++i) {
-        put_u16(&out, static_cast<std::uint16_t>(i + 11));
-        out += "ATU_" + hex8(i + 11);
+        put_u16(&out, static_cast<std::uint16_t>(bed.object_track(i) + 1));
+        out += "ATU_" + hex8(bed.object_track(i) + 1);
         out += "AT_0003" + hex4(0x1001 + i) + "_01";
         out += "AP_0003" + hex4(0x1001 + i);
         out.push_back('\0');
@@ -163,11 +139,12 @@ std::string build_chna() {
     return out;
 }
 
-Status build_dbmd(std::uint32_t object_count, BinauralMode mode, std::string* out,
-                  const oamd::OamdTrim* trim) {
+Status build_dbmd(const BedLayout& bed, BinauralMode mode, std::string* out,
+                  const audio::ProgramTrim* trim) {
     if (out == nullptr) {
         return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOutput, "null output");
     }
+    const auto track_count = bed.tracks();
     const std::uint32_t mode_value = static_cast<std::uint32_t>(mode);
     if (mode_value > 4u) {
         return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOutput,
@@ -208,12 +185,12 @@ Status build_dbmd(std::uint32_t object_count, BinauralMode mode, std::string* ou
     out->push_back(static_cast<char>(checksum(segment9)));
 
     // The reference allocates the body zeroed and then fills only the trailing
-    // `object_count` bytes with 0x84, so the template region stays zero.
-    const std::size_t object_body = 5u + 262u + object_count;
+    // `track_count` bytes with 0x84, so the template region stays zero.
+    const std::size_t object_body = 5u + 262u + track_count;
     std::string segment10(object_body, '\0');
     const std::uint32_t sync = 0xF8726FBDu;
     std::memcpy(&segment10[0], &sync, 4);
-    segment10[4] = static_cast<char>(object_count);
+    segment10[4] = static_cast<char>(track_count);
     for (std::size_t i = 5u + 262u; i < segment10.size(); ++i) {
         segment10[i] = static_cast<char>(0x84);
     }
@@ -221,21 +198,21 @@ Status build_dbmd(std::uint32_t object_count, BinauralMode mode, std::string* ou
     // carries the auto-trim flag in bit 0 (1 = automatic, 0 = manual).  A
     // configuration without an explicit record stays automatic, so a freshly
     // rendered master opens with automatic trims in the renderer.
-    for (std::size_t layout = 0; layout < static_cast<std::size_t>(oamd::kTrimConfigs);
+    for (std::size_t layout = 0; layout < static_cast<std::size_t>(audio::kTrimConfigs);
          ++layout) {
         const std::size_t base = 7u + 15u * layout;
-        const oamd::TrimConfig* record =
+        const audio::TrimConfig* record =
             trim != nullptr ? &trim->configs[layout] : nullptr;
         const bool manual = record != nullptr &&
-                            (record->kind == oamd::TrimConfigKind::kExplicit ||
-                             record->kind == oamd::TrimConfigKind::kDisabled);
+                            (record->kind == audio::TrimConfigKind::kExplicit ||
+                             record->kind == audio::TrimConfigKind::kDisabled);
         if (!manual) {
             segment10[base] =
                 static_cast<char>(static_cast<unsigned char>(segment10[base]) | 0x01u);
             continue;
         }
         segment10[base] = static_cast<char>(static_cast<unsigned char>(segment10[base]) & 0xFEu);
-        const bool explicit_record = record->kind == oamd::TrimConfigKind::kExplicit;
+        const bool explicit_record = record->kind == audio::TrimConfigKind::kExplicit;
         const double levels[3] = {explicit_record ? record->centre : 0.0,
                                   explicit_record ? record->surround : 0.0,
                                   explicit_record ? record->height : 0.0};
@@ -248,14 +225,14 @@ Status build_dbmd(std::uint32_t object_count, BinauralMode mode, std::string* ou
         segment10[base + 13u] = static_cast<char>(balance_byte(overhead));
         segment10[base + 14u] = static_cast<char>(balance_byte(listener));
     }
-    const std::size_t object_modes = 4u + 2u + 1u + 9u * 15u + object_count;
-    for (std::uint32_t i = 10; i < std::min<std::uint32_t>(object_count, 10u + kObjectCount); ++i) {
-        const std::size_t index = object_modes + i;
+    const std::size_t track_modes = 4u + 2u + 1u + 9u * 15u + track_count;
+    for (std::uint32_t i = 0; i < track_count; ++i) {
+        const std::size_t index = track_modes + i;
         if (index >= segment10.size()) {
-            return Status::fail(JOC_ERR_INTERNAL, stage::kOutput, "dbmd object slot out of range");
+            return Status::fail(JOC_ERR_INTERNAL, stage::kOutput, "dbmd track slot out of range");
         }
         segment10[index] = static_cast<char>((static_cast<unsigned char>(segment10[index]) & 0xF8u) |
-                                             mode_value);
+                                             static_cast<std::uint32_t>(bed.binaural_mode(i, mode)));
     }
     out->push_back(10);
     put_u16(out, static_cast<std::uint16_t>(segment10.size()));
@@ -266,7 +243,7 @@ Status build_dbmd(std::uint32_t object_count, BinauralMode mode, std::string* ou
 }
 
 std::string build_axml(const std::vector<Track>& tracks, double duration_sec, std::uint32_t rate,
-                       const oamd::OamdTrim* trim) {
+                       const BedLayout& bed, const audio::ProgramTrim* trim) {
     const double scale = static_cast<double>(rate);
     std::string out;
     out.reserve(64u * 1024u);
@@ -290,29 +267,29 @@ std::string build_axml(const std::vector<Track>& tracks, double duration_sec, st
     out += "</audioContent>";
     out += "<audioContent audioContentID=\"ACO_1002\" audioContentName=\"Objects\">";
     for (std::uint32_t i = 0; i < kObjectCount; ++i) {
-        out += "<audioObjectIDRef>AO_" + hex4(0x100b + i) + "</audioObjectIDRef>";
+        out += "<audioObjectIDRef>AO_" + hex4(0x1001 + bed.object_track(i)) + "</audioObjectIDRef>";
     }
     out += "<dialogue mixedContentKind=\"0\">2</dialogue>";
     out += "</audioContent>";
     out += "<audioObject audioObjectID=\"AO_1001\" audioObjectName=\"Bed\" start=\"" + ts(0.0) +
            "\" duration=\"" + duration_ts + "\">";
     out += "<audioPackFormatIDRef>AP_00011001</audioPackFormatIDRef>";
-    for (std::uint32_t i = 0; i < 10; ++i) {
+    for (std::uint32_t i = 0; i < bed.count; ++i) {
         out += "<audioTrackUIDRef>ATU_" + hex8(i + 1) + "</audioTrackUIDRef>";
     }
     out += "</audioObject>";
     for (std::uint32_t i = 0; i < kObjectCount; ++i) {
-        out += "<audioObject audioObjectID=\"AO_" + hex4(0x100b + i) +
+        out += "<audioObject audioObjectID=\"AO_" + hex4(0x1001 + bed.object_track(i)) +
                "\" audioObjectName=\"Audio Object " + std::to_string(i + 1) + "\" start=\"" +
                ts(0.0) + "\" duration=\"" + duration_ts + "\">";
         out += "<audioPackFormatIDRef>AP_0003" + hex4(0x1001 + i) + "</audioPackFormatIDRef>";
-        out += "<audioTrackUIDRef>ATU_" + hex8(11 + i) + "</audioTrackUIDRef>";
+        out += "<audioTrackUIDRef>ATU_" + hex8(bed.object_track(i) + 1) + "</audioTrackUIDRef>";
         out += "</audioObject>";
     }
     out += "<audioPackFormat audioPackFormatID=\"AP_00011001\" "
            "audioPackFormatName=\"EAC3JOCBedPack\" typeDefinition=\"DirectSpeakers\" "
            "typeLabel=\"0001\">";
-    for (std::uint32_t i = 0; i < 10; ++i) {
+    for (std::uint32_t i = 0; i < bed.count; ++i) {
         out += "<audioChannelFormatIDRef>AC_0001" + hex4(0x1001 + i) +
                "</audioChannelFormatIDRef>";
     }
@@ -325,22 +302,22 @@ std::string build_axml(const std::vector<Track>& tracks, double duration_sec, st
                "</audioChannelFormatIDRef>";
         out += "</audioPackFormat>";
     }
-    for (std::uint32_t i = 0; i < 10; ++i) {
+    for (std::uint32_t i = 0; i < bed.count; ++i) {
         out += "<audioChannelFormat audioChannelFormatID=\"AC_0001" + hex4(0x1001 + i) +
-               "\" audioChannelFormatName=\"" + kBedNames[i] +
+               "\" audioChannelFormatName=\"" + bed[i].adm_name +
                "\" typeDefinition=\"DirectSpeakers\" typeLabel=\"0001\">";
         out += "<audioBlockFormat audioBlockFormatID=\"AB_0001" + hex4(0x1001 + i) +
                "_00000001\">";
         out += "<cartesian>1</cartesian>";
-        out += "<position coordinate=\"X\">" + pynum::format_fixed(kBedPos[i][0], 10) +
+        out += "<position coordinate=\"X\">" + pynum::format_fixed(bed[i].xyz[0], 10) +
                "</position>";
-        out += "<position coordinate=\"Y\">" + pynum::format_fixed(kBedPos[i][1], 10) +
+        out += "<position coordinate=\"Y\">" + pynum::format_fixed(bed[i].xyz[1], 10) +
                "</position>";
-        if (kBedPos[i][2] != 0.0) {
-            out += "<position coordinate=\"Z\">" + pynum::format_fixed(kBedPos[i][2], 10) +
+        if (bed[i].xyz[2] != 0.0) {
+            out += "<position coordinate=\"Z\">" + pynum::format_fixed(bed[i].xyz[2], 10) +
                    "</position>";
         }
-        out += std::string("<speakerLabel>") + kBedLabels[i] + "</speakerLabel>";
+        out += std::string("<speakerLabel>RC_") + bed[i].label + "</speakerLabel>";
         out += "</audioBlockFormat>";
         out += "</audioChannelFormat>";
     }
@@ -385,7 +362,7 @@ std::string build_axml(const std::vector<Track>& tracks, double duration_sec, st
         }
         out += "</audioChannelFormat>";
     }
-    for (std::uint32_t i = 0; i < 10; ++i) {
+    for (std::uint32_t i = 0; i < bed.count; ++i) {
         out += "<audioTrackUID UID=\"ATU_" + hex8(i + 1) +
                "\" bitDepth=\"24\" sampleRate=\"48000\">";
         out += "<audioTrackFormatIDRef>AT_0001" + hex4(0x1001 + i) + "_01</audioTrackFormatIDRef>";
@@ -393,15 +370,15 @@ std::string build_axml(const std::vector<Track>& tracks, double duration_sec, st
         out += "</audioTrackUID>";
     }
     for (std::uint32_t i = 0; i < kObjectCount; ++i) {
-        out += "<audioTrackUID UID=\"ATU_" + hex8(11 + i) +
+        out += "<audioTrackUID UID=\"ATU_" + hex8(bed.object_track(i) + 1) +
                "\" bitDepth=\"24\" sampleRate=\"48000\">";
         out += "<audioTrackFormatIDRef>AT_0003" + hex4(0x1001 + i) + "_01</audioTrackFormatIDRef>";
         out += "<audioPackFormatIDRef>AP_0003" + hex4(0x1001 + i) + "</audioPackFormatIDRef>";
         out += "</audioTrackUID>";
     }
-    for (std::uint32_t i = 0; i < 10; ++i) {
+    for (std::uint32_t i = 0; i < bed.count; ++i) {
         out += "<audioTrackFormat audioTrackFormatID=\"AT_0001" + hex4(0x1001 + i) +
-               "_01\" audioTrackFormatName=\"PCM_" + kBedNames[i] +
+               "_01\" audioTrackFormatName=\"PCM_" + bed[i].adm_name +
                "\" formatDefinition=\"PCM\" formatLabel=\"0001\">";
         out += "<audioStreamFormatIDRef>AS_0001" + hex4(0x1001 + i) +
                "</audioStreamFormatIDRef>";
@@ -415,9 +392,9 @@ std::string build_axml(const std::vector<Track>& tracks, double duration_sec, st
                "</audioStreamFormatIDRef>";
         out += "</audioTrackFormat>";
     }
-    for (std::uint32_t i = 0; i < 10; ++i) {
+    for (std::uint32_t i = 0; i < bed.count; ++i) {
         out += "<audioStreamFormat audioStreamFormatID=\"AS_0001" + hex4(0x1001 + i) +
-               "\" audioStreamFormatName=\"PCM_" + kBedNames[i] +
+               "\" audioStreamFormatName=\"PCM_" + bed[i].adm_name +
                "\" formatDefinition=\"PCM\" formatLabel=\"0001\">";
         out += "<audioChannelFormatIDRef>AC_0001" + hex4(0x1001 + i) +
                "</audioChannelFormatIDRef>";
@@ -445,4 +422,4 @@ std::string build_axml(const std::vector<Track>& tracks, double duration_sec, st
     return out;
 }
 
-}  // namespace joc::adm
+}  // namespace joc::atmos::adm

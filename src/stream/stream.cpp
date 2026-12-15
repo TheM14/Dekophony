@@ -4,7 +4,6 @@
 #include <cstring>
 #include <utility>
 
-#include "adm/adm_metadata.h"
 #include "foundation/status.h"
 #include "virtual_speaker/virtual_speaker.h"
 #include "hrtf/jochrtf.h"

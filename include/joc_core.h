@@ -36,10 +36,10 @@
 
 #include "joc_version.h"
 
-#define JOC_ABI_VERSION 6u
+#define JOC_ABI_VERSION 7u
 #define JOC_FRAME_PARAMS_VERSION 2u
 #define JOC_EMDF_INFO_VERSION 2u
-#define JOC_TASK_CONFIG_VERSION 4u
+#define JOC_TASK_CONFIG_VERSION 5u
 #define JOC_TASK_RESULT_VERSION 2u
 #define JOC_EVENT_VERSION 1u
 
@@ -322,7 +322,8 @@ JOC_API void JOC_CALL joc_cancel_token_destroy(joc_cancel_token* token);
 typedef enum joc_operation {
     JOC_OP_ADM_BWF = 0,
     JOC_OP_SPEAKER = 1,
-    JOC_OP_BINAURAL = 2
+    JOC_OP_BINAURAL = 2,
+    JOC_OP_DAMF = 3
 } joc_operation;
 
 typedef enum joc_output_format {
@@ -343,8 +344,8 @@ typedef enum joc_trajectory_mode {
 } joc_trajectory_mode;
 
 /* What to do when an int24 WAV would clip (peak outside [-1, 1]).  Mirrors the
- * reference CLI's --clip-action; ADM BWF output is always int24 and does not
- * consult this because no alternative format exists there. */
+ * reference CLI's --clip-action. ADM BWF and DAMF always use int24 and apply
+ * global attenuation to -0.1 dBFS when the master sample peak exceeds 1. */
 typedef enum joc_clip_action {
     JOC_CLIP_ASK = 0,      /* prompt on stdin; an error when stdin is not a terminal */
     JOC_CLIP_CONTINUE = 1, /* write int24, truncating out-of-range values */
@@ -393,8 +394,8 @@ typedef struct joc_task_config {
     double binaural_tail_threshold;     /* binaural only; 0 disables trimming */
     uint32_t binaural_chunk_frames;     /* accepted for CLI parity; no effect */
 
-    /* ADM */
-    uint32_t adm_binaural_mode;         /* DBMD segment 10 encoding */
+    /* Master export */
+    uint32_t adm_binaural_mode;         /* v5: 0 off, 1 near, 2 far, 3 mid, 4 unspecified */
     uint32_t trajectory_mode;
 
     /* generic */
@@ -415,6 +416,10 @@ typedef struct joc_task_config {
     const char* personalized_headphone_path; /* Rosella .personalized_headphone input */
     uint32_t rosella_filterbank;        /* joc_rosella_filterbank; 0 = PUBLIC */
     uint32_t jochrtf_room;              /* non-zero enables the project room */
+
+    /* Version 5. Output bed only. NULL selects ADM 5.1 or DAMF 0.1.
+     * Both accept "5.1", "7.1", "7.1.2". DAMF also accepts "0.1". */
+    const char* bed_layout;
 } joc_task_config;
 
 typedef enum joc_task_status {
@@ -434,9 +439,9 @@ typedef struct joc_task_result {
     uint64_t output_samples;
     double duration_sec;
     uint32_t output_format_actual;
-    double output_peak;
+    double output_peak;           /* before quantization, after any master attenuation */
     uint64_t output_over_unity_values;
-    uint64_t output_file_bytes;
+    uint64_t output_file_bytes;   /* DAMF size and hash refer to the .atmos manifest */
     char output_sha256[65];       /* empty when skipped */
     uint64_t oamd_payloads;
     uint64_t oamd_transitions;
@@ -444,7 +449,7 @@ typedef struct joc_task_result {
     double t_render;
     double t_write;
     double t_total;
-    double t_render_dsp;          /* speaker/binaural DSP calls only; 0 for ADM */
+    double t_render_dsp;          /* speaker/binaural DSP calls only; 0 for ADM and DAMF */
     double t_write_file;          /* disk writes including the finalize; >= t_write */
 } joc_task_result;
 

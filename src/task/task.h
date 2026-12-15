@@ -7,6 +7,7 @@
 
 #include "foundation/status.h"
 #include "joc_core.h"
+#include "joc/atmos_master_exporter.h"
 #include "joc/eac3_decoder.h"
 
 namespace joc::task {
@@ -16,9 +17,10 @@ Status validate(const joc_task_config& raw, std::vector<joc_validation_issue>* i
 
 // Synchronous. Backend and its in-memory output stay in the caller’s C++ runtime.
 Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_result* out,
-           decoder::Decoder& backend);
+           decoder::Decoder& backend, atmos::Statistics* master_stats = nullptr);
 
-// Serialises the stable subset of the result (plan 22.2 / 33.5).
-Status result_to_json(const joc_task_result& result, std::string* out);
+// The CLI can include the exporter's measurements without extending the C ABI.
+Status result_to_json(const joc_task_result& result, std::string* out,
+                      const atmos::Statistics* master_stats = nullptr);
 
 }  // namespace joc::task

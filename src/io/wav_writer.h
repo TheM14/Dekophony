@@ -22,7 +22,7 @@ struct WavInfo {
     bool rf64 = false;
 };
 
-// int24 packing shared by the WAV and ADM writers:
+// Interleaved WAV packing. The master writers share the quantizer in pcm24.h.
 //   trunc(clip(v, -1, 1) * 8388607.0f) with the low three bytes written LE.
 // NaN follows NumPy's float->int cast (INT32_MIN) so that the C++ conversion is
 // never undefined; the reference passes it through unguarded (plan TD-3.11).

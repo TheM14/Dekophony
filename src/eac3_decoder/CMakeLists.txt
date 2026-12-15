@@ -8,13 +8,10 @@ include(../../cmake/JocNative.cmake)
 
 add_library(eac3_decoder STATIC
     file_input.cpp
-    ../foundation/fs_utf8.cpp
     ../io/process.cpp
 )
 joc_component(eac3_decoder)
-if(WIN32)
-    target_link_libraries(eac3_decoder PRIVATE shell32)
-endif()
+joc_use_utf8_paths(eac3_decoder)
 
 if(JOC_BUILD_TESTS)
     add_executable(eac3_decoder_tests ../../tests/test_decoder.cpp)

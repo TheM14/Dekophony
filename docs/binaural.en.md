@@ -1,8 +1,10 @@
-# Binaural rendering
+# Rosella Binaural Renderer
 
 [中文](binaural.md) · [Back to README](../README.en.md)
 
-JustOneCacophony's binaural backend supports two HRTF sources: the Rosella
+Rosella Binaural Renderer is the project's current implementation of the Binaural Renderer
+role. Future implementations will use the same [object audio frame contract](object-audio.md).
+Rosella accepts two HRTF sources, the Rosella
 `.personalized_headphone` model exported by Dolby's official personalization scan
 (its JSON parsing is implemented by this project and invokes no Dolby software),
 and an offline compiled `.jochrtf` directional-field cache. A `.jochrtf` file is
@@ -45,16 +47,15 @@ flush (default 5.0 s).
 
 ## Binaural render mode
 
-`--binaural-mode off|near|mid|far` (default `mid`) is a **human-specified
-rendering hint**, not original binaural metadata extracted or recovered from the
-input E-AC-3 JOC bitstream:
+`--binaural-mode off|near|mid|far` defaults to `mid`. The user supplies this setting.
+The program does not recover it from the E-AC-3 JOC bitstream.
 
-- Direct binaural rendering (`--binaural`): near/mid/far apply, default `mid`;
-  `off` is an error;
-- ADM BWF: the low 3 binaural-render-mode bits of the last 15 JOC object entries
-  in DBMD segment 10 carry `off=0/near=1/far=2/mid=3`, leaving the first 10 bed
-  entries unchanged; the default is `mid`, and `off` explicitly disables the
-  binaural metadata hint.
+- Direct binaural rendering (`--binaural`) accepts `near`, `mid` and `far`. Selecting `off` is an error.
+- Master exports apply the same hint to objects and all non-LFE bed channels,
+  including silent channels reserved for later edits. LFE always stays Off.
+- ADM BWF stores `off=0/near=1/far=2/mid=3` per track in DBMD segment 10.
+  DAMF writes `off`, `near` and `far` directly. The `mid` setting writes `undefined`,
+  leaving the default to the reader. See [export compatibility](object-export.md).
 
 ## Exactly-once delay and phase
 

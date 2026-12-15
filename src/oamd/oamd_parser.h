@@ -148,7 +148,7 @@ inline std::vector<std::uint32_t> non_lfe_oamd_indices(const FrameState& frame) 
     return indices;
 }
 
-// Adapter for existing speaker, binaural and ADM entry points.
+// Adapter for the existing speaker and binaural entry points.
 OamdUpdate make_update(FrameState state);
 
 // q_of(k, n) = min(32767, floor(32768 k / n + 0.5)), the reference's quantiser.
@@ -181,9 +181,8 @@ struct ParseTrace {
 Status parse_id11(const std::uint8_t* payload, std::size_t payload_size, OamdUpdate* out);
 
 // Full frame_state() view: per-object per-block state, no 16-slot or
-// single-block restriction.  The legacy fields are filled as well whenever the
-// frame fits them, so a caller can parse once and hand the same update to the
-// renderers and to the ADM export path where its shape allows it.
+// single-block restriction. The legacy fields are filled whenever the frame
+// fits them. Master export consumes the scene in ObjectAudioFrame directly.
 Status parse_id11_state(const std::uint8_t* payload, std::size_t payload_size, OamdUpdate* out);
 
 // Parses only the trim element of a payload.  ``out`` receives the first trim

@@ -1,7 +1,5 @@
-// joc_cli -- command line frontend, argument-compatible with the reference
-// Python CLI (main.py): the same positional input, the same mode selection
-// (ADM BWF by default, --speaker-layout or --binaural), the same option names,
-// choices and defaults, and the same default output naming under output/.
+// joc_cli -- E-AC-3 JOC master export or direct speaker/binaural rendering.
+// The positional input and default output directory follow the reference CLI.
 //
 // Options that exist only because this build has no Python side or no Rosella
 // import chain (--backend python, --personalized-headphone,
@@ -21,6 +19,7 @@
 #include "joc_core.h"
 #include "eac3_decoder/file_input.h"
 #include "task/task.h"
+#include "joc/atmos_master_exporter.h"
 
 namespace {
 
@@ -37,6 +36,8 @@ struct Options {
     std::string binaural_output;
     std::string speaker_layout;
     bool binaural = false;
+    bool damf = false;
+    std::string bed_layout;
     std::string speaker_format = "float32";
     std::string binaural_format = "float32";
     std::string clip_action = "ask";
@@ -93,29 +94,35 @@ void print_usage() {
         "  -h, --help            显示本帮助\n"
         "  --version             显示版本并退出\n"
         "\n"
-        "JustOneCacophony (JOC)：E-AC-3 JOC → 25ch ADM BWF、扬声器 WAV 或双耳 WAV\n"
+        "JustOneCacophony (JOC)：E-AC-3 JOC → ADM BWF、DAMF、扬声器 WAV 或双耳 WAV\n"
         "\n"
         "位置参数:\n"
         "  input                 输入 .m4a/.eac3/.ec3\n"
         "\n"
         "模式（默认输出 ADM BWF）:\n"
+        "  --damf                导出 .atmos、.atmos.audio 和 .atmos.metadata\n"
+        "  --bed-layout L        导出 Bed 可选 5.1、7.1、7.1.2，DAMF 还支持 0.1\n"
+        "                        ADM BWF 默认 5.1，DAMF 默认 0.1（仅 LFE）\n"
+        "                        两种母版固定为 48 kHz、24 位 PCM，采样峰值 > 1 时全局衰减至 -0.1 dBFS\n"
         "  --speaker-layout L    直接扬声器渲染布局，例如 2.0、5.1、6.0、7.1.2\n"
         "                        可选值: %s\n"
-        "  --binaural            直接双耳渲染；不生成临时 ADM BWF\n"
+        "  --binaural            使用 Rosella Binaural Renderer 渲染双耳 WAV\n"
         "\n"
         "输出:\n"
-        "  -o, --output PATH     输出文件；默认 output/<名称>.adm.wav、\n"
+        "  -o, --output PATH     输出文件；默认 output/<名称>.adm.wav、.atmos、\n"
         "                        output/<名称>.<布局>.wav 或 output/<名称>.binaural.wav\n"
         "  --speaker-output PATH 扬声器 WAV 路径；仅与 --speaker-layout 一起使用\n"
         "  --binaural-output PATH 双耳 WAV 路径；仅与 --binaural 一起使用\n"
         "  --speaker-format F    扬声器 WAV 格式 float32|int24，默认 float32\n"
         "  --binaural-format F   双耳 WAV 格式 float32|int24，默认 float32\n"
-        "  --clip-action A       int24 削波处理 ask|continue|float32|abort，默认 ask\n"
+        "  --clip-action A       仅直接渲染的 int24 WAV，ask|continue|float32|abort，默认 ask\n"
         "\n"
         "渲染:\n"
         "  --speaker-metadata-offset N  扬声器渲染 metadata 相对帧偏移，默认 1473 samples\n"
-        "  --binaural-mode M     双耳渲染模式 off|near|mid|far，默认 mid；\n"
-        "                        off 仅用于 ADM BWF（关闭 DBMD 双耳提示）\n"
+        "  --binaural-mode M     双耳渲染模式 off|near|mid|far，默认 mid\n"
+        "                        导出 ADM BWF 和 DAMF 时，对象和声床声道共用此设置，LFE 固定为 off\n"
+        "                        仅导出母版时可选择 off\n"
+        "                        DAMF 的 mid 写为 undefined，由接收端选择默认模式\n"
         "  --personalized-headphone [PATH]  Rosella 个性化模型，默认 "
         "HRTF/binaural.personalized_headphone\n"
         "  --rosella-filterbank N  Rosella 模型滤波器组：1=13 taps/6 slots（默认），\n"
@@ -126,7 +133,7 @@ void print_usage() {
         "  --binaural-tail-threshold T  双耳尾声裁切阈值，默认 1e-8；主体至少保留原时长\n"
         "  --binaural-chunk-frames N    双耳内部批处理帧数，默认 64（本构建按 512 块渲染，\n"
         "                               取值不影响输出）\n"
-        "  --gain-db X           成品增益 dB，默认 0；双耳路径以 float64 应用\n"
+        "  --gain-db X           增益 dB，默认 0，母版导出时在峰值检测前应用\n"
         "  --duration S          只处理开头指定秒数\n"
         "  --object-delay-samples N     对象 PCM/OAMD 时间补偿，默认 1473 samples\n"
         "  --trajectory-mode M   ADM 对象轨迹表示 compact|dense64，默认 compact\n"
@@ -143,7 +150,7 @@ void print_usage() {
         "  --print-metadata M    诊断元数据输出 none|summary|frames，默认 none\n"
         "  --metadata-json PATH  元数据汇总 JSON 路径\n"
         "  --metadata-only       解析/打印元数据后退出\n"
-        "  --keep-raw            额外保留 16ch f32le 对象中间文件\n"
+        "  --keep-raw            额外保留 16ch f32le 对象中间文件（母版衰减前）\n"
         "  --skip-sha256         跳过最终文件 SHA-256 全量复扫\n"
         "  --progress-every N    进度输出间隔，默认 1000 帧（渲染与收尾写盘同一节奏）\n"
         "\n"
@@ -218,6 +225,11 @@ void parse_args(const std::vector<std::string>& arguments, Options* options) {
         else if (arg == "--speaker-output") { options->speaker_output = require_value(arguments, &index); }
         else if (arg == "--binaural-output") { options->binaural_output = require_value(arguments, &index); }
         else if (arg == "--speaker-layout") { options->speaker_layout = require_value(arguments, &index); }
+        else if (arg == "--damf") { options->damf = true; }
+        else if (arg == "--bed-layout") {
+            options->bed_layout = require_value(arguments, &index);
+            if (options->bed_layout.empty()) { fail("--bed-layout cannot be empty"); }
+        }
         else if (arg == "--binaural") { options->binaural = true; }
         else if (arg == "--speaker-format") { options->speaker_format = require_value(arguments, &index); }
         else if (arg == "--binaural-format") { options->binaural_format = require_value(arguments, &index); }
@@ -294,7 +306,8 @@ std::string resolve_output(const Options& options, const std::string& source,
     if (!requested.empty()) {
         std::error_code error;
         const fs::path absolute = fs::absolute(fs_utf8::to_path(requested), error);
-        return error ? requested : fs_utf8::from_path(absolute);
+        const auto path = error ? requested : fs_utf8::from_path(absolute);
+        return options.damf ? joc::atmos::damf_manifest_path(path) : path;
     }
     const fs::path directory = fs_utf8::to_path(executable_directory) / "output";
     const std::string stem = fs_utf8::from_path(fs_utf8::to_path(source).stem());
@@ -305,7 +318,7 @@ std::string resolve_output(const Options& options, const std::string& source,
     if (options.binaural) {
         return fs_utf8::from_path(directory / fs_utf8::to_path(stem + ".binaural.wav"));
     }
-    return fs_utf8::from_path(directory / fs_utf8::to_path(stem + ".adm.wav"));
+    return fs_utf8::from_path(directory / fs_utf8::to_path(stem + (options.damf ? ".atmos" : ".adm.wav")));
 }
 
 // The project directory the reference anchors its defaults at: the directory of
@@ -517,11 +530,14 @@ int main(int argc, char** argv) {
 
         const bool speaker_mode = !options.speaker_layout.empty();
         const bool binaural_mode = options.binaural;
+        if (options.damf && (speaker_mode || binaural_mode)) {
+            fail("--damf 与 --speaker-layout 或 --binaural 不能同时使用");
+        }
         if (speaker_mode && binaural_mode) {
             fail("argument --binaural: not allowed with argument --speaker-layout");
         }
         if (options.binaural_mode == "off" && (speaker_mode || binaural_mode)) {
-            fail("--binaural-mode off 仅用于 ADM BWF 输出（关闭 DBMD 双耳提示）；"
+            fail("--binaural-mode off 仅用于 ADM BWF 和 DAMF 输出，"
                  "直接双耳渲染请使用 near/mid/far");
         }
         if (!options.speaker_output.empty() && !speaker_mode) {
@@ -598,6 +614,10 @@ int main(int argc, char** argv) {
     const std::string project_directory =
         executable_dir(arguments.empty() ? std::string() : arguments.front());
     const std::string output_path = resolve_output(options, options.input, project_directory);
+    if (options.damf && joc::atmos::is_damf_member(output_path, options.report_json)) {
+        std::fprintf(stderr, "joc_cli: --report-json would overwrite part of the DAMF master\n");
+        return 2;
+    }
     std::error_code directory_error;
     fs::create_directories(fs_utf8::to_path(output_path).parent_path(), directory_error);
 
@@ -612,7 +632,9 @@ int main(int argc, char** argv) {
     config.eac3_drc_scale = options.eac3_drc_scale;
     config.eac3_target_level = options.eac3_target_level;
     config.operation =
-        binaural_mode ? JOC_OP_BINAURAL : speaker_mode ? JOC_OP_SPEAKER : JOC_OP_ADM_BWF;
+        binaural_mode ? JOC_OP_BINAURAL : speaker_mode ? JOC_OP_SPEAKER
+        : options.damf ? JOC_OP_DAMF : JOC_OP_ADM_BWF;
+    config.bed_layout = options.bed_layout.empty() ? nullptr : options.bed_layout.c_str();
     const std::string& requested_format =
         binaural_mode ? options.binaural_format : options.speaker_format;
     config.output_format =
@@ -705,24 +727,24 @@ int main(int argc, char** argv) {
     sink.user = &options;
 
     if (!options.quiet) {
-        const char* mode_name = binaural_mode ? "binaural" : speaker_mode ? "speaker" : "adm";
+        const char* mode_name = binaural_mode ? "binaural" : speaker_mode ? "speaker" :
+                                options.damf ? "damf" : "adm";
         std::printf("[cli] %s -> %s (%s)\n", options.input.c_str(), output_path.c_str(),
                     mode_name);
         std::fflush(stdout);
     }
 
     joc_task_result result{};
-    const joc_error status = joc::task::run(config, &sink, &result, *decoder).code();
+    joc::atmos::Statistics master_stats;
+    const joc_error status = joc::task::run(config, &sink, &result, *decoder, &master_stats).code();
 
     const std::string report_path =
         options.report_json_set ? options.report_json : (output_path + ".report.json");
     {
-        std::size_t needed = 0;
-        joc_task_result_to_json(&result, nullptr, 0u, &needed);
-        std::vector<char> buffer(needed + 1u);
-        if (joc_task_result_to_json(&result, buffer.data(), buffer.size(), &needed) == JOC_OK) {
+        std::string report;
+        if (joc::task::result_to_json(result, &report, &master_stats).ok()) {
             if (std::FILE* file = fs_utf8::fopen(report_path, "wb")) {
-                std::fwrite(buffer.data(), 1, std::strlen(buffer.data()), file);
+                std::fwrite(report.data(), 1, report.size(), file);
                 std::fputc('\n', file);
                 std::fclose(file);
             }
@@ -731,17 +753,21 @@ int main(int argc, char** argv) {
 
     std::printf("\nresult: %s\n", status == JOC_OK ? "ok" : joc_error_name(status));
     std::printf("  output        : %s\n", output_path.c_str());
+    if (options.damf && status == JOC_OK) {
+        std::printf("  audio         : %s.audio\n  metadata      : %s.metadata\n",
+                    output_path.c_str(), output_path.c_str());
+    }
     std::printf("  frames        : %llu (%.2f s)\n",
                 static_cast<unsigned long long>(result.input_frames), result.duration_sec);
     std::printf("  output samples: %llu\n",
                 static_cast<unsigned long long>(result.output_samples));
-    std::printf("  output bytes  : %llu\n",
+    std::printf(options.damf ? "  manifest bytes: %llu\n" : "  output bytes  : %llu\n",
                 static_cast<unsigned long long>(result.output_file_bytes));
     std::printf("  format        : %s\n",
                 result.output_format_actual == JOC_FORMAT_PCM24 ? "int24" : "float32");
     std::printf("  peak          : %.9g (%llu sample(s) above full scale)\n", result.output_peak,
                 static_cast<unsigned long long>(result.output_over_unity_values));
-    std::printf("  sha256        : %s\n",
+    std::printf(options.damf ? "  manifest SHA  : %s\n" : "  sha256        : %s\n",
                 result.output_sha256[0] != '\0' ? result.output_sha256 : "(skipped)");
     std::printf("  report        : %s\n", report_path.c_str());
     // Each stage time is measured where that stage actually runs, and the three

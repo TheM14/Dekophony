@@ -1,10 +1,10 @@
 # JustOneCacophony — C++ Core
 
-[English](README.en.md) · [数学说明](docs/math.md) · [双耳渲染](docs/binaural.md) · [SIMD 派发](docs/simd.md)
+[English](README.en.md) · [数学说明](docs/math.md) · [Dolby Atmos Master Exporter](src/atmos_master_exporter/README.md) · [Rosella Binaural Renderer](docs/binaural.md) · [SIMD 派发](docs/simd.md)
 
 JustOneCacophony 的 C++ 实现：E-AC-3 JOC 码流解析、对象重建与渲染的执行内核。它从 E-AC-3
 同步帧中提取 EMDF、ID14 JOC 参数与 ID11 OAMD 元数据，结合 FFmpeg 解码出的核心 PCM（N=5 或 7）
-重建 LFE 与 15 路对象 PCM，并输出 ADM BWF、指定扬声器布局的 WAV，或用编译好的 HRTF 方向场
+重建 LFE 与 15 路对象 PCM，并输出 ADM BWF、DAMF、指定扬声器布局的 WAV，或用编译好的 HRTF 方向场
 直接输出双耳 WAV。
 
 这是研究代码，不是完整、标准兼容或生产级的 JOC 解码器。它只覆盖已实现的码流形态，遇到未知
@@ -46,22 +46,29 @@ UTF-8，因此日文/中文等非 ASCII 路径（含 ffmpeg 子进程与输出�
 
 | 产物 | 说明 |
 |---|---|
-| `joc_core.dll` | 执行内核：码流解析、JOC/OAMD、DSP、扬声器与双耳渲染、ADM BWF/WAV 落盘、文件任务、流式接口 |
+| `joc_core.dll` | 执行内核：码流解析、JOC/OAMD、DSP、扬声器与双耳渲染、ADM BWF、DAMF 与 WAV 落盘、文件任务、流式接口 |
 | `joc_cli.exe` | 文件任务命令行前端 |
 | `include/joc_core.h` | 引擎、遥测与文件任务接口（纯 C） |
 | `include/joc_stream.h` | 面向嵌入者的流式 push/pull 接口（纯 C，仅包含它即可） |
 
 ## 命令行
 
-参数与上游 Python CLI 完全一致：输入是位置参数，**默认输出 25 通道 ADM BWF**，用
-`--speaker-layout` 或 `--binaural` 切换到另外两种模式；未指定 `-o` 时产物落在 `output/`。
+输入文件是位置参数。**默认输出 5.1 Bed 的 ADM BWF**（21 轨）。`--damf` 默认使用仅含 LFE 的 0.1 Bed（16 轨）。
+两种格式都可用 `--bed-layout` 选择 5.1、7.1 或 7.1.2。选用 `--speaker-layout` 或 `--binaural` 时直接渲染 WAV。
+未指定 `-o` 时写入可执行文件旁的 `output/`。[导出说明](docs/object-export.md)列出轨道顺序、导入测试和兼容性限制。
+
+**ADM BWF 和 DAMF 均固定导出为 48 kHz、24 位整数 PCM。** 导出器先扫描整段 LFE 和全部对象。仅当最大采样绝对值超过 1 时，才对所有轨道统一衰减，使采样峰值降至 **−0.1 dBFS**。随后量化为 24 位，向零截断，不加抖动。触发衰减时，CLI 会显示衰减量，JSON 报告也会记录。
+
+导出时需在输出目录额外预留约 184 MB/分钟的临时空间。`--keep-raw` 可另存衰减前的 `float32` 音频。`--clip-action` 只适用于直接渲染的 WAV。
 
 ```powershell
-# 默认：ADM BWF（本身就是 24-bit，没有也不需要格式参数）
+# 默认导出 ADM BWF
 joc_cli input.m4a
 #   -> output/input.adm.wav
 
-joc_cli input.m4a -o out/adm.wav                 # 指定输出
+joc_cli input.m4a --bed-layout 7.1.2 -o out/adm.wav  # 沿用原来的 25 轨
+joc_cli input.m4a --damf                             # output/input.atmos 及两份配套文件
+joc_cli input.m4a --damf --bed-layout 5.1 -o out/mix.atmos
 
 # 扬声器布局
 joc_cli input.m4a --speaker-layout 5.1           # -> output/<名称>.5.1.wav
@@ -136,14 +143,14 @@ priority 尺寸预算、element 5 位置细化、ISF 基矩阵和 bed distribute
 
 对象位置的调度按完整 `frame_state` 进行：扬声器与双耳渲染都接受多 position block 和超过 16
 个对象的节目，按各块的时间与 ramp 逐个调度；双耳渲染的音频输入仍是 1 LFE + 15 对象，多出的
-位置轨道只跟踪不参与声像。ADM 导出仍使用 15 轨、单 block 的对象位置视图，超出时按变体报错。
+位置轨道只跟踪不参与声像。ADM 沿用每次更新的首个位置块。DAMF 按块写入事件。两者均对应 15 个全频段对象槽。
 
 ## 库集成
 
 C++20 可单独构建 [E-AC-3 Decoder](src/eac3_decoder/README.md) 和 [JOC Rebuilder](src/joc_rebuilder/README.md)。前者目前封装 FFmpeg 命令行，后者通过内存接收基础 PCM，输出[对象音频帧](docs/object-audio.md)。[重建数学](docs/joc-rebuilder-math.md)给出帧和子带定义、逐项公式、频带分配表和从输入到输出的算例。
 
 引擎与文件任务使用 `joc_core.h`：`joc_task_validate` / `joc_task_execute` 跑一个文件任务并
-通过回调返回状态事件，`joc_task_result` 给出帧数、峰值、字节数与 SHA-256。
+通过回调返回状态事件。文件任务配置 v5 增加 `bed_layout`，库 ABI 升至 7，仍可读取 v4 配置。`joc_task_result` 的字节数与 SHA-256 在 DAMF 模式下对应 `.atmos` 清单。
 
 播放器或解码组件使用 `joc_stream.h`：调用方按自己的节奏推入 E-AC-3 字节与对应的核心 PCM
 （或已重建的 objects16），再拉取渲染后的 PCM。两路输入可分块，结束时须在同一采样处对齐。若节目中途仅切换环绕相移标志，流接口按当前帧切换，文件任务沿用初始配置。
@@ -171,7 +178,7 @@ joc_stream_destroy(stream);
 include/     公共 C ABI：joc_core.h（引擎/文件任务）、joc_stream.h（流式）、eac3joc_core.h（上游 ABI）
 include/joc/ 公共 C++20 接口和帧类型
 src/         eac3_decoder、eac3_transport、emdf、joc_bitstream、joc_rebuilder、oamd、timeline、speaker、
-             binaural、hrtf、adm、io、telemetry、task、stream、api、cli、simd
+             binaural、hrtf、atmos_master_exporter、io、telemetry、task、stream、api、cli、simd
 tests/       单元测试（CTest，自足，不需要外部素材）
 docs/        数学说明、双耳渲染流程与 SIMD 派发
 ```

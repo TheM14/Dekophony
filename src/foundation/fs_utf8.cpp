@@ -102,25 +102,34 @@ std::FILE* fopen(const std::string& utf8_path, const char* mode) {
 #endif
 }
 
-std::FILE* fopen_spool(const std::string& utf8_path) {
+std::FILE* fopen_spool(const std::string& utf8_path, bool private_file) {
 #if defined(_WIN32)
     // Delete-on-close handed to the CRT: if the process is killed the file goes with
     // it, which is what stops an aborted run from leaving hundreds of gigabytes.
     HANDLE handle = ::CreateFileW(
         to_path(utf8_path).c_str(), GENERIC_READ | GENERIC_WRITE | DELETE,
-        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, CREATE_ALWAYS,
+        private_file ? 0 : FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        nullptr, private_file ? CREATE_NEW : CREATE_ALWAYS,
         FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
     if (handle == INVALID_HANDLE_VALUE) {
         return nullptr;
     }
-    const int descriptor = ::_open_osfhandle(reinterpret_cast<std::intptr_t>(handle), 0);
+    const int descriptor = ::_open_osfhandle(reinterpret_cast<std::intptr_t>(handle), _O_BINARY);
     if (descriptor == -1) {
         ::CloseHandle(handle);
         return nullptr;
     }
-    return ::_fdopen(descriptor, "wb+");
+    auto* file = ::_fdopen(descriptor, "wb+");
+    if (!file) { ::_close(descriptor); }
+    return file;
 #else
-    return std::fopen(utf8_path.c_str(), "wb+");
+    if (!private_file) { return std::fopen(utf8_path.c_str(), "wb+"); }
+    auto* file = std::fopen(utf8_path.c_str(), "w+bx");
+    if (file && ::unlink(utf8_path.c_str()) != 0) {
+        std::fclose(file);
+        return nullptr;
+    }
+    return file;
 #endif
 }
 

@@ -1,10 +1,10 @@
 #include "io/wav_writer.h"
+#include "io/pcm24.h"
 #include "foundation/fs_utf8.h"
 
 #include <cmath>
 #include <cstring>
 #include <filesystem>
-#include <limits>
 #include <vector>
 
 namespace joc::io {
@@ -79,14 +79,6 @@ std::string fmt_chunk(std::uint32_t channels, std::uint32_t rate, SampleFormat f
     return body;
 }
 
-// int32 conversion identical to NumPy's float32 -> int32 cast after clipping.
-std::int32_t to_int32(const float value) {
-    if (!std::isfinite(value)) {
-        return std::numeric_limits<std::int32_t>::min();
-    }
-    return static_cast<std::int32_t>(value);
-}
-
 }  // namespace
 
 void pack_int24(const float* interleaved, std::size_t frames, std::size_t channels,
@@ -95,14 +87,7 @@ void pack_int24(const float* interleaved, std::size_t frames, std::size_t channe
     out->resize(count * 3);
     char* target = out->data();
     for (std::size_t i = 0; i < count; ++i) {
-        float value = interleaved[i];
-        if (value > 1.0f) {
-            value = 1.0f;
-        } else if (value < -1.0f) {
-            value = -1.0f;
-        }
-        const std::int32_t scaled = to_int32(value * 8388607.0f);
-        const std::uint32_t bits = static_cast<std::uint32_t>(scaled);
+        const std::uint32_t bits = pcm24_bits(interleaved[i]);
         target[i * 3 + 0] = static_cast<char>(bits & 0xFFu);
         target[i * 3 + 1] = static_cast<char>((bits >> 8) & 0xFFu);
         target[i * 3 + 2] = static_cast<char>((bits >> 16) & 0xFFu);

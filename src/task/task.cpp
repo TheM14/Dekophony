@@ -25,8 +25,7 @@
 #include <unistd.h>
 #endif
 
-#include "adm/adm_metadata.h"
-#include "adm/adm_tracks.h"
+#include "joc/atmos_master_exporter.h"
 #include "binaural/jochrtf_runtime.h"
 #include "eac3_transport/eac3_reader.h"
 #include "emdf/emdf_parser.h"
@@ -36,7 +35,6 @@
 #include "hrtf/rosella_bank.h"
 #include "hrtf/rosella_model.h"
 #include "hrtf/rosella_renderer.h"
-#include "io/adm_writer.h"
 #include "eac3_decoder/file_input.h"
 #include "io/wav_writer.h"
 #include "joc_bitstream/joc_parser.h"
@@ -64,10 +62,15 @@ std::string fmt(const char* format, ...) {
     return std::string(buffer);
 }
 
+bool is_master(std::uint32_t operation) {
+    return operation == JOC_OP_ADM_BWF || operation == JOC_OP_DAMF;
+}
+
 struct Settings {
     std::string input_path;
     std::string output_path;
     std::string layout;
+    atmos::Options master_options;
     std::string hrtf_path;
     std::string kernels_path;
     std::string personalized_headphone_path;
@@ -75,8 +78,6 @@ struct Settings {
     std::uint32_t rosella_filterbank = JOC_ROSELLA_FILTERBANK_PUBLIC;
     std::uint32_t operation = JOC_OP_ADM_BWF;
     std::uint32_t output_format = JOC_FORMAT_FLOAT32;
-    std::uint32_t adm_binaural_mode = JOC_BINAURAL_MID;
-    std::uint32_t trajectory_mode = JOC_TRAJECTORY_COMPACT;
     std::uint32_t object_delay_samples = 1473;
     std::uint32_t speaker_metadata_offset = 1473;
     std::uint32_t binaural_mode = JOC_BINAURAL_MID;
@@ -100,6 +101,9 @@ Settings normalise(const joc_task_config& raw) {
     Settings cfg;
     if (raw.input_path != nullptr) { cfg.input_path = raw.input_path; }
     if (raw.output_path != nullptr) { cfg.output_path = raw.output_path; }
+    if (raw.operation == JOC_OP_DAMF && !cfg.output_path.empty()) {
+        cfg.output_path = atmos::damf_manifest_path(cfg.output_path);
+    }
     if (raw.speaker_layout_name != nullptr) { cfg.layout = raw.speaker_layout_name; }
     if (raw.hrtf_path != nullptr) { cfg.hrtf_path = raw.hrtf_path; }
     if (raw.personalized_headphone_path != nullptr) {
@@ -111,6 +115,8 @@ Settings normalise(const joc_task_config& raw) {
     cfg.rosella_filterbank = raw.rosella_filterbank;
     if (raw.kernels_path != nullptr) { cfg.kernels_path = raw.kernels_path; }
     cfg.operation = raw.operation;
+    cfg.master_options.format = cfg.operation == JOC_OP_DAMF ? atmos::Format::Damf : atmos::Format::AdmBwf;
+    if (raw.bed_layout) { cfg.master_options.bed_layout = raw.bed_layout; }
     cfg.output_format = raw.output_format;
     cfg.flags = raw.flags;
     cfg.clip_action = raw.clip_action;
@@ -131,15 +137,13 @@ Settings normalise(const joc_task_config& raw) {
     if (raw.binaural_tail_seconds > 0.0) { cfg.tail_seconds = raw.binaural_tail_seconds; }
     if (raw.binaural_tail_threshold > 0.0) { cfg.tail_threshold = raw.binaural_tail_threshold; }
     if (raw.native_threads != 0u) { cfg.native_threads = raw.native_threads; }
-    if (raw.operation == JOC_OP_BINAURAL) {
-        cfg.binaural_mode = raw.binaural_mode != 0u ? raw.binaural_mode : JOC_BINAURAL_MID;
-        cfg.adm_binaural_mode = raw.adm_binaural_mode;
-    } else {
-        cfg.binaural_mode = raw.binaural_mode != 0u ? raw.binaural_mode : JOC_BINAURAL_MID;
-        cfg.adm_binaural_mode =
-            raw.adm_binaural_mode != 0u ? raw.adm_binaural_mode : JOC_BINAURAL_MID;
+    cfg.binaural_mode = raw.binaural_mode != 0u ? raw.binaural_mode : JOC_BINAURAL_MID;
+    // Version 4 treated zero as an unset field. Version 5 can explicitly
+    // request "off" for either master (the CLI still supplies "mid" by default).
+    if (raw.struct_version >= 5u || raw.adm_binaural_mode != 0u) {
+        cfg.master_options.binaural_mode = static_cast<atmos::BinauralMode>(raw.adm_binaural_mode);
     }
-    if (raw.trajectory_mode != 0u) { cfg.trajectory_mode = raw.trajectory_mode; }
+    cfg.master_options.trajectory_mode = static_cast<atmos::TrajectoryMode>(raw.trajectory_mode);
     return cfg;
 }
 
@@ -705,7 +709,7 @@ Status read_metadata(std::ifstream& input, rebuild::Rebuilder& rebuilder) {
 //
 //   producer thread : E-AC-3 read -> core PCM read -> JOC rebuild   (t_render)
 //   calling thread  : speaker / binaural DSP, events, progress      (t_render_dsp)
-//   writer thread   : spool / ADM BWF / objects16 intermediate      (t_write)
+//   writer thread   : spool / master / objects16 intermediate      (t_write)
 //
 // No stage work changed.  The DSP still consumes frames in strictly increasing
 // order on one thread, the writer still writes them in that order, and every
@@ -745,11 +749,7 @@ struct OutputJob {
     std::uint64_t index = 0;
     std::vector<double> dsp;  // interleaved render, the spool payload
     std::size_t dsp_frames = 0;
-    std::vector<float> objects16;  // only when the ADM writer or --keep-raw needs it
-    std::vector<audio::BedChannel> fixed_bed;
-    oamd::OamdUpdate update;
-    bool has_update = false;
-    std::int64_t outer_offset = 0;
+    audio::ObjectAudioFrame audio;  // master export or --keep-raw
 };
 
 // One producer, one consumer, fixed capacity.  Payloads are handed over by
@@ -998,8 +998,8 @@ Status validate(const joc_task_config& raw, std::vector<joc_validation_issue>* i
     if (cfg.output_path.empty()) {
         fail(JOC_ERR_INVALID_CONFIG, "output_path", "an output path is required");
     }
-    if (cfg.operation > JOC_OP_BINAURAL) {
-        fail(JOC_ERR_INVALID_CONFIG, "operation", "operation must be ADM_BWF, SPEAKER or BINAURAL");
+    if (cfg.operation > JOC_OP_DAMF) {
+        fail(JOC_ERR_INVALID_CONFIG, "operation", "operation must be ADM_BWF, DAMF, SPEAKER or BINAURAL");
     }
     if (cfg.output_format > JOC_FORMAT_PCM24) {
         fail(JOC_ERR_INVALID_CONFIG, "output_format", "output_format must be FLOAT32 or PCM24");
@@ -1011,13 +1011,23 @@ Status validate(const joc_task_config& raw, std::vector<joc_validation_issue>* i
         fail(JOC_ERR_INVALID_CONFIG, "binaural_tail_threshold",
              "binaural_tail_threshold must be a finite non-negative value");
     }
-    if (cfg.operation == JOC_OP_ADM_BWF) {
-        // ADM BWF is inherently 24-bit and this mode has no format option, so a
-        // float32 request is simply unused: not a warning, just the mode's nature.
-        if (cfg.output_format > JOC_FORMAT_PCM24) {
-            fail(JOC_ERR_INVALID_CONFIG, "output_format",
-                 "output_format must be FLOAT32 or PCM24");
+    if (is_master(cfg.operation)) {
+        for (const auto& issue : atmos::validation_errors(cfg.master_options)) {
+            const char* field = issue.stage() == "binaural_mode" ? "adm_binaural_mode" : issue.stage().c_str();
+            fail(issue.code(), field, issue.message());
         }
+        if (cfg.operation == JOC_OP_DAMF) {
+            if (atmos::is_damf_member(cfg.output_path, cfg.metadata_json_path)) {
+                fail(JOC_ERR_INVALID_CONFIG, "metadata_json_path",
+                     "--metadata-json would overwrite part of the DAMF master");
+            }
+            if (atmos::is_damf_member(cfg.output_path, cfg.input_path) ||
+                (raw.bed_path && atmos::is_damf_member(cfg.output_path, raw.bed_path))) {
+                fail(JOC_ERR_INVALID_CONFIG, "output_path", "DAMF would overwrite an input file");
+            }
+        }
+    } else if (raw.bed_layout) {
+        fail(JOC_ERR_INVALID_CONFIG, "bed_layout", "--bed-layout is only for ADM BWF and DAMF");
     }
     if (cfg.operation == JOC_OP_SPEAKER) {
         ::joc::speaker::LayoutInfo layout;
@@ -1048,7 +1058,7 @@ Status validate(const joc_task_config& raw, std::vector<joc_validation_issue>* i
         }
         if (cfg.binaural_mode == JOC_BINAURAL_OFF) {
             fail(JOC_ERR_INVALID_CONFIG, "binaural_mode",
-                 "binaural_mode off is only meaningful for ADM output");
+                 "binaural_mode off is only meaningful for master output");
         }
         if (cfg.rosella_filterbank > JOC_ROSELLA_FILTERBANK_CAPTURED) {
             fail(JOC_ERR_INVALID_CONFIG, "rosella_filterbank",
@@ -1057,16 +1067,6 @@ Status validate(const joc_task_config& raw, std::vector<joc_validation_issue>* i
                    cfg.personalized_headphone_path.empty()) {
             fail(JOC_ERR_INVALID_CONFIG, "rosella_filterbank",
                  "rosella_filterbank 2 only applies to a Rosella .personalized_headphone input");
-        }
-    }
-    if (cfg.operation == JOC_OP_ADM_BWF) {
-        if (cfg.adm_binaural_mode > 4u) {
-            fail(JOC_ERR_INVALID_CONFIG, "adm_binaural_mode",
-                 "adm binaural mode must be off/near/far/mid/unspecified");
-        }
-        if (cfg.trajectory_mode > JOC_TRAJECTORY_DENSE64) {
-            fail(JOC_ERR_INVALID_CONFIG, "trajectory_mode",
-                 "trajectory mode must be compact or dense64");
         }
     }
     if (!std::isfinite(cfg.gain_db) || cfg.gain_db < -200.0 || cfg.gain_db > 200.0) {
@@ -1098,7 +1098,8 @@ Status validate(const joc_task_config& raw, std::vector<joc_validation_issue>* i
 }
 
 Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_result* out,
-           decoder::Decoder& backend) {
+           decoder::Decoder& backend, atmos::Statistics* master_stats) {
+    if (master_stats) { *master_stats = {}; }
     const Settings cfg = normalise(raw);
     const auto started = Clock::now();
     telemetry::EventBus bus(sink);
@@ -1211,13 +1212,6 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
 
     ::joc::speaker::SpeakerStep speaker;
     bool bed_positions_ready = false;
-    // The ADM master metadata carries the programme's trim element, scanned
-    // from the leading frames before rendering starts.
-    ::joc::oamd::OamdTrim adm_trim;
-    bool adm_trim_present = false;
-    if (cfg.operation == JOC_OP_ADM_BWF) {
-        probe_atmos_trim(eac3_path, 64, &adm_trim, &adm_trim_present);
-    }
     const bool speaker_enabled = cfg.operation == JOC_OP_SPEAKER;
     if (speaker_enabled) {
         if (!::joc::speaker::layout_by_name(cfg.layout.c_str(), &speaker.layout)) {
@@ -1329,12 +1323,18 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         }
     }
 
-    ::joc::io::AdmBwfWriter adm_writer;
-    ::joc::adm::TrajectoryBuilder trajectory(48000, ::joc::timing::kMetadataBlockSamples,
-                                             cfg.object_delay_samples);
-    const bool adm_enabled = cfg.operation == JOC_OP_ADM_BWF;
-    if (adm_enabled) {
-        const Status status = adm_writer.open(cfg.output_path);
+    atmos::MasterExporter exporter;
+    const bool master = is_master(cfg.operation);
+    if (master) {
+        auto options = cfg.master_options;
+        if (options.format == atmos::Format::AdmBwf) {
+            // A short export may end before the first programme trim appears.
+            audio::ProgramTrim trim;
+            bool present = false;
+            probe_atmos_trim(eac3_path, 64, &trim, &present);
+            if (present) { options.adm_trim = trim; }
+        }
+        const auto status = exporter.open(cfg.output_path, options);
         if (!status.ok()) {
             return finalize_with_error(status.code(), "output", status.message());
         }
@@ -1357,7 +1357,9 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
                                                        : "float32");
     } else {
         bus.emit(JOC_EV_OUTPUT_OPENED, JOC_STAGE_OUTPUT, JOC_LOG_INFO,
-                 "output: " + cfg.output_path + " (25-channel RF64 ADM BWF)");
+                 "output: " + cfg.output_path + " (" + std::to_string(exporter.stats().tracks) +
+                 (cfg.operation == JOC_OP_ADM_BWF ? "-channel RF64 ADM BWF, " : "-channel DAMF, ") +
+                 exporter.stats().bed_layout + " bed)");
     }
 
     std::ofstream raw_objects;
@@ -1437,7 +1439,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
             while (output_ring.pop(&job)) {
                 const auto write_started = Clock::now();
                 Status status = Status::success();
-                if (raw_objects.is_open() && !job.objects16.empty()) {
+                if (raw_objects.is_open() && !job.audio.pcm_planar.empty()) {
                     // 16 objects, interleaved per sample, exactly like the reference
                     // intermediate (frame_count, 1536, 16) float32.
                     interleaved.resize(static_cast<std::size_t>(JOC_OUTPUT_CHANNELS) *
@@ -1445,25 +1447,15 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
                     for (std::size_t sample = 0; sample < JOC_FRAME_SAMPLES; ++sample) {
                         for (std::size_t channel = 0; channel < JOC_OUTPUT_CHANNELS; ++channel) {
                             interleaved[sample * JOC_OUTPUT_CHANNELS + channel] =
-                                job.objects16[channel * JOC_FRAME_SAMPLES + sample];
+                                job.audio.pcm_planar[channel * JOC_FRAME_SAMPLES + sample];
                         }
                     }
                     raw_objects.write(reinterpret_cast<const char*>(interleaved.data()),
                                       static_cast<std::streamsize>(interleaved.size() *
                                                                    sizeof(float)));
                 }
-                if (adm_enabled && !job.objects16.empty()) {
-                    for (std::size_t i = 0; i < job.fixed_bed.size(); ++i) {
-                        double xyz[3]{};
-                        if (joc::bed_channel_adm_position(job.fixed_bed[i], xyz)) {
-                            trajectory.set_fixed_position(static_cast<int>(i) + 1,
-                                                          xyz[0], xyz[1], xyz[2]);
-                        }
-                    }
-                    trajectory.submit_frame(static_cast<std::int64_t>(job.index),
-                                            job.has_update ? &job.update : nullptr,
-                                            job.outer_offset);
-                    status = adm_writer.write_objects16(job.objects16.data());
+                if (master) {
+                    status = exporter.write(job.audio);
                 } else if (speaker_enabled && !job.dsp.empty()) {
                     interleaved.resize(job.dsp.size());
                     for (std::size_t index = 0; index < job.dsp.size(); ++index) {
@@ -1515,12 +1507,10 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
             break;
         }
         if (cancelled(cfg)) {
-            // Stop and join both stages before the ADM writer is aborted, so
+            // Stop and join both stages before the output is aborted, so
             // nothing can still be writing when the abort runs.
             joiner.shutdown(true);
-            if (adm_enabled) {
-                adm_writer.abort();
-            }
+            if (master) { exporter.abort(); }
             if (out != nullptr) {
                 out->status = JOC_TASK_CANCELLED;
                 out->error_code = static_cast<std::uint32_t>(JOC_ERR_CANCELLED);
@@ -1541,14 +1531,11 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
                      static_cast<unsigned>(frame.objects), frame.clipgain));
 
         // Translate the shared scene at the boundary of the existing renderers.
-        // Only the writer touches the ADM trajectory, including fixed positions.
-        pending.fixed_bed.clear();
         auto& audio = frame.audio;
         oamd::OamdUpdate update;
         if (audio.metadata) {
-            update = oamd::make_update(std::move(*audio.metadata));
             if (!bed_positions_ready) {
-                const auto bed = joc::scene_bed_layout(update.frame_state.program);
+                const auto bed = joc::scene_bed_layout(audio.metadata->program);
                 if (bed.present) {
                     bed_positions_ready = true;
                     bus.emit(JOC_EV_RENDERER_INITIALIZED, JOC_STAGE_RENDER, JOC_LOG_INFO,
@@ -1556,13 +1543,11 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
                                  *bed.name ? bed.name : "custom",
                                  static_cast<unsigned>(bed.channels.size())));
                 }
-                if (bed.bed_only) {
+                if (bed.bed_only && !master) {
                     for (std::size_t slot = 0; slot < bed.channels.size() &&
                                                slot < JOC_MAX_OBJECTS; ++slot) {
                         const auto channel = bed.channels[slot];
-                        if (adm_enabled) {
-                            pending.fixed_bed.push_back(channel);
-                        } else if (speaker_enabled) {
+                        if (speaker_enabled) {
                             auto* q15 = speaker.bed_positions[slot];
                             speaker.bed_override[slot] = joc::layout_bed_anchor(
                                 speaker.layout.out_ch_config, channel, q15) ||
@@ -1579,14 +1564,14 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
                 }
             }
         }
+        if (!master && audio.metadata) { update = oamd::make_update(std::move(*audio.metadata)); }
         const auto* metadata = audio.metadata ? &update : nullptr;
 
         // The DSP and the output write are timed apart: the DSP dominates the
         // frame loop, so charging it to the write made that number meaningless.
         double frame_dsp_seconds = 0.0;
-        if (!adm_enabled) {
-            // ADM has no DSP stage (objects16 goes straight into the BWF), so it
-            // must not be charged any DSP time at all.
+        if (!master) {
+            // Master files carry the original planes and have no rendering stage.
             const auto dsp_started = Clock::now();
             if (speaker_enabled) {
                 std::string speaker_error;
@@ -1631,21 +1616,16 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         // bounded ring is what limits how far ahead that can run.
         const auto write_started = Clock::now();
         pending.index = frame.index;
-        pending.objects16.clear();
+        pending.audio.pcm_planar.clear();
+        pending.audio.metadata.reset();
         pending.dsp.clear();
         pending.dsp_frames = 0;
-        pending.has_update = false;
-        pending.outer_offset = 0;
-        if (adm_enabled) {
-            // objects16 goes straight into the BWF, so the writer owns it now.
-            pending.objects16.swap(audio.pcm_planar);
-            pending.update = std::move(update);
-            pending.has_update = metadata != nullptr;
-            pending.outer_offset = audio.outer_offset;
+        if (master) {
+            std::swap(pending.audio, audio);
         } else {
             if (raw_objects.is_open()) {
                 // --keep-raw interleaves objects16 for every operation.
-                pending.objects16.swap(audio.pcm_planar);
+                pending.audio.pcm_planar.swap(audio.pcm_planar);
             }
             if (speaker_enabled) {
                 pending.dsp = speaker.output;
@@ -1663,7 +1643,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         // progress line reports exactly what the serial loop reported without
         // waiting for the write itself.
         const std::uint64_t frame_samples =
-            (adm_enabled || speaker_enabled) ? static_cast<std::uint64_t>(JOC_FRAME_SAMPLES)
+            (master || speaker_enabled) ? static_cast<std::uint64_t>(JOC_FRAME_SAMPLES)
                                              : static_cast<std::uint64_t>(pending.dsp_frames);
         write_setup_seconds +=
             std::chrono::duration<double>(Clock::now() - write_started).count();
@@ -1782,48 +1762,24 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
     // work, so it is added to the file-write total rather than left untimed.
     const auto finalize_started = Clock::now();
     bus.stage(JOC_STAGE_OUTPUT, "finalizing the output");
-    std::string failure;
-    if (adm_enabled) {
-        std::vector<::joc::adm::Track> tracks;
-        const Status built = trajectory.build(
-            static_cast<std::int64_t>(processed) * static_cast<std::int64_t>(JOC_FRAME_SAMPLES),
-            cfg.trajectory_mode == JOC_TRAJECTORY_DENSE64 ? ::joc::adm::TrajectoryMode::Dense64
-                                                          : ::joc::adm::TrajectoryMode::Compact,
-            &tracks);
-        if (!built.ok()) {
-            failure = built.message();
-        } else {
-            const double duration_sec =
-                static_cast<double>(processed) * static_cast<std::int64_t>(JOC_FRAME_SAMPLES) / 48000.0;
-            const std::string axml =
-                ::joc::adm::build_axml(tracks, duration_sec, 48000,
-                                       adm_trim_present ? &adm_trim : nullptr);
-            const std::string chna = ::joc::adm::build_chna();
-            std::string dbmd;
-            const ::joc::adm::BinauralMode mode =
-                static_cast<::joc::adm::BinauralMode>(cfg.adm_binaural_mode);
-            const Status dbmd_status = ::joc::adm::build_dbmd(
-                ::joc::io::AdmBwfWriter::kChannels, mode, &dbmd,
-                adm_trim_present ? &adm_trim : nullptr);
-            if (!dbmd_status.ok()) {
-                failure = dbmd_status.message();
-            } else {
-                const Status finalized = adm_writer.finalize(axml, chna, dbmd);
-                if (!finalized.ok()) {
-                    failure = finalized.message();
-                } else if (out != nullptr) {
-                    out->oamd_payloads = 0;
-                    for (const ::joc::adm::Track& track : tracks) {
-                        out->oamd_transitions += track.blocks.size();
-                    }
-                }
-            }
+    if (master) {
+        const auto finalized = exporter.finalize();
+        if (!finalized.ok()) {
+            // Preserve the legacy file task's ADM finalization error code.
+            const auto code = cfg.operation == JOC_OP_ADM_BWF ? JOC_ERR_OUTPUT_WRITE : finalized.code();
+            return finalize_with_error(code, "output", finalized.message());
         }
-        if (!failure.empty()) {
-            adm_writer.abort();
-            return finalize_with_error(JOC_ERR_OUTPUT_WRITE, "output", failure);
+        const auto& levels = exporter.stats();
+        if (out) { out->oamd_transitions = levels.transitions; }
+        if (master_stats) { *master_stats = levels; }
+        if (levels.attenuation_db > 0) {
+            bus.warning(fmt("母版输入采样峰值 %.9g (%+.3f dBFS)，全部轨道统一衰减 %.3f dB，"
+                            "输出采样峰值 %.3f dBFS",
+                            levels.input_peak, 20.0 * std::log10(levels.input_peak),
+                            levels.attenuation_db, 20.0 * std::log10(levels.output_peak)));
         }
-        written_samples = processed * static_cast<std::uint64_t>(JOC_FRAME_SAMPLES);
+        peak = levels.output_peak;
+        written_samples = levels.samples;
         output_format_actual = JOC_FORMAT_PCM24;
     } else {
         const std::uint64_t program_samples = written_samples;
@@ -1965,13 +1921,14 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
     return Status::success();
 }
 
-Status result_to_json(const joc_task_result& result, std::string* out) {
+Status result_to_json(const joc_task_result& result, std::string* out,
+                      const atmos::Statistics* master_stats) {
     if (out == nullptr) {
         return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOutput, "null output");
     }
     // The string fields are escaped, so a Windows path or a quote in an error
     // message still leaves the document valid JSON.
-    *out = json::pretty_object({
+    std::vector<json::Field> fields{
         {"status", std::to_string(result.status)},
         {"error_code", std::to_string(result.error_code)},
         {"error_stage", json::quote(result.error_stage)},
@@ -1992,7 +1949,12 @@ Status result_to_json(const joc_task_result& result, std::string* out) {
         {"t_render_dsp", fmt("%.6f", result.t_render_dsp)},
         {"t_write_file", fmt("%.6f", result.t_write_file)},
         {"t_total", fmt("%.6f", result.t_total)},
-    });
+    };
+    if (master_stats && master_stats->samples) {
+        fields.push_back({"master_input_peak", fmt("%.9g", master_stats->input_peak)});
+        fields.push_back({"master_attenuation_db", fmt("%.9g", master_stats->attenuation_db)});
+    }
+    *out = json::pretty_object(fields);
     return Status::success();
 }
 

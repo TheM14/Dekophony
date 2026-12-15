@@ -1,8 +1,9 @@
-# 双耳渲染
+# Rosella Binaural Renderer
 
 [English](binaural.en.md) · [返回 README](../README.md)
 
-JustOneCacophony 的双耳后端支持两种 HRTF 来源：杜比官方软件个性化扫描导出的
+Rosella Binaural Renderer 是项目当前的双耳渲染实现。Binaural Renderer 指双耳渲染组件这一角色。
+后续替换实现将沿用同一套[对象音频帧](object-audio.md)约定。当前实现支持两种 HRTF 来源，包括杜比官方软件个性化扫描导出的
 Rosella `.personalized_headphone`（JSON 解析由本项目自行实现，不调用杜比软件），以及
 离线编译好的 `.jochrtf` 方向场缓存。`.jochrtf` 是可删除、可重建的 JOC compiled HRTF
 cache，不是交换格式。
@@ -42,13 +43,11 @@ joc_cli input.m4a --binaural --personalized-headphone HRTF\binaural.personalized
 
 ## 双耳渲染模式
 
-`--binaural-mode off|near|mid|far`（默认 `mid`）是**人为指定的渲染提示**，不是
-从输入 E-AC-3 JOC 码流提取或还原的原始双耳元数据：
+`--binaural-mode off|near|mid|far` 由用户指定，默认 `mid`。程序不会从输入 E-AC-3 JOC 码流恢复这一设置。
 
-- 直接双耳渲染（`--binaural`）：near/mid/far 生效，默认 `mid`；`off` 报错；
-- ADM BWF：DBMD segment 10 中后 15 个 JOC 对象的 binaural render mode 写
-  `off=0/near=1/far=2/mid=3`，前 10 个 bed 保持不变，默认 `mid`；`off` 用于显式
-  关闭双耳元数据提示。
+- 直接双耳渲染（`--binaural`）支持 `near`、`mid`、`far`，选择 `off` 会报错。
+- 导出母版时，对象与非 LFE 的 Bed 声道共用该提示，包括留给后续编辑的静音声道。LFE 始终为 Off。
+- ADM BWF 在 DBMD 段 10 逐轨写入 `off=0/near=1/far=2/mid=3`。DAMF 直接写入 `off`、`near`、`far`，选择 `mid` 时写 `undefined`，由接收端决定默认值。详见[格式与导入限制](object-export.md)。
 
 ## Delay/phase：exactly once
 

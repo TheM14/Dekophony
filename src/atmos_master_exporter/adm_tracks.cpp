@@ -1,12 +1,13 @@
-#include "adm/adm_tracks.h"
+#include "adm_tracks.h"
 
 #include <algorithm>
 #include <cmath>
 
+#include "foundation/bed_channels.h"
 #include "foundation/geometry.h"
 #include "foundation/metadata_timing.h"
 
-namespace joc::adm {
+namespace joc::atmos::adm {
 
 namespace {
 
@@ -72,13 +73,9 @@ Status non_monotonic(const char* name, const char* message, int object_index, st
                             ", previous " + std::to_string(previous_sample) + ")");
 }
 
-}  // namespace
-
-Status expand_compact(const std::vector<OamdEvent>& events, std::int64_t total_samples, std::uint32_t rate,
-                      std::int64_t update_block_samples, std::int64_t object_delay_samples,
-                      int object_index, std::vector<Keyframe>* out) {
+Status expand_compact(const std::vector<OamdEvent>& events, std::int64_t total_samples,
+                      std::int64_t update_block_samples, int object_index, std::vector<Keyframe>* out) {
     out->clear();
-    const double scale = static_cast<double>(rate);
     if (events.empty()) {
         Keyframe keyframe;
         keyframe.rtime_samples = 0;
@@ -99,7 +96,7 @@ Status expand_compact(const std::vector<OamdEvent>& events, std::int64_t total_s
     for (std::size_t index = 1; index < events.size(); ++index) {
         const OamdEvent& event = events[index];
         const std::int64_t event_start = timing::align_metadata_sample(
-            event.sample + object_delay_samples, update_block_samples);
+            event.sample, update_block_samples);
         if (event_start >= total_samples) {
             break;
         }
@@ -117,7 +114,7 @@ Status expand_compact(const std::vector<OamdEvent>& events, std::int64_t total_s
         }
         if (index + 1 < events.size()) {
             const std::int64_t next_block_start = timing::align_metadata_sample(
-                events[index + 1].sample + object_delay_samples, update_block_samples);
+                events[index + 1].sample, update_block_samples);
             if (next_block_start < ramp_end) {
                 return non_monotonic("overlapping_compact_position_ramps",
                                      "a new position update arrived before the previous compact "
@@ -149,15 +146,12 @@ Status expand_compact(const std::vector<OamdEvent>& events, std::int64_t total_s
     }
 
     points_to_blocks(points, total_samples, out);
-    (void)scale;
     return Status::success();
 }
 
-Status expand_dense64(const std::vector<OamdEvent>& events, std::int64_t total_samples, std::uint32_t rate,
-                      std::int64_t update_block_samples, std::int64_t object_delay_samples,
-                      int object_index, std::vector<Keyframe>* out) {
+Status expand_dense64(const std::vector<OamdEvent>& events, std::int64_t total_samples,
+                      std::int64_t update_block_samples, int object_index, std::vector<Keyframe>* out) {
     out->clear();
-    (void)rate;
     if (events.empty()) {
         Keyframe keyframe;
         keyframe.duration_samples = total_samples;
@@ -173,7 +167,7 @@ Status expand_dense64(const std::vector<OamdEvent>& events, std::int64_t total_s
     for (std::size_t index = 1; index < events.size(); ++index) {
         const OamdEvent& event = events[index];
         const std::int64_t start =
-            timing::align_metadata_sample(event.sample + object_delay_samples, update_block_samples);
+            timing::align_metadata_sample(event.sample, update_block_samples);
         if (start >= total_samples) {
             break;
         }
@@ -198,7 +192,7 @@ Status expand_dense64(const std::vector<OamdEvent>& events, std::int64_t total_s
         const std::int64_t end = start + steps * update_block_samples;
         if (index + 1 < events.size()) {
             const std::int64_t next_start = timing::align_metadata_sample(
-                events[index + 1].sample + object_delay_samples, update_block_samples);
+                events[index + 1].sample, update_block_samples);
             if (next_start < end) {
                 return non_monotonic("overlapping_position_ramps",
                                      "a new position update arrived before the previous ramp "
@@ -240,29 +234,32 @@ Status expand_dense64(const std::vector<OamdEvent>& events, std::int64_t total_s
     return Status::success();
 }
 
-void TrajectoryBuilder::submit_frame(std::int64_t frame_index, const oamd::OamdUpdate* update,
-                                     std::int64_t outer_offset) {
-    std::int64_t event_sample = frame_index * 1536;
+}  // namespace
+
+void TrajectoryBuilder::read_fixed_bed(const audio::ProgramState& program) {
+    const auto mask = bed::channel_mask(program);
+    if (!mask) { return; }
+    bed_seen_ = true;
+    if (!program.content_bed || program.content_isf || program.content_dynamic) { return; }
+    const auto channels = bed::object_channels(mask);
+    for (std::size_t i = 0; i < channels.size() && i < kObjectCount; ++i) {
+        fixed_[i] = bed::bed_channel_adm_position(channels[i], fixed_xyz_[i]);
+    }
+}
+
+void TrajectoryBuilder::submit_frame(const audio::ObjectAudioFrame& frame) {
+    std::int64_t event_sample = static_cast<std::int64_t>(frame.pts_samples) + frame.object_delay_samples;
     std::int64_t ramp_samples = 0;
-    std::vector<std::uint32_t> oamd_indices;
-    if (update != nullptr) {
-        if (update->has_frame_state) {
-            oamd_indices = oamd::non_lfe_oamd_indices(update->frame_state);
-            for (int slot = 0;
-                 slot < kObjectCount && static_cast<std::size_t>(slot) < oamd_indices.size();
-                 ++slot) {
-                const oamd::ObjectElementState& elem =
-                    update->frame_state.objects[oamd_indices[static_cast<std::size_t>(slot)]];
-                if (!elem.blocks.empty() && elem.kind == oamd::ObjectKind::kDynamic &&
-                    !elem.blocks[0].render.not_active) {
-                    state_.apply_render_state(slot + 1, elem.blocks[0].render);
-                }
-            }
-        } else {
-            state_.apply(*update);
+    const auto* scene = frame.metadata ? &*frame.metadata : nullptr;
+    std::vector<std::uint32_t> indices;
+    if (scene) {
+        if (!bed_seen_) { read_fixed_bed(scene->program); }
+        indices = audio::object_indices(*scene);
+        event_sample += frame.outer_offset;
+        if (!scene->blocks.empty()) {
+            event_sample += scene->blocks[0].block_offset_samples;
+            ramp_samples = scene->blocks[0].ramp_duration_samples;
         }
-        event_sample += outer_offset + static_cast<std::int64_t>(update->block_offset_samples);
-        ramp_samples = static_cast<std::int64_t>(update->ramp_duration_samples);
     }
     for (int object = 1; object <= kObjectCount; ++object) {
         if (fixed_[object - 1]) {
@@ -271,16 +268,19 @@ void TrajectoryBuilder::submit_frame(std::int64_t frame_index, const oamd::OamdU
         const int slot = object - 1;
         // OAMD block 0 对动态对象显式携带 gain/size/snap；divergence 只在扩展
         // 元素里出现，缺失时按 0 处理，与 speaker 渲染器的逐 payload 语义一致。
-        if (update != nullptr && update->has_frame_state &&
-            static_cast<std::size_t>(slot) < oamd_indices.size()) {
-            const oamd::ObjectElementState& element =
-                update->frame_state.objects[oamd_indices[static_cast<std::size_t>(slot)]];
-            if (!element.blocks.empty() && element.kind == oamd::ObjectKind::kDynamic) {
-                const oamd::ObjectRenderState& render = element.blocks[0].render;
+        if (scene && static_cast<std::size_t>(slot) < indices.size()) {
+            const auto& element = scene->objects[indices[slot]];
+            if (!element.blocks.empty() && element.kind == audio::ObjectKind::kDynamic) {
+                const auto& render = element.blocks[0].render;
                 ObjectMetadata& meta = meta_[slot];
                 if (render.not_active) {
                     meta.gain = 0.0;
                 } else {
+                    // Preserve the ADM position hold and its nonnegative elevation.
+                    q_[slot][0] = static_cast<std::int16_t>(render.qx);
+                    q_[slot][1] = static_cast<std::int16_t>(render.qy);
+                    q_[slot][2] = static_cast<std::int16_t>(
+                        render.enable_elevation && render.qz > 0 ? render.qz : 0);
                     meta.gain = static_cast<double>(render.gain_q) / 4096.0;
                     if (render.size_mode == 1u || render.size_mode == 2u) {
                         for (int axis = 0; axis < 3; ++axis) {
@@ -301,8 +301,7 @@ void TrajectoryBuilder::submit_frame(std::int64_t frame_index, const oamd::OamdU
         double x = 0.0;
         double y = 0.0;
         double z = 0.0;
-        geometry::q_to_adm_xyz(state_.q(object, 0), state_.q(object, 1), state_.q(object, 2), &x,
-                               &y, &z);
+        geometry::q_to_adm_xyz(q_[slot][0], q_[slot][1], q_[slot][2], &x, &y, &z);
         const ObjectMetadata& meta = meta_[slot];
         const bool position_changed =
             !has_previous_[slot] || previous_[slot][0] != x || previous_[slot][1] != y ||
@@ -338,12 +337,9 @@ Status TrajectoryBuilder::build(std::int64_t total_samples, TrajectoryMode mode,
             out->push_back(std::move(track));
             continue;
         }
-        const Status status =
-            (mode == TrajectoryMode::Compact)
-                ? expand_compact(events_[object - 1], total_samples, rate_, block_,
-                                 object_delay_, object, &track.blocks)
-                : expand_dense64(events_[object - 1], total_samples, rate_, block_,
-                                 object_delay_, object, &track.blocks);
+        const auto expand = mode == TrajectoryMode::Compact ? expand_compact : expand_dense64;
+        const auto status = expand(events_[object - 1], total_samples, timing::kMetadataBlockSamples,
+                                   object, &track.blocks);
         if (!status.ok()) {
             return status;
         }
@@ -352,4 +348,4 @@ Status TrajectoryBuilder::build(std::int64_t total_samples, TrajectoryMode mode,
     return Status::success();
 }
 
-}  // namespace joc::adm
+}  // namespace joc::atmos::adm

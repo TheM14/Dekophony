@@ -22,7 +22,7 @@ project(joc_core VERSION "${JOC_VERSION_MAJOR}.${JOC_VERSION_MINOR}.${JOC_VERSIO
 # ---------------------------------------------------------------------------
 # Products
 #   joc_core   shared library: the execution core (E-AC-3/EMDF/JOC/OAMD
-#              bitstream, DSP, speaker and binaural rendering, ADM-BWF/WAV
+#              bitstream, DSP, speaker and binaural rendering, ADM-BWF/DAMF/WAV
 #              writing, file task and the streaming push/pull surface)
 #   joc_cli    command line frontend for file tasks
 #
@@ -98,10 +98,9 @@ endif()
 set(JOC_BUILD_SHARED_KERNEL ON)
 add_subdirectory(src/eac3_decoder)
 add_subdirectory(src/joc_rebuilder)
+add_subdirectory(src/atmos_master_exporter)
 
 set(JOC_INTERNAL_SOURCES
-    src/adm/adm_metadata.cpp
-    src/adm/adm_tracks.cpp
     src/binaural/jochrtf_runtime.cpp
     src/binaural/jochrtf_renderer.cpp
     src/binaural/multichannel_layout.cpp
@@ -118,7 +117,6 @@ set(JOC_INTERNAL_SOURCES
     src/hrtf/rosella_model.cpp
     src/hrtf/rosella_renderer.cpp
     src/hrtf/kernel_tables.cpp
-    src/io/adm_writer.cpp
     src/io/hdf5.cpp
     src/io/inflate.cpp
     src/io/npy.cpp
@@ -240,7 +238,7 @@ set_target_properties(joc_simd PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_library(joc_core_impl STATIC ${JOC_INTERNAL_SOURCES} ${JOC_REUSED_SOURCES}
     $<TARGET_OBJECTS:joc_simd>)
 target_include_directories(joc_core_impl PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
-target_link_libraries(joc_core_impl PUBLIC joc_rebuilder eac3_decoder Threads::Threads)
+target_link_libraries(joc_core_impl PUBLIC joc_rebuilder eac3_decoder atmos_master_exporter Threads::Threads)
 target_compile_definitions(joc_core_impl PUBLIC EJOC_STATIC)
 
 if(JOC_BUILD_TESTS OR JOC_BUILD_DEVTOOLS)
@@ -272,7 +270,7 @@ target_include_directories(joc_core
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
 target_compile_definitions(joc_core PRIVATE JOC_BUILD_DLL)
-target_link_libraries(joc_core PRIVATE Threads::Threads eac3_decoder)
+target_link_libraries(joc_core PRIVATE Threads::Threads eac3_decoder atmos_master_exporter)
 set_target_properties(joc_core PROPERTIES
     OUTPUT_NAME "joc_core"
     CXX_VISIBILITY_PRESET hidden

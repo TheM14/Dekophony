@@ -1,12 +1,11 @@
-#include "io/adm_writer.h"
+#include "adm_writer.h"
 #include "foundation/fs_utf8.h"
 
 #include <cstring>
-#include <filesystem>
 
-#include "io/wav_writer.h"  // pack_int24 (shared int24 quantisation)
+#include "master_pcm.h"
 
-namespace joc::io {
+namespace joc::atmos {
 
 namespace {
 
@@ -35,30 +34,15 @@ void put_u64(std::string* out, std::uint64_t value) {
 
 AdmBwfWriter::~AdmBwfWriter() { abort(); }
 
-Status AdmBwfWriter::open(const std::string& path, std::size_t block_samples) {
-    if (block_samples < JOC_FRAME_SAMPLES) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOutput,
-                            "ADM block size must hold at least one E-AC-3 frame");
-    }
-    path_ = path;
-    block_samples_ = block_samples;
-    used_ = 0;
-    frames_ = 0;
+Status AdmBwfWriter::open(const std::string& path, const BedLayout& bed) {
+    abort();
+    bed_ = bed;
     finalized_ = false;
-    buffer_.assign(block_samples * kChannels, 0.0f);
-
     file_ = fs_utf8::fopen(path, "wb+");
-    if (file_ == nullptr) {
-        std::error_code ignored;
-        const std::filesystem::path parent = std::filesystem::path(path).parent_path();
-        if (!parent.empty()) {
-            std::filesystem::create_directories(parent, ignored);
-        }
-        file_ = fs_utf8::fopen(path, "wb+");
-    }
     if (file_ == nullptr) {
         return Status::fail(JOC_ERR_OUTPUT_OPEN, stage::kOutput, "cannot open " + path);
     }
+    path_ = path;
     std::string header;
     header.append("RF64", 4);
     put_u32(&header, 0xFFFFFFFFu);
@@ -74,10 +58,10 @@ Status AdmBwfWriter::open(const std::string& path, std::size_t block_samples) {
     }
     std::string fmt;
     put_u16(&fmt, 1);
-    put_u16(&fmt, static_cast<std::uint16_t>(kChannels));
+    put_u16(&fmt, static_cast<std::uint16_t>(bed_.tracks()));
     put_u32(&fmt, kRate);
-    put_u32(&fmt, kRate * kChannels * 3u);
-    put_u16(&fmt, static_cast<std::uint16_t>(kChannels * 3u));
+    put_u32(&fmt, kRate * bed_.tracks() * 3u);
+    put_u16(&fmt, static_cast<std::uint16_t>(bed_.tracks() * 3u));
     put_u16(&fmt, 24);
     status = write_chunk("fmt ", fmt);
     if (!status.ok()) {
@@ -112,70 +96,55 @@ Status AdmBwfWriter::write_chunk(const char id[4], const std::string& body) {
     return Status::success();
 }
 
-Status AdmBwfWriter::flush() {
-    if (used_ == 0) {
+void AdmBwfWriter::submit_metadata(const audio::ObjectAudioFrame& frame) {
+    // A standalone caller can supply the same programme trim via the scene.
+    if (frames_scanned_ < 64) {
+        ++frames_scanned_;
+        if (!trim_ && frame.metadata && frame.metadata->has_trim) { trim_ = frame.metadata->trim; }
+    }
+    trajectory_.submit_frame(frame);
+}
+
+Status AdmBwfWriter::finalize(const Options& options, MasterPcm& pcm, Statistics& stats) {
+    auto status = pcm.write_to(bed_, ByteOrder::Little, stats, [&](std::string_view data) {
+        if (std::fwrite(data.data(), 1, data.size(), file_) != data.size()) {
+            return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "audio write failed for " + path_);
+        }
         return Status::success();
+    });
+    if (!status.ok()) { return status; }
+    std::vector<adm::Track> tracks;
+    status = trajectory_.build(static_cast<std::int64_t>(stats.samples), options.trajectory_mode, &tracks);
+    if (!status.ok()) { return status; }
+
+    const auto& trim = options.adm_trim ? options.adm_trim : trim_;
+    const auto* program = trim ? &*trim : nullptr;
+    const auto axml = adm::build_axml(tracks, static_cast<double>(stats.samples) / kRate, kRate, bed_, program);
+    const auto chna = adm::build_chna(bed_);
+    std::string dbmd;
+    status = adm::build_dbmd(bed_, options.binaural_mode, &dbmd, program);
+    if (!status.ok()) { return status; }
+    status = finish_rf64(axml, chna, dbmd, stats.samples);
+    if (status.ok()) {
+        for (const auto& track : tracks) { stats.transitions += track.blocks.size(); }
     }
-    if (file_ == nullptr) {
-        return Status::fail(JOC_ERR_STATE, stage::kOutput, "ADM writer is not open");
-    }
-    packed_.clear();
-    pack_int24(buffer_.data(), used_, kChannels, &packed_);
-    if (std::fwrite(packed_.data(), 1, packed_.size(), file_) != packed_.size()) {
-        return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "audio write failed for " + path_);
-    }
-    used_ = 0;
-    return Status::success();
+    return status;
 }
 
-Status AdmBwfWriter::write_objects16(const float* planar16) {
-    if (file_ == nullptr) {
-        return Status::fail(JOC_ERR_STATE, stage::kOutput, "ADM writer is not open");
-    }
-    if (planar16 == nullptr) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOutput, "null frame");
-    }
-    std::size_t source = 0;
-    while (source < JOC_FRAME_SAMPLES) {
-        const std::size_t available = block_samples_ - used_;
-        const std::size_t count =
-            std::min(available, static_cast<std::size_t>(JOC_FRAME_SAMPLES) - source);
-        float* target = buffer_.data() + used_ * kChannels;
-        std::memset(target, 0, count * kChannels * sizeof(float));
-        for (std::size_t sample = 0; sample < count; ++sample) {
-            float* row = target + sample * kChannels;
-            row[3] = planar16[0u * JOC_FRAME_SAMPLES + source + sample];
-            for (std::size_t object = 0; object < 15u; ++object) {
-                row[10u + object] =
-                    planar16[(object + 1u) * JOC_FRAME_SAMPLES + source + sample];
-            }
-        }
-        used_ += count;
-        source += count;
-        if (used_ == block_samples_) {
-            const Status status = flush();
-            if (!status.ok()) {
-                return status;
-            }
-        }
-    }
-    frames_ += JOC_FRAME_SAMPLES;
-    return Status::success();
-}
-
-Status AdmBwfWriter::finalize(const std::string& axml, const std::string& chna,
-                              const std::string& dbmd) {
+Status AdmBwfWriter::finish_rf64(const std::string& axml, const std::string& chna,
+                                 const std::string& dbmd, std::uint64_t samples) {
     if (file_ == nullptr) {
         return Status::fail(JOC_ERR_STATE, stage::kOutput, "ADM writer is not open");
     }
     if (finalized_) {
         return Status::fail(JOC_ERR_STATE, stage::kOutput, "ADM writer already finalized");
     }
-    Status status = flush();
-    if (!status.ok()) {
-        return status;
+    // RIFF chunks are word aligned even with an odd number of tracks.
+    const std::uint64_t data_len = samples * bed_.tracks() * 3u;
+    if ((data_len & 1u) && std::fputc(0, file_) == EOF) {
+        return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "data padding failed");
     }
-    status = write_chunk("axml", axml);
+    Status status = write_chunk("axml", axml);
     if (!status.ok()) {
         return status;
     }
@@ -188,14 +157,14 @@ Status AdmBwfWriter::finalize(const std::string& axml, const std::string& chna,
         return status;
     }
 
-    if (std::fseek(file_, 0, SEEK_END) != 0) {
-        return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "seek failed for " + path_);
-    }
-    const long long total = std::ftell(file_);
+#ifdef _WIN32
+    const auto total = _ftelli64(file_);
+#else
+    const auto total = ftello(file_);
+#endif
     if (total < 0) {
         return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "tell failed for " + path_);
     }
-    const std::uint64_t data_len = frames_ * kChannels * 3u;
     const std::uint32_t data_field =
         data_len <= 0xFFFFFFFFull ? static_cast<std::uint32_t>(data_len) : 0xFFFFFFFFu;
 
@@ -211,7 +180,7 @@ Status AdmBwfWriter::finalize(const std::string& axml, const std::string& chna,
     std::string ds64;
     put_u64(&ds64, static_cast<std::uint64_t>(total) - 8u);
     put_u64(&ds64, data_len);
-    put_u64(&ds64, frames_);
+    put_u64(&ds64, samples);
     put_u32(&ds64, 0);
     if (std::fseek(file_, kDs64BodyOffset, SEEK_SET) != 0) {
         return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "seek failed for " + path_);
@@ -219,12 +188,12 @@ Status AdmBwfWriter::finalize(const std::string& axml, const std::string& chna,
     if (std::fwrite(ds64.data(), 1, ds64.size(), file_) != ds64.size()) {
         return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "ds64 patch failed");
     }
-    finalized_ = true;
     if (std::fclose(file_) != 0) {
         file_ = nullptr;
         return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "close failed for " + path_);
     }
     file_ = nullptr;
+    finalized_ = true;
     return Status::success();
 }
 
@@ -236,6 +205,7 @@ void AdmBwfWriter::abort() {
     if (!finalized_ && !path_.empty()) {
         fs_utf8::remove(path_);
     }
+    path_.clear();
 }
 
-}  // namespace joc::io
+}  // namespace joc::atmos

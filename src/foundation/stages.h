@@ -1,0 +1,13 @@
+#pragma once
+
+// Stage names used in status messages and error reports.
+namespace joc::stage {
+inline constexpr const char* kFoundation = "foundation";
+inline constexpr const char* kEac3 = "eac3_transport";
+inline constexpr const char* kEmdf = "emdf";
+inline constexpr const char* kJoc = "joc";
+inline constexpr const char* kOamd = "oamd";
+inline constexpr const char* kDsp = "dsp";
+inline constexpr const char* kRender = "render";
+inline constexpr const char* kOutput = "output";
+}  // namespace joc::stage
