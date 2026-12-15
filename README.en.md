@@ -180,6 +180,8 @@ for successive blocks. Both export the same 15 full-range object slots.
 
 The [E-AC-3 Decoder](src/eac3_decoder/README.md) and [JOC Rebuilder](src/joc_rebuilder/README.md) can be built independently with C++20. The current decoder wraps the FFmpeg command line. The rebuilder accepts in-memory PCM and returns [object audio frames](docs/object-audio.md). The [reconstruction guide](docs/joc-rebuilder-math.md) explains the math in Chinese.
 
+The standalone [Multichannel PCM Source](src/multichannel_pcm/README.md) maps 2.0, 5.1 and 7.1 PCM to the same object audio frames. Each full-range channel becomes a fixed-position object. LFE stays on its own plane. Select `JOC_STREAM_IN_PCM_LAYOUT` for speaker or binaural rendering through the C streaming API. See the [layout and buffering rules](docs/multichannel-pcm.md).
+
 The engine and the file task are exposed by `joc_core.h`: `joc_task_validate` /
 `joc_task_execute` run a file task and report state events through a callback, and
 version 5 of the task configuration adds `bed_layout`. ABI 7 still reads version 4
@@ -217,7 +219,7 @@ drains the binaural room tail.
 include/     public C ABI: joc_core.h (engine/file task), joc_stream.h (streaming),
              eac3joc_core.h (upstream ABI)
 include/joc/ public C++20 interfaces and frame types
-src/         eac3_decoder, emdf, joc_bitstream, joc_rebuilder, oamd,
+src/         eac3_decoder, emdf, joc_bitstream, joc_rebuilder, multichannel_pcm, oamd,
              timeline, speaker, binaural, hrtf, atmos_master_exporter, io, telemetry,
              task, stream, api, cli, simd
 tests/       unit tests (CTest, self-contained, no external data)

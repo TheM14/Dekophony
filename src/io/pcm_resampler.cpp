@@ -1,9 +1,9 @@
-#include "binaural/pcm_resampler.h"
+#include "io/pcm_resampler.h"
 
 #include <algorithm>
 #include <cmath>
 
-namespace joc::multichannel {
+namespace joc::io {
 
 namespace {
 
@@ -98,4 +98,4 @@ Status resample_interleaved(const float* input, std::size_t frames, int channels
     return Status::success();
 }
 
-}  // namespace joc::multichannel
+}  // namespace joc::io

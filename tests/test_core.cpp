@@ -13,8 +13,7 @@
 
 #include "atmos_master_exporter/adm_metadata.h"
 #include "atmos_master_exporter/adm_tracks.h"
-#include "binaural/multichannel_layout.h"
-#include "binaural/pcm_resampler.h"
+#include "io/pcm_resampler.h"
 #include "eac3joc_core.h"
 #include "foundation/bit_reader.h"
 #include "foundation/fs_utf8.h"
@@ -1015,37 +1014,14 @@ void test_adm_object_metadata() {
     CHECK(trajectory[1].blocks.back().meta.divergence == 0.0);
 }
 
-void test_multichannel_binaural_helpers() {
-    const joc::multichannel::Layout* layout = joc::multichannel::find_layout("5.1");
-    CHECK(layout != nullptr);
-    CHECK(layout->channels == 6);
-    double positions[15][3] = {};
-    CHECK(joc::multichannel::object_positions(*layout, positions).ok());
-    CHECK(positions[0][0] == -1.0 && positions[0][1] == 1.0);
-    CHECK(positions[2][0] == 0.0 && positions[2][1] == 1.0);
-    CHECK(positions[3][0] == -1.0 && positions[3][1] == -1.0);
-    const joc::multichannel::Layout* surround = joc::multichannel::detect_layout(8);
-    CHECK(surround != nullptr && std::string(surround->name) == "7.1");
-
-    std::vector<float> pcm(12);
-    for (int index = 0; index < 12; ++index) {
-        pcm[static_cast<std::size_t>(index)] = 0.01f * index;
-    }
-    std::vector<float> objects(16 * 2, 0.0f);
-    CHECK(joc::multichannel::pcm_to_objects16(pcm.data(), 2, *layout, objects.data()).ok());
-    CHECK(objects[0 * 2 + 0] == pcm[3]);
-    CHECK(objects[1 * 2 + 0] == pcm[0]);
-    CHECK(objects[3 * 2 + 0] == pcm[2]);
-    CHECK(objects[4 * 2 + 1] == pcm[10]);
-    CHECK(objects[6 * 2 + 0] == 0.0f);
-
+void test_pcm_resampler() {
     std::vector<float> dc(200, 0.5f);
     std::vector<float> up;
-    CHECK(joc::multichannel::resample_interleaved(dc.data(), 100, 2, 48000, 96000, &up).ok());
+    CHECK(joc::io::resample_interleaved(dc.data(), 100, 2, 48000, 96000, &up).ok());
     CHECK(up.size() == 400);
     CHECK(std::fabs(up[100] - 0.5f) < 1.0e-3f);
     std::vector<float> down;
-    CHECK(joc::multichannel::resample_interleaved(up.data(), 200, 2, 96000, 48000, &down).ok());
+    CHECK(joc::io::resample_interleaved(up.data(), 200, 2, 96000, 48000, &down).ok());
     CHECK(down.size() == 200);
     CHECK(std::fabs(down[100] - 0.5f) < 1.0e-3f);
 
@@ -1053,7 +1029,7 @@ void test_multichannel_binaural_helpers() {
          {44100u, 88200u, 176400u, 48000u, 96000u, 192000u}) {
         std::vector<float> input(200, 0.5f);
         std::vector<float> output;
-        CHECK(joc::multichannel::resample_interleaved(
+        CHECK(joc::io::resample_interleaved(
                   input.data(), 100, 2, rate, 48000, &output)
                   .ok());
         const std::size_t expected = static_cast<std::size_t>(
@@ -1488,10 +1464,6 @@ bool clipgain_process(ejoc_renderer_handle handle, const ClipGainInputs& in, dou
 // The status struct only grows by appending fields: both the current size and
 // the size that ended at `ended` are accepted, and an unrelated size is rejected.
 void test_pcm_layout_stream() {
-    joc::virtual_speaker::Input input;
-    CHECK(input.configure("5.1", 6).ok());
-    CHECK(input.fixed_update().slots[1].q3 == 0);
-
     joc_stream_config config{};
     config.struct_size = sizeof(config);
     config.input = JOC_STREAM_IN_PCM_LAYOUT;
@@ -2935,7 +2907,7 @@ int main() {
     test_speaker_step_trim_events();
     test_dbmd_and_axml_trim();
     test_adm_object_metadata();
-    test_multichannel_binaural_helpers();
+    test_pcm_resampler();
     test_int24_packing();
     test_utf8_paths();
     test_process_runner();

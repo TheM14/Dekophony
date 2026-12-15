@@ -1,6 +1,6 @@
 # 对象音频数据模型
 
-[公共头文件](../include/joc/object_audio.h) · [重建接口](joc-rebuilder.md) · [数学说明](joc-rebuilder-math.md)
+[公共头文件](../include/joc/object_audio.h) · [JOC 重建](joc-rebuilder.md) · [重建数学](joc-rebuilder-math.md) · [多声道 PCM 输入](multichannel-pcm.md)
 
 一帧 `joc::audio::ObjectAudioFrame` 同时携带声音和对声音的描述。例如，一段脚步声只需一列随时间变化的振幅，另附“从左移到右”的位置和持续时间。此处还没有选定听音设备。存储采用值语义，PCM、声明和各个时间块都由帧拥有。拷贝会复制数据，可以移动移交所有权。`plane` 返回借用指针，修改、移动或销毁帧后要重新获取。
 
@@ -10,8 +10,8 @@
 |---|---|
 | `sample_rate` | 每秒每声道采样数，目前固定为 48000。 |
 | `pts_samples` | 帧首采样相对节目起点的编号，第一帧为 0，下一帧加上本帧 `frame_samples`。 |
-| `frame_samples` | 每个平面的长度，默认 1536。通用模型容许正长度，现有 JOC 与渲染适配代码要求 1536。 |
-| `object_count` | 非 LFE 的 PCM 槽数 $M$，默认 0。重建器固定输出 15 个槽。 |
+| `frame_samples` | 每个平面的长度，默认 1536。多声道 PCM 末帧保留实际长度，流适配层会为旧渲染入口补零至 1536。 |
+| `object_count` | 非 LFE 的 PCM 槽数 $M$，默认 0。JOC 重建器固定输出 15 个槽，多声道 PCM 源按布局输出 2、5 或 7 个槽。 |
 | `pcm_planar` | 必填，共 $(M+1)N$ 个 float32，$N$ 为 `frame_samples`。平面 $i$ 的第 $n$ 点位于 $iN+n$。 |
 | `metadata` | 可选 `Scene`。没有更新时延续现有状态，不能重置位置、正在进行的斜坡或 trim。 |
 | `outer_offset` | 本帧外层元数据的采样偏移，默认 0。当前重建器写入 ID11 的外层偏移。 |

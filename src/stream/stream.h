@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "binaural/jochrtf_runtime.h"
+#include "joc/multichannel_pcm.h"
 #include "joc/rebuilder.h"
 #include "foundation/status.h"
 #include "hrtf/rosella_renderer.h"
@@ -14,7 +15,6 @@
 #include "joc_stream.h"
 #include "oamd/oamd_parser.h"
 #include "speaker/speaker_step.h"
-#include "virtual_speaker/virtual_speaker.h"
 
 namespace joc::stream {
 
@@ -101,6 +101,7 @@ private:
     // `drain_all` ignores kMaxRenderAheadSamples and renders every ready frame.
     Status process_ready_frames(bool drain_all);
     Status process_pcm_layout_frames(bool drain_all);
+    Status render_object_frame();
     Status render_objects16(const std::vector<float>& objects16);
     Status render_rosella_objects16(const std::vector<float>& objects16);
     // Moves at most `limit` rendered stereo samples per channel out of the FIFO
@@ -122,14 +123,12 @@ private:
     Info info_;
     std::unique_ptr<rebuild::Rebuilder> rebuilder_;
     audio::CorePcmFrame core_pcm_;
-    audio::ObjectAudioFrame rebuilt_;
+    audio::ObjectAudioFrame object_frame_;
     std::optional<oamd::OamdUpdate> pending_metadata_;
     std::uint32_t bed_input_channels_ = 0;
     std::vector<float> bed_pending_;
     std::size_t bed_read_offset_ = 0;
-    virtual_speaker::Input pcm_input_;
-    oamd::OamdUpdate fixed_update_{};
-    bool has_fixed_update_ = false;
+    multichannel::PcmSource pcm_input_;
     std::vector<float> objects_pending_;
     std::size_t objects_read_offset_ = 0;
     std::vector<float> objects_frame_;

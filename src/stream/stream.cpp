@@ -5,7 +5,6 @@
 #include <utility>
 
 #include "foundation/status.h"
-#include "virtual_speaker/virtual_speaker.h"
 #include "hrtf/jochrtf.h"
 #include "hrtf/rosella_model.h"
 #include "joc_bitstream/bed_layout_map.h"
@@ -28,11 +27,11 @@ Stream::~Stream() {
 void Stream::reset_state() {
     pending_metadata_.reset();
     bed_positions_ready_ = false;
-    rebuilt_ = {};
+    object_frame_ = {};
     bed_input_channels_ = 0;
     bed_pending_.clear();
     bed_read_offset_ = 0;
-    pcm_input_.reset();
+    pcm_input_ = {};
     objects_pending_.clear();
     objects_read_offset_ = 0;
     output_.clear();
@@ -42,6 +41,8 @@ void Stream::reset_state() {
     if (speaker_.handle != nullptr) {
         ejoc_speaker_renderer_reset(speaker_.handle);
         speaker_.state.reset();
+        if (speaker_.meta_configured) { speaker_.meta.reset(); }
+        speaker_.meta_engaged = false;
         speaker_.output.clear();
         for (auto& fixed : speaker_.bed_override) { fixed = false; }
         speaker_.last_had_payload = false;
@@ -73,18 +74,9 @@ Status Stream::create(const Config& config) {
                             "objects16 input with objects16 output would do nothing");
     }
     if (config_.input == JOC_STREAM_IN_PCM_LAYOUT && !config_.pcm_layout.empty() &&
-        config_.pcm_layout != "auto") {
-        const virtual_speaker::Layout* layout =
-            virtual_speaker::find_layout(config_.pcm_layout);
-        if (layout == nullptr) {
-            return Status::fail(JOC_ERR_INVALID_CONFIG, stage::kRender,
-                                "unknown PCM layout: " + config_.pcm_layout);
-        }
-        const Status configured =
-            pcm_input_.configure(config_.pcm_layout, layout->channels, config_.gain_db);
-        if (!configured.ok()) {
-            return configured;
-        }
+        config_.pcm_layout != "auto" && !multichannel::find_layout(config_.pcm_layout)) {
+        return Status::fail(JOC_ERR_INVALID_CONFIG, stage::kMultichannelPcm,
+                            "unknown PCM layout: " + config_.pcm_layout);
     }
 
     if (config_.input == JOC_STREAM_IN_EAC3) {
@@ -286,18 +278,22 @@ Status Stream::push_pcm_layout(const float* interleaved, std::size_t samples,
     if (!interleaved) {
         return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kRender, "null PCM layout input");
     }
-    if (pcm_input_.layout() == nullptr) {
-        const Status configured = pcm_input_.configure(config_.pcm_layout,
-                                                       static_cast<int>(channels),
-                                                       config_.gain_db);
-        if (!configured.ok()) {
-            return configured;
-        }
-    } else if (pcm_input_.channels() != static_cast<int>(channels)) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kRender,
+    if (!channels) {
+        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kMultichannelPcm,
+                            "PCM channel count is required");
+    }
+    if (!pcm_input_.layout()) {
+        multichannel::Options options;
+        options.layout = config_.pcm_layout;
+        options.channels = channels;
+        options.gain_db = config_.gain_db;
+        const auto configured = pcm_input_.open(options);
+        if (!configured.ok()) { return configured; }
+    } else if (pcm_input_.layout()->channels.size() != channels) {
+        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kMultichannelPcm,
                             "PCM channel count changed mid-stream");
     }
-    Status status = pcm_input_.append(interleaved, samples);
+    const auto status = pcm_input_.push({interleaved, samples * channels});
     if (!status.ok()) {
         return status;
     }
@@ -308,15 +304,18 @@ Status Stream::push_pcm_layout(const float* interleaved, std::size_t samples,
 }
 
 Status Stream::process_pcm_layout_frames(bool drain_all) {
-    while (pcm_input_.buffered_samples() >= (drain_all ? 1u : kFrameSamples)) {
+    if (drain_all && pcm_input_.layout()) {
+        const auto finished = pcm_input_.finish();
+        if (!finished.ok()) { return finished; }
+    }
+    while (pcm_input_.ready()) {
         if (!drain_all && buffered_samples() >= kMaxRenderAheadSamples) { break; }
-        const auto count = std::min(pcm_input_.buffered_samples(), kFrameSamples);
-        const auto frame = pcm_input_.take_frame(&objects_frame_, drain_all);
+        const auto frame = pcm_input_.pull(object_frame_);
         if (!frame.ok()) { return frame; }
-        const auto rendered = render_objects16(objects_frame_);
+        const auto rendered = render_object_frame();
         if (!rendered.ok()) { return rendered; }
         ++info_.frames_in;
-        info_.samples_in += count;
+        info_.samples_in += object_frame_.frame_samples;
     }
     return Status::success();
 }
@@ -378,17 +377,12 @@ Status Stream::process_ready_frames(bool drain_all) {
         core_pcm_.pts_samples = info_.samples_in;
         const float* first = bed_pending_.data() + bed_read_offset_;
         core_pcm_.interleaved.assign(first, first + values);
-        const auto status = rebuilder_->rebuild(core_pcm_, rebuilt_);
+        const auto status = rebuilder_->rebuild(core_pcm_, object_frame_);
         if (!status.ok()) { return status; }
         bed_read_offset_ += values;
         compact_bed_pending();
 
-        pending_metadata_.reset();
-        if (rebuilt_.metadata) {
-            apply_bed_positions(rebuilt_.metadata->program);
-            pending_metadata_ = oamd::make_update(std::move(*rebuilt_.metadata));
-        }
-        const auto rendered = render_objects16(rebuilt_.pcm_planar);
+        const auto rendered = render_object_frame();
         if (!rendered.ok()) { return rendered; }
         ++info_.frames_in;
         info_.samples_in += kFrameSamples;
@@ -412,6 +406,29 @@ void Stream::compact_bed_pending() {
     }
 }
 
+Status Stream::render_object_frame() {
+    auto& frame = object_frame_;
+    if (!frame.valid() || frame.object_count >= JOC_OUTPUT_CHANNELS ||
+        frame.frame_samples > kFrameSamples) {
+        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kRender,
+                            "object frame exceeds the fixed renderer input or is invalid");
+    }
+    pending_metadata_.reset();
+    if (frame.metadata) {
+        apply_bed_positions(frame.metadata->program);
+        pending_metadata_ = oamd::make_update(std::move(*frame.metadata));
+    }
+    // Keep the legacy [16][1536] padding at the renderer boundary.
+    if (frame.object_count + 1 == JOC_OUTPUT_CHANNELS && frame.frame_samples == kFrameSamples) {
+        return render_objects16(frame.pcm_planar);
+    }
+    objects_frame_.assign(JOC_OUTPUT_CHANNELS * kFrameSamples, 0.0f);
+    for (std::size_t i = 0; i <= frame.object_count; ++i) {
+        std::copy_n(frame.plane(i), frame.frame_samples, objects_frame_.data() + i * kFrameSamples);
+    }
+    return render_objects16(objects_frame_);
+}
+
 Status Stream::render_objects16(const std::vector<float>& objects16) {
     if (config_.output == JOC_STREAM_OUT_PCM_OBJECTS16) {
         output_.insert(output_.end(), objects16.begin(), objects16.end());
@@ -423,10 +440,7 @@ Status Stream::render_objects16(const std::vector<float>& objects16) {
         std::string error;
         const Status stepped =
             speaker::step(&speaker_, objects16,
-                          pending_metadata_
-                              ? &*pending_metadata_
-                              : (pcm_input_.layout() != nullptr ? &pcm_input_.fixed_update()
-                                                                : nullptr),
+                          pending_metadata_ ? &*pending_metadata_ : nullptr,
                           &error);
         if (!stepped.ok()) {
             return Status::fail(stepped.code(), stage::kRender, error);
@@ -445,10 +459,9 @@ Status Stream::render_objects16(const std::vector<float>& objects16) {
 
     const Status submitted =
         binaural_.submit_frame(objects16.data(),
-                               pending_metadata_ ? &*pending_metadata_
-                                                   : (pcm_input_.layout() != nullptr ? &pcm_input_.fixed_update() : nullptr),
+                               pending_metadata_ ? &*pending_metadata_ : nullptr,
                                static_cast<std::int64_t>(info_.frames_out),
-                               rebuilt_.outer_offset,
+                               object_frame_.outer_offset,
                                static_cast<std::int64_t>(config_.object_delay_samples));
     if (!submitted.ok()) {
         return submitted;
@@ -473,10 +486,9 @@ Status Stream::render_objects16(const std::vector<float>& objects16) {
 Status Stream::render_rosella_objects16(const std::vector<float>& objects16) {
     const Status submitted =
         rosella_.submit_frame(objects16.data(),
-                              pending_metadata_ ? &*pending_metadata_
-                                                   : (pcm_input_.layout() != nullptr ? &pcm_input_.fixed_update() : nullptr),
+                              pending_metadata_ ? &*pending_metadata_ : nullptr,
                               static_cast<std::int64_t>(info_.frames_out),
-                              rebuilt_.outer_offset,
+                              object_frame_.outer_offset,
                               static_cast<std::int64_t>(config_.object_delay_samples));
     if (!submitted.ok()) {
         return submitted;
