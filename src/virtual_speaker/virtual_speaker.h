@@ -40,10 +40,10 @@ public:
     int channels() const { return channels_; }
     const Layout* layout() const { return layout_; }
 
-    // Appends interleaved frames; take_frame() emits whole 1536-frame blocks.
+    // The fixed-width renderer needs zero padding on the last partial frame.
     Status append(const float* interleaved, std::size_t frames);
-    bool frame_ready() const;
-    Status take_frame(std::vector<float>* objects16);
+    std::size_t buffered_samples() const;
+    Status take_frame(std::vector<float>* objects16, bool flush_tail);
 
 private:
     const Layout* layout_ = nullptr;

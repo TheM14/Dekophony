@@ -100,6 +100,7 @@ public:
 private:
     // `drain_all` ignores kMaxRenderAheadSamples and renders every ready frame.
     Status process_ready_frames(bool drain_all);
+    Status process_pcm_layout_frames(bool drain_all);
     Status render_objects16(const std::vector<float>& objects16);
     Status render_rosella_objects16(const std::vector<float>& objects16);
     // Moves at most `limit` rendered stereo samples per channel out of the FIFO

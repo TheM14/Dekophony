@@ -24,6 +24,11 @@ joc::stream::Config to_config(const joc_stream_config& config) {
     joc::stream::Config out;
     out.input = config.input;
     out.output = config.output;
+    if (config.input == JOC_STREAM_IN_PCM_LAYOUT) {
+        // A fixed position is known at sample zero, before any JOC decoding.
+        out.metadata_offset = 0;
+        out.object_delay_samples = 0;
+    }
     if (config.speaker_layout_name != nullptr) { out.layout = config.speaker_layout_name; }
     if (config.speaker_metadata_offset != 0u) {
         out.metadata_offset = config.speaker_metadata_offset;

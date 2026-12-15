@@ -279,8 +279,12 @@ Status Stream::push_pcm_layout(const float* interleaved, std::size_t samples,
     if (consumed != nullptr) {
         *consumed = 0;
     }
-    if (interleaved == nullptr || samples == 0u) {
-        return Status::success();
+    if (config_.input != JOC_STREAM_IN_PCM_LAYOUT || info_.ended) {
+        return Status::fail(JOC_ERR_STATE, stage::kRender, "stream is not accepting PCM layout input");
+    }
+    if (samples == 0u) { return process_pcm_layout_frames(false); }
+    if (!interleaved) {
+        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kRender, "null PCM layout input");
     }
     if (pcm_input_.layout() == nullptr) {
         const Status configured = pcm_input_.configure(config_.pcm_layout,
@@ -297,20 +301,22 @@ Status Stream::push_pcm_layout(const float* interleaved, std::size_t samples,
     if (!status.ok()) {
         return status;
     }
-    std::size_t processed = 0;
-    while (pcm_input_.frame_ready()) {
-        status = pcm_input_.take_frame(&objects_frame_);
-        if (!status.ok()) {
-            return status;
-        }
-        status = push_objects16(objects_frame_.data(), kFrameSamples, nullptr);
-        if (!status.ok()) {
-            return status;
-        }
-        processed += kFrameSamples;
-    }
     if (consumed != nullptr) {
-        *consumed = processed;
+        *consumed = samples;
+    }
+    return process_pcm_layout_frames(false);
+}
+
+Status Stream::process_pcm_layout_frames(bool drain_all) {
+    while (pcm_input_.buffered_samples() >= (drain_all ? 1u : kFrameSamples)) {
+        if (!drain_all && buffered_samples() >= kMaxRenderAheadSamples) { break; }
+        const auto count = std::min(pcm_input_.buffered_samples(), kFrameSamples);
+        const auto frame = pcm_input_.take_frame(&objects_frame_, drain_all);
+        if (!frame.ok()) { return frame; }
+        const auto rendered = render_objects16(objects_frame_);
+        if (!rendered.ok()) { return rendered; }
+        ++info_.frames_in;
+        info_.samples_in += count;
     }
     return Status::success();
 }
@@ -552,6 +558,8 @@ Status Stream::flush() {
         return Status::fail(JOC_ERR_INPUT_FORMAT, stage::kDsp,
                             "E-AC-3 metadata and core PCM end at different samples");
     }
+    const Status pcm = process_pcm_layout_frames(true);
+    if (!pcm.ok()) { return pcm; }
     const Status objects = process_objects16_frames(true);
     if (!objects.ok()) {
         return objects;
@@ -592,7 +600,7 @@ Status Stream::flush() {
 
 Status Stream::reset() {
     if (rebuilder_ == nullptr && !speaker_enabled_ && !binaural_ready_ && !rosella_ready_ &&
-        config_.input != JOC_STREAM_IN_PCM_OBJECTS16) {
+        config_.input != JOC_STREAM_IN_PCM_OBJECTS16 && config_.input != JOC_STREAM_IN_PCM_LAYOUT) {
         return Status::fail(JOC_ERR_STATE, stage::kRender, "stream is not created");
     }
     reset_state();

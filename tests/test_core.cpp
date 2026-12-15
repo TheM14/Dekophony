@@ -1487,6 +1487,54 @@ bool clipgain_process(ejoc_renderer_handle handle, const ClipGainInputs& in, dou
 
 // The status struct only grows by appending fields: both the current size and
 // the size that ended at `ended` are accepted, and an unrelated size is rejected.
+void test_pcm_layout_stream() {
+    joc::virtual_speaker::Input input;
+    CHECK(input.configure("5.1", 6).ok());
+    CHECK(input.fixed_update().slots[1].q3 == 0);
+
+    joc_stream_config config{};
+    config.struct_size = sizeof(config);
+    config.input = JOC_STREAM_IN_PCM_LAYOUT;
+    config.output = JOC_STREAM_OUT_PCM_OBJECTS16;
+    joc_stream* stream = nullptr;
+    CHECK(joc_stream_create(&config, &stream) == JOC_OK);
+    if (!stream) { return; }
+    std::vector<float> pcm(6 * 1024, 0.0f);
+    joc_stream_buffer buffer{};
+    buffer.struct_size = sizeof(buffer);
+    buffer.kind = config.input;
+    buffer.channels = 6;
+    buffer.sample_rate = 48000;
+    buffer.pcm = pcm.data();
+    for (const auto count : {512u, 1024u, 37u}) {
+        buffer.sample_count = count;
+        pcm[0] = static_cast<float>(count);
+        if (count == 37) { pcm[36 * 6 + 3] = 0.25f; }
+        std::uint32_t consumed = 0;
+        CHECK(joc_stream_push(stream, &buffer, &consumed, nullptr) == JOC_OK);
+        CHECK(consumed == count);
+    }
+    CHECK(joc_stream_flush(stream) == JOC_OK);
+    joc_stream_status_info info{};
+    info.struct_size = sizeof(info);
+    CHECK(joc_stream_status(stream, &info) == JOC_OK);
+    CHECK(info.samples_in == 1573 && info.frames_in == 2);
+    constexpr auto n = JOC_FRAME_SAMPLES;
+    std::vector<float> out(2 * 16 * n);
+    buffer.kind = config.output;
+    buffer.channels = 16;
+    buffer.out_pcm = out.data();
+    buffer.sample_count = 2 * n;
+    std::uint32_t produced = 0;
+    CHECK(joc_stream_pull(stream, &buffer, &produced) == JOC_OK);
+    CHECK(produced == 2 * n);
+    CHECK(out[n] == 512 && out[n + 512] == 1024);
+    CHECK(out[16 * n + 36] == 0.25f && out[16 * n + 37] == 0.0f);
+    CHECK(out[17 * n] == 37 && out[17 * n + 37] == 0);
+    CHECK(joc_stream_reset(stream) == JOC_OK);
+    CHECK(joc_stream_destroy(stream) == JOC_OK);
+}
+
 void test_stream_status_struct_sizes() {
     joc_stream_config config{};
     config.struct_size = sizeof(config);
@@ -2897,6 +2945,7 @@ int main() {
     test_rosella_model_errors();
     test_rosella_filterbank_config();
     test_stream_render_ahead();
+    test_pcm_layout_stream();
     test_stream_status_struct_sizes();
     test_clipgain_first_frame_uses_its_own_gain();
     test_clipgain_change_applies_to_the_current_frame();

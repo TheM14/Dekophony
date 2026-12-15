@@ -56,12 +56,12 @@ typedef struct joc_stream_config {
     uint32_t input;
     uint32_t output;
     const char* speaker_layout_name;
-    uint32_t speaker_metadata_offset; /* default 1473 */
+    uint32_t speaker_metadata_offset; /* default 0 for PCM_LAYOUT, otherwise 1473 */
     uint32_t binaural_mode;           /* near|mid|far; 0 means mid */
     const char* hrtf_path;            /* binaural only */
     const char* kernels_path;         /* binaural only */
     double binaural_tail_seconds;     /* default 5.0 */
-    uint32_t object_delay_samples;    /* default 1473 */
+    uint32_t object_delay_samples;    /* default 0 for PCM_LAYOUT, otherwise 1473 */
     double gain_db;                   /* default 0 */
     uint32_t native_threads;
     uint32_t rosella_filterbank;      /* joc_rosella_filterbank; Rosella input, 0 = PUBLIC */
@@ -119,9 +119,9 @@ typedef struct joc_stream_status_info {
 
 JOC_API joc_error JOC_CALL joc_stream_create(const joc_stream_config* config, joc_stream** out);
 
-/* Feeds one buffer.  Kind selects the path: EAC3 bytes, the core PCM of those
- * frames, or objects16.  Consumed counts are reported so a caller can resume
- * from a partial push. */
+/* Feeds EAC3 bytes, their core PCM, objects16, or ordinary PCM_LAYOUT audio.
+ * consumed_samples counts accepted samples per channel from this call,
+ * including samples buffered until a complete frame is available. */
 JOC_API joc_error JOC_CALL joc_stream_push(joc_stream* stream, const joc_stream_buffer* input,
                                            uint32_t* consumed_samples, uint32_t* consumed_bytes);
 
@@ -130,8 +130,9 @@ JOC_API joc_error JOC_CALL joc_stream_push(joc_stream* stream, const joc_stream_
 JOC_API joc_error JOC_CALL joc_stream_pull(joc_stream* stream, joc_stream_buffer* output,
                                            uint32_t* produced_samples);
 
-/* Marks the end of input and drains whatever the renderer still holds (the
- * binaural room tail); pull the remaining samples afterwards. */
+/* Marks the end of input and drains pending frames and the binaural tail.
+ * A final partial PCM_LAYOUT frame is zero-padded to 1536 per channel.
+ * samples_in excludes padding. Pull the remaining samples afterwards. */
 JOC_API joc_error JOC_CALL joc_stream_flush(joc_stream* stream);
 
 /* Returns the instance to its initial state (kernel, ramps, timeline, room,

@@ -60,7 +60,8 @@ void fill_fixed_positions(const Layout& layout, oamd::OamdUpdate* update) {
         const int destination = spec.lfe ? 0 : slot++;
         update->slots[destination].q1 = q_for_axis(spec.x);
         update->slots[destination].q2 = q_for_axis(-spec.y);
-        update->slots[destination].q3 = q_for_axis(spec.z);
+        // Elevation is signed Q15. The horizontal plane is zero.
+        update->slots[destination].q3 = static_cast<std::int16_t>(std::llround(spec.z * 32767.0));
     }
 }
 
@@ -120,18 +121,18 @@ Status Input::append(const float* interleaved, std::size_t frames) {
     return Status::success();
 }
 
-bool Input::frame_ready() const {
-    return layout_ != nullptr &&
-           pending_.size() - read_offset_ >=
-               kFrameSamples * static_cast<std::size_t>(channels_);
+std::size_t Input::buffered_samples() const {
+    return channels_ > 0 ? (pending_.size() - read_offset_) / static_cast<std::size_t>(channels_)
+                         : 0u;
 }
 
-Status Input::take_frame(std::vector<float>* objects16) {
+Status Input::take_frame(std::vector<float>* objects16, bool flush_tail) {
     if (objects16 == nullptr) {
         return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kRender,
                             "objects16 output is null");
     }
-    if (!frame_ready()) {
+    const auto count = std::min(buffered_samples(), kFrameSamples);
+    if (count == 0 || (!flush_tail && count < kFrameSamples)) {
         return Status::fail(JOC_ERR_STATE, stage::kRender,
                             "no complete PCM frame is buffered");
     }
@@ -140,13 +141,13 @@ Status Input::take_frame(std::vector<float>* objects16) {
     int slot = 1;
     for (int channel = 0; channel < layout_->channels; ++channel) {
         const int destination = layout_->channel_specs[channel].lfe ? 0 : slot++;
-        for (std::size_t sample = 0; sample < kFrameSamples; ++sample) {
+        for (std::size_t sample = 0; sample < count; ++sample) {
             (*objects16)[static_cast<std::size_t>(destination) * kFrameSamples + sample] =
                 source[sample * static_cast<std::size_t>(channels_) + channel] *
                 static_cast<float>(gain_);
         }
     }
-    read_offset_ += kFrameSamples * static_cast<std::size_t>(channels_);
+    read_offset_ += count * static_cast<std::size_t>(channels_);
     if (read_offset_ == pending_.size()) {
         pending_.clear();
         read_offset_ = 0;
