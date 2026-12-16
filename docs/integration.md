@@ -6,6 +6,7 @@
 |---|---|---|
 | 从文件生成母版、扬声器 WAV 或双耳 WAV | [`dekophony_task_execute`](../include/dekophony_core.h) | 库读取输入、调用已选后端、管理写盘与报告数据 |
 | 播放器自己读取数据并逐批接收 PCM | [`dekophony_stream_*`](../include/dekophony_stream.h) | 宿主推入已匹配的码流与 PCM，或直接提供 PCM |
+| 在共享库间传递完整场景和对象 PCM | [对象音频 C ABI v1](object-audio-abi.md) | 发送方保有数据，接收方在同步调用内读取 |
 | 自制音源、读取场景、替换渲染算法或写出其他格式 | [C++20 组件](../module/README.md) | 调用方选择组件并在内存中交付 `ObjectAudioFrame` |
 
 ## 1　按需链接 C++ 组件
@@ -34,7 +35,7 @@ endif()
 
 当前共享库为 `dekophony_core`。在应用的包含路径加入仓库的 `include/`，保留其子目录。安装规则只安装 CLI、共享库和平台需要的导入库。Windows 下编译时链接 `dekophony_core.lib`，运行时让应用找到 `dekophony_core.dll`。C++ 组件静态库使用上一节的构建方式。
 
-[主 CLI](../core/cli/dekophony.cpp) 与应用使用同一套文件任务和流式 C 接口。EXE 负责命令行、路径、WAV 读取、采样率转换及报告落盘。解码、对象重建、两种渲染、母版导出和 WAV 写入在共享库中完成。跨库传送的音频缓冲区归调用者所有，流句柄用 `dekophony_stream_destroy` 释放。C++ 容器和渲染实例始终由创建它们的一侧管理。
+[主 CLI](../core/cli/dekophony.cpp) 与应用使用同一套文件任务和流式 C 接口。EXE 负责命令行、路径、WAV 读取、采样率转换及报告落盘。解码、对象重建、两种渲染、母版导出和 WAV 写入在共享库中完成。推入和拉取用的缓冲区由宿主提供，对象音源回调中的帧归音源所有，流句柄用 `dekophony_stream_destroy` 释放。C++ 容器和渲染实例始终由创建它们的一侧管理。
 
 请将 CLI 与同一构建的共享库配套部署。新版 CLI 需要完整报告回调以及用于 DAMF 路径检查、PCM 布局查询、WAV 写入的三个内部辅助入口。`dekophony_frontend_*` 仅供配套 CLI 使用。宿主应用请使用 `include/` 中的公共头文件。原有 ABI 8 宿主可继续使用已有函数和结构。
 
@@ -61,7 +62,7 @@ endif()
 | `config.input` | 每次 `push` 传入的内容 |
 |---|---|
 | `DEKOPHONY_STREAM_IN_EAC3` | 分别推入 `DEKOPHONY_STREAM_IN_EAC3` 裸流字节和 `DEKOPHONY_STREAM_IN_CORE_PCM` 交错 PCM。前者使用 `bytes/byte_count`，后者使用 `pcm/sample_count`，每个采样时刻 6 或 8 个 float32。两路从同一时间原点开始，结束时必须恰好配对。这里由宿主解码基础 PCM。 |
-| `DEKOPHONY_STREAM_IN_PCM_LAYOUT` | 推入同名种类的交错 float32，填写 `channels` 和 `sample_rate=48000`。`pcm_layout` 选择 2.0、5.1、7.1 或按声道数推断。可跨调用拼帧，短尾帧在 `flush` 时补零到 1536 点，`samples_in` 只计真实输入。 |
+| `DEKOPHONY_STREAM_IN_PCM_LAYOUT` | 推入同名种类的交错 float32，填写 `channels` 和 `sample_rate=48000`。`pcm_layout` 选择 2.0、5.1、7.1 或按声道数推断。可跨调用拼帧，短尾帧在 `flush` 时交付，直连渲染或固定 16 平面输出补至 1536 点，完整对象回调保留实际长度，`samples_in` 只计真实输入。 |
 | `DEKOPHONY_STREAM_IN_PCM_OBJECTS16` | 每帧为 `[16][1536]` 平面 float32。短输入仍按 1536 的平面间距读取，每次提交的最后一个不足帧独立补零。此入口只传波形，没有位置更新。当前扬声器在没有场景时仅直通可用的 LFE，Rosella 在没有场景时按原点处理。需要传位置时用下一行的完整对象帧。 |
 | `DEKOPHONY_STREAM_IN_OBJECT_FRAME` | 调用 `dekophony_stream_push_object_frame` 同步提交[完整对象帧](object-audio-abi.md)，保留实际帧长。支持扬声器或双耳输出。 |
 
@@ -71,6 +72,7 @@ C 流将 `binaural_tail_seconds = 0` 解释为默认的 5 秒。需要明确指�
 
 - **声道与单位**　`sample_count`、`consumed_samples`、`produced_samples` 均按每声道采样数计。`consumed_bytes` 只计裸流字节。每次检查返回值后再使用相应计数。
 - **读出 PCM**　查询 `dekophony_stream_status` 得到 `output_channels`。调用 `pull` 前设置 `out_pcm` 和每声道容量 `sample_count`。返回时 `sample_count` 会被实际产出数覆盖，下次调用必须重填容量。扬声器和双耳返回交错 float32。双耳可能连续多次返回零对采样，详见[缓冲与排空](../module/rosella_binaural_renderer/docs/rosella-binaural.md)。
+- **接收场景和 PCM**　选择 `DEKOPHONY_STREAM_OUT_OBJECT_FRAME`，用 `dekophony_stream_create_object_source` 为 E-AC-3 或多声道 PCM 注册同步回调。详见[跨库传帧示例](object-audio-abi.md#从核心-dll-接收重建结果)。
 - **读出对象**　`DEKOPHONY_STREAM_OUT_PCM_OBJECTS16` 返回连续的 `[16][1536]` 帧，平面 0 为 LFE。这条路径仅传音频。建议以 1536 的整数倍为容量读取。小容量读取会切分线性缓冲，拼齐整帧后再按平面解释。禁止对象 16 路输入再选择相同输出。CLI 的 `--keep-raw` 文件则按采样时刻交错。
 - **结束和复用**　边推边拉。输入结束后调用 `dekophony_stream_flush`，继续读取至空。`ended` 表示已经结束输入，缓冲里仍可能有音频。`dekophony_stream_reset` 丢弃未取走的数据，重置解析、重建、渲染与计数器。复用时从新节目的起点开始。同一实例不支持直接跳到中间。使用完调用 `dekophony_stream_destroy`。
 

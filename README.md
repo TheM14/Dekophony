@@ -105,7 +105,7 @@ flowchart TB
 
 - **生成和导出**共用[对象音频帧](docs/object-audio.md)。新音源填写连续的时间戳、平面 PCM 和场景。新导出器按目标格式保存它们。当前母版导出器要求 15 个全频段槽加 LFE，普通多声道音源产生的较少槽位可直接送入两种渲染器。
 - **更换算法**时，实现 [`dekophony::speaker::Renderer`](include/dekophony/speaker_renderer.h) 或 [`dekophony::binaural::Renderer`](include/dekophony/binaural_renderer.h)，由调用方选择实例。基础解码后端遵守 [`dekophony::decoder::Decoder`](module/eac3_decoder/include/dekophony/eac3_decoder.h) 契约。组件名称可自定，接入方式见[模块与扩展](module/README.md)。
-- **宿主应用**可通过 [`dekophony_core.h`](include/dekophony_core.h) 运行文件任务，或使用 [`dekophony_stream.h`](include/dekophony_stream.h) 推送码流与基础 PCM、逐批读出音频。需要完整场景时使用 C++ 接口。[应用集成指南](docs/integration.md)提供 CMake 和 C 示例。
+- **宿主应用**可通过 [`dekophony_core.h`](include/dekophony_core.h) 运行文件任务，或使用 [`dekophony_stream.h`](include/dekophony_stream.h) 推送码流与基础 PCM、逐批读出音频。使用[对象音频 C ABI](docs/object-audio-abi.md)可在共享库之间传递完整场景与 PCM。[应用集成指南](docs/integration.md)提供 CMake 和 C 示例。
 
 ## 许可与参考资料
 

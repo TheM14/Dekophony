@@ -25,6 +25,7 @@ void pad_object_planes(const audio::ObjectAudioFrameView& frame, std::size_t pla
 }  // namespace
 
 void Stream::reset_state() {
+    sink_failed_ = false;
     object_frame_ = {};
     core_input_channels_ = 0;
     pending_core_pcm_.clear();
@@ -46,8 +47,14 @@ Status Stream::create(const Config& config) {
     }
     config_ = config;
     if (config_.input > DEKOPHONY_STREAM_IN_OBJECT_FRAME ||
-        config_.output > DEKOPHONY_STREAM_OUT_BINAURAL) {
+        config_.output > DEKOPHONY_STREAM_OUT_OBJECT_FRAME) {
         return Status::fail(DEKOPHONY_ERR_INVALID_CONFIG, stage::kRender, "unknown stream kind");
+    }
+    if (config_.output == DEKOPHONY_STREAM_OUT_OBJECT_FRAME &&
+        (!config_.object_sink || (config_.input != DEKOPHONY_STREAM_IN_EAC3 &&
+                                  config_.input != DEKOPHONY_STREAM_IN_PCM_LAYOUT))) {
+        return Status::fail(DEKOPHONY_ERR_INVALID_CONFIG, stage::kRender,
+                            "an object source needs E-AC-3 or layout PCM input and a frame callback");
     }
     if (config_.input == DEKOPHONY_STREAM_IN_OBJECT_FRAME &&
         config_.output == DEKOPHONY_STREAM_OUT_PCM_OBJECTS16) {
@@ -101,6 +108,8 @@ Status Stream::create(const Config& config) {
                                 "binaural setup failed: " + status.message());
         }
         output_channels_ = 2;
+    } else if (config_.output == DEKOPHONY_STREAM_OUT_OBJECT_FRAME) {
+        output_channels_ = 0;
     } else {
         output_channels_ = DEKOPHONY_OUTPUT_CHANNELS;
     }
@@ -109,8 +118,8 @@ Status Stream::create(const Config& config) {
 }
 
 Status Stream::push_eac3(const std::uint8_t* data, std::size_t size, std::size_t* consumed) {
-    if (!rebuilder_) {
-        return Status::fail(DEKOPHONY_ERR_STATE, stage::kEmdf, "stream is not an E-AC-3 input");
+    if (!rebuilder_ || sink_failed_ || (config_.object_sink && info_.ended)) {
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kEmdf, "stream is not accepting E-AC-3 metadata");
     }
     if (!data && size) {
         return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kEmdf, "null metadata buffer");
@@ -123,8 +132,8 @@ Status Stream::push_eac3(const std::uint8_t* data, std::size_t size, std::size_t
 
 Status Stream::push_core_pcm(const float* interleaved, std::size_t samples, std::uint32_t channels,
                              std::size_t* consumed) {
-    if (rebuilder_ == nullptr) {
-        return Status::fail(DEKOPHONY_ERR_STATE, stage::kDsp, "stream is not an E-AC-3 input");
+    if (!rebuilder_ || sink_failed_ || (config_.object_sink && info_.ended)) {
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kDsp, "stream is not accepting core PCM");
     }
     if (channels != 6u && channels != 8u) {
         return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kDsp,
@@ -195,7 +204,7 @@ Status Stream::push_pcm_layout(const float* interleaved, std::size_t samples,
     if (consumed != nullptr) {
         *consumed = 0;
     }
-    if (config_.input != DEKOPHONY_STREAM_IN_PCM_LAYOUT || info_.ended) {
+    if (config_.input != DEKOPHONY_STREAM_IN_PCM_LAYOUT || sink_failed_ || info_.ended) {
         return Status::fail(DEKOPHONY_ERR_STATE, stage::kRender, "stream is not accepting PCM layout input");
     }
     if (samples == 0u) { return process_pcm_layout_frames(false); }
@@ -365,6 +374,17 @@ Status Stream::render_object_frame(audio::ObjectAudioFrameView frame) {
         info_.samples_out += rendered_pcm_.size() / 2u;
         return Status::success();
     }
+    if (config_.object_sink) {
+        // The input was consumed before delivery. A failed callback cannot be
+        // retried without resetting the source and the consumer together.
+        sink_failed_ = true;
+        const auto status = config_.object_sink(frame);
+        if (!status.ok()) { return status; }
+        sink_failed_ = false;
+        ++info_.frames_out;
+        info_.samples_out += frame.frame_samples;
+        return Status::success();
+    }
     if (!frame.valid() || frame.object_count >= DEKOPHONY_OUTPUT_CHANNELS ||
         frame.frame_samples > kFrameSamples) {
         return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kRender,
@@ -408,6 +428,9 @@ Status Stream::pull(float* destination, std::size_t capacity_samples, std::size_
     if (produced != nullptr) {
         *produced = 0;
     }
+    if (config_.object_sink) {
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kOutput, "object source delivers frames by callback");
+    }
     if (destination == nullptr || produced == nullptr) {
         return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOutput, "null pull buffer");
     }
@@ -435,6 +458,9 @@ Status Stream::pull(float* destination, std::size_t capacity_samples, std::size_
 }
 
 Status Stream::flush() {
+    if (sink_failed_) {
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kOutput, "reset the failed object source");
+    }
     // Input has ended, so drain what the cap held back: nothing else will
     // trigger rendering.
     const Status pending = rebuilder_ ? rebuilder_->finish_metadata() : Status::success();

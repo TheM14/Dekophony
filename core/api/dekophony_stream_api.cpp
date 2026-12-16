@@ -58,16 +58,30 @@ dekophony::stream::Config to_config(const dekophony_stream_config& config) {
     return out;
 }
 
-}  // namespace
-
-extern "C" {
-
-dekophony_error DEKOPHONY_CALL dekophony_stream_create(const dekophony_stream_config* config, dekophony_stream** out) try {
+dekophony_error create_stream(const dekophony_stream_config* config, dekophony_stream** out,
+                              dekophony_object_frame_callback callback, void* context) try {
     if (config == nullptr || out == nullptr || config->struct_size != sizeof(dekophony_stream_config)) {
         return DEKOPHONY_ERR_INVALID_ARGUMENT;
     }
     auto stream = std::make_unique<dekophony_stream>();
-    const auto status = stream->instance.create(to_config(*config));
+    auto options = to_config(*config);
+    if (callback) {
+        if (config->output != DEKOPHONY_STREAM_OUT_OBJECT_FRAME) { return DEKOPHONY_ERR_INVALID_CONFIG; }
+        auto writer = std::make_shared<dekophony::audio::abi::FrameWriter>();
+        options.object_sink = [writer, callback, context](const dekophony::audio::ObjectAudioFrameView& view) {
+            dekophony_object_frame frame{};
+            const auto code = writer->write(view, frame);
+            if (code != DEKOPHONY_OK) {
+                return dekophony::Status::fail(code, dekophony::stage::kOutput, "cannot expose object frame");
+            }
+            const auto accepted = callback(context, &frame);
+            if (accepted == DEKOPHONY_OK) { return dekophony::Status::success(); }
+            const auto error = accepted > 0 && accepted <= DEKOPHONY_ERR_INTERNAL
+                                   ? static_cast<dekophony_error>(accepted) : DEKOPHONY_ERR_INTERNAL;
+            return dekophony::Status::fail(error, dekophony::stage::kOutput, "object frame callback failed");
+        };
+    }
+    const auto status = stream->instance.create(options);
     if (!status.ok()) { return finish_stream(status); }
     if (config->input == DEKOPHONY_STREAM_IN_OBJECT_FRAME) {
         stream->reader = std::make_unique<dekophony::audio::abi::FrameReader>();
@@ -76,6 +90,22 @@ dekophony_error DEKOPHONY_CALL dekophony_stream_create(const dekophony_stream_co
     return DEKOPHONY_OK;
 } catch (const std::bad_alloc&) { return DEKOPHONY_ERR_OUT_OF_MEMORY; }
   catch (...) { return DEKOPHONY_ERR_INTERNAL; }
+
+}  // namespace
+
+extern "C" {
+
+dekophony_error DEKOPHONY_CALL dekophony_stream_create(const dekophony_stream_config* config,
+                                                      dekophony_stream** out) {
+    return create_stream(config, out, nullptr, nullptr);
+}
+
+dekophony_error DEKOPHONY_CALL dekophony_stream_create_object_source(
+    const dekophony_stream_config* config, dekophony_object_frame_callback callback,
+    void* context, dekophony_stream** out) {
+    if (!callback) { return DEKOPHONY_ERR_INVALID_ARGUMENT; }
+    return create_stream(config, out, callback, context);
+}
 
 dekophony_error DEKOPHONY_CALL dekophony_stream_push_object_frame(
     dekophony_stream* stream, const dekophony_object_frame* frame) try {
@@ -92,7 +122,7 @@ dekophony_error DEKOPHONY_CALL dekophony_stream_push_object_frame(
   catch (...) { return DEKOPHONY_ERR_INTERNAL; }
 
 dekophony_error DEKOPHONY_CALL dekophony_stream_push(dekophony_stream* stream, const dekophony_stream_buffer* input,
-                                   std::uint32_t* consumed_samples, std::uint32_t* consumed_bytes) {
+                                   std::uint32_t* consumed_samples, std::uint32_t* consumed_bytes) try {
     if (stream == nullptr || input == nullptr ||
         input->struct_size != sizeof(dekophony_stream_buffer)) {
         return DEKOPHONY_ERR_INVALID_ARGUMENT;
@@ -145,10 +175,11 @@ dekophony_error DEKOPHONY_CALL dekophony_stream_push(dekophony_stream* stream, c
         return pushed;
     }();
     return finish_stream(status);
-}
+} catch (const std::bad_alloc&) { return DEKOPHONY_ERR_OUT_OF_MEMORY; }
+  catch (...) { return DEKOPHONY_ERR_INTERNAL; }
 
 dekophony_error DEKOPHONY_CALL dekophony_stream_pull(dekophony_stream* stream, dekophony_stream_buffer* output,
-                                   std::uint32_t* produced_samples) {
+                                   std::uint32_t* produced_samples) try {
     if (stream == nullptr || output == nullptr || output->out_pcm == nullptr ||
         output->struct_size != sizeof(dekophony_stream_buffer)) {
         return DEKOPHONY_ERR_INVALID_ARGUMENT;
@@ -164,21 +195,24 @@ dekophony_error DEKOPHONY_CALL dekophony_stream_pull(dekophony_stream* stream, d
     }
     output->sample_count = static_cast<std::uint32_t>(produced);
     return DEKOPHONY_OK;
-}
+} catch (const std::bad_alloc&) { return DEKOPHONY_ERR_OUT_OF_MEMORY; }
+  catch (...) { return DEKOPHONY_ERR_INTERNAL; }
 
-dekophony_error DEKOPHONY_CALL dekophony_stream_flush(dekophony_stream* stream) {
+dekophony_error DEKOPHONY_CALL dekophony_stream_flush(dekophony_stream* stream) try {
     if (stream == nullptr) {
         return DEKOPHONY_ERR_INVALID_ARGUMENT;
     }
     return finish_stream(stream->instance.flush());
-}
+} catch (const std::bad_alloc&) { return DEKOPHONY_ERR_OUT_OF_MEMORY; }
+  catch (...) { return DEKOPHONY_ERR_INTERNAL; }
 
-dekophony_error DEKOPHONY_CALL dekophony_stream_reset(dekophony_stream* stream) {
+dekophony_error DEKOPHONY_CALL dekophony_stream_reset(dekophony_stream* stream) try {
     if (stream == nullptr) {
         return DEKOPHONY_ERR_INVALID_ARGUMENT;
     }
     return finish_stream(stream->instance.reset());
-}
+} catch (const std::bad_alloc&) { return DEKOPHONY_ERR_OUT_OF_MEMORY; }
+  catch (...) { return DEKOPHONY_ERR_INTERNAL; }
 
 dekophony_error DEKOPHONY_CALL dekophony_stream_status(const dekophony_stream* stream, dekophony_stream_status_info* out) {
     // The info struct only grows by appending fields, so a caller built against

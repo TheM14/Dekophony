@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -28,6 +29,7 @@ struct Config {
     std::uint32_t native_threads = 0;
     std::string personalized_headphone_path;
     std::string pcm_layout;
+    std::function<Status(const audio::ObjectAudioFrameView&)> object_sink;
     std::uint32_t rosella_filterbank = DEKOPHONY_ROSELLA_FILTERBANK_PUBLIC;
 };
 
@@ -104,6 +106,7 @@ private:
     Status process_objects16_frames(bool drain_all);
 
     Config config_;
+    bool sink_failed_ = false;
     Info info_;
     std::unique_ptr<rebuild::Rebuilder> rebuilder_;
     audio::CorePcmFrame core_pcm_;

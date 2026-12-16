@@ -56,3 +56,32 @@ int32_t send_frame(dekophony::audio::abi::FrameWriter& writer,
 默认使用每帧自己的 `object_delay_samples`。非零的流配置 `speaker_metadata_offset` 可覆盖扬声器偏移，非零的流配置 `object_delay_samples` 可覆盖双耳偏移。继续遵守渲染器约束，例如 Rosella 的平面数在同一节目内保持不变。扬声器收到新场景时，偏移不能大于该帧长度。
 
 每次提交后用 `dekophony_stream_pull` 取出可用的交错 float32。双耳渲染可能延后给出多帧。末尾调用 `dekophony_stream_flush` 再读至空，复用时先 `dekophony_stream_reset`。[可编译的 C 示例](../tests/test_object_stream.c)演示 37 点短帧和沿用前一帧的位置。
+
+## 从核心 DLL 接收重建结果
+
+选择 `DEKOPHONY_STREAM_OUT_OBJECT_FRAME`，调用 `dekophony_stream_create_object_source` 创建音源。传入 `DEKOPHONY_STREAM_IN_EAC3` 时仍须由宿主提供相互对齐的码流字节和 5.1 或 7.1 基础 PCM。选择 `DEKOPHONY_STREAM_IN_PCM_LAYOUT` 可将多声道 PCM 映射为固定位置对象。两种音源都用原来的 `dekophony_stream_push` 送入数据。
+
+下例把一个音源接到另一个已创建的 `IN_OBJECT_FRAME` 渲染流。外部渲染器也可以直接在 `forward_frame` 内读取平面和场景。
+
+```c
+#include "dekophony_stream.h"
+
+static int32_t DEKOPHONY_CALL forward_frame(void* context, const dekophony_object_frame* frame) {
+    return dekophony_stream_push_object_frame((dekophony_stream*)context, frame);
+}
+
+dekophony_error open_source(dekophony_stream* renderer, dekophony_stream** source) {
+    dekophony_stream_config input = {0};
+    input.struct_size = sizeof(input);
+    input.struct_version = DEKOPHONY_ABI_VERSION;
+    input.input = DEKOPHONY_STREAM_IN_EAC3;
+    input.output = DEKOPHONY_STREAM_OUT_OBJECT_FRAME;
+    return dekophony_stream_create_object_source(&input, forward_frame, renderer, source);
+}
+```
+
+1. 一次 `push` 或 `flush` 可同步交付零帧到多帧。回调和上下文须保持有效直到销毁音源。回调期间禁止重入或销毁正在交付帧的音源。回调失败会终止交付，错误码向上传递。恢复时复位音源和消费端，从节目起点重新开始。
+2. 音源通过回调交付全部结果，`output_channels` 与 `buffered_samples` 为 0，对它调用 `pull` 返回状态错误。`frames_out` 和 `samples_out` 统计成功交付的帧和每平面采样数。定期从渲染流拉取 PCM，避免积压。
+3. 先 `flush` 音源以交付最后一帧，再 `flush` 渲染流并取完余量，最后分别销毁。多声道 PCM 音源的回调保留真实尾帧长度。旧的 `PCM_LAYOUT` 直连渲染和 `PCM_OBJECTS16` 输出仍会补齐尾帧，两条路径比较时需统一末帧长度。
+
+两个新增入口都要求部署包含这些符号的核心库。动态加载时还要检查函数是否存在，仅核对核心 ABI 8 无法区分新增入口之前的构建。

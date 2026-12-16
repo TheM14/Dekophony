@@ -45,7 +45,8 @@ typedef enum dekophony_stream_input {
 typedef enum dekophony_stream_output {
     DEKOPHONY_STREAM_OUT_PCM_OBJECTS16 = 0, /* objects16 frames, planar [16][1536] each    */
     DEKOPHONY_STREAM_OUT_SPEAKER = 1,       /* interleaved [samples][channels] f32         */
-    DEKOPHONY_STREAM_OUT_BINAURAL = 2       /* interleaved [samples][2] f32                */
+    DEKOPHONY_STREAM_OUT_BINAURAL = 2,      /* interleaved [samples][2] f32                */
+    DEKOPHONY_STREAM_OUT_OBJECT_FRAME = 3   /* synchronous callback, no PCM pull          */
 } dekophony_stream_output;
 
 /* By default zero selects the five-second tail. Set this bit to request
@@ -118,6 +119,14 @@ typedef struct dekophony_stream_status_info {
 
 DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_stream_create(const dekophony_stream_config* config, dekophony_stream** out);
 
+/* For OUT_OBJECT_FRAME with EAC3 or PCM_LAYOUT input. Each push or flush
+ * may deliver zero or more borrowed frames. Keep callback and context live
+ * until destruction. Do not re-enter this stream from the callback.
+ * On callback failure, reset or destroy the stream before continuing. */
+DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_stream_create_object_source(
+    const dekophony_stream_config* config, dekophony_object_frame_callback callback,
+    void* context, dekophony_stream** out);
+
 /* Feeds EAC3 bytes, their core PCM, objects16, or ordinary PCM_LAYOUT audio.
  * consumed_samples counts accepted samples per channel from this call,
  * including samples buffered until a complete frame is available. */
@@ -138,8 +147,9 @@ DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_stream_pull(dekophony_str
                                            uint32_t* produced_samples);
 
 /* Marks the end of input and drains pending frames and the binaural tail.
- * A final partial PCM_LAYOUT frame is zero-padded to 1536 per channel.
- * samples_in excludes padding. Pull the remaining samples afterwards. */
+ * PCM_LAYOUT input is padded to 1536 per channel for PCM output only.
+ * Object callbacks keep the actual length. samples_in excludes padding.
+ * Pull any remaining PCM afterwards. */
 DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_stream_flush(dekophony_stream* stream);
 
 /* Returns the instance to its initial state (kernel, ramps, timeline, room,

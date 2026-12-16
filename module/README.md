@@ -21,6 +21,7 @@
 
 - **生成或导出**时，两端以[对象帧](../include/dekophony/object_audio.h)为共同约定。新音源负责填充 PCM 平面、时间戳和场景，新导出器负责把它们映射到目标文件。输入读取、输出格式和生命周期由各自组件定义。
 - **扬声器或双耳渲染器**实现相应的公共 C++ 接口。例如，名为 `studio::MonitorMix` 的类可以实现 `dekophony::speaker::Renderer`，自行定义布局和声像算法。`open` 接收布局名和可选设置，`layout` 与 `output_channels` 描述输出，`render` 处理连续对象帧，`reset` 从节目起点重新开始。双耳实现另有延迟、缓冲和排空约定。
+- **跨共享库**时，通过[对象音频 C ABI](../docs/object-audio-abi.md)同步借用 PCM 和场景。外部组件可以接收来自 JOC 或多声道 PCM 的对象帧，也可以把自建对象帧交给内置渲染器。
 - **构建与选择**由调用方控制。可以直接链接实现，也可将其接入[文件任务](../core/task/task.cpp)和[流处理](../core/stream/stream.cpp)。项目在编译时组装组件，扬声器实现的实例创建与布局校验集中在[后端选择](../core/speaker_backend.h)。增加新目录后需要配置构建目标与调用处，目录名不会触发自动加载。
 
 每个组件在自身目录维护 `README.md`、`CMakeLists.txt`、`include/`、`src/`、`docs/` 和 `tests/`。跨组件调用使用公共头文件。实现专用的滤波器、系数表和 SIMD 代码由对应组件维护。

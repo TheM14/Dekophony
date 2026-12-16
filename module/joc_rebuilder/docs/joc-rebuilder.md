@@ -103,6 +103,6 @@ bool run(const std::string& path, std::uint64_t frames, dekophony::decoder::Deco
 
 [C 码流验证接口](../../../include/dekophony_core.h)通过[三个解析函数](../include/dekophony/bitstream_api.h)读取 ID14、解析单个同步帧或检查填充位。该入口供参数检查使用，内部符号跟踪和声道规划留在模块内。取得连续的对象音频帧请使用 `Rebuilder`。
 
-[C 流式入口](../../../include/dekophony_stream.h) 的 `DEKOPHONY_STREAM_IN_EAC3` 接受裸流字节，`DEKOPHONY_STREAM_IN_CORE_PCM` 接受同一顺序的交错 PCM。允许跨多次调用拼齐一帧，声道数 0 沿用六声道缺省，采样率 0 沿用 48 kHz 缺省。显式给错采样率或在结束时两路长度不等会报错。`DEKOPHONY_STREAM_OUT_PCM_OBJECTS16` 仍只输出平面音频。需要完整场景时使用上面的 C++ 接口。多声道 PCM 则由[独立音源](../../multichannel_pcm/docs/multichannel-pcm.md)产生对象帧。
+[C 流式入口](../../../include/dekophony_stream.h) 的 `DEKOPHONY_STREAM_IN_EAC3` 接受裸流字节，`DEKOPHONY_STREAM_IN_CORE_PCM` 接受同一顺序的交错 PCM。允许跨多次调用拼齐一帧，声道数 0 沿用六声道缺省，采样率 0 沿用 48 kHz 缺省。显式给错采样率或在结束时两路长度不等会报错。`DEKOPHONY_STREAM_OUT_PCM_OBJECTS16` 仍只输出平面音频。需要完整场景时可用上面的 C++ 接口，或用[对象帧回调](../../../docs/object-audio-abi.md)选择 `DEKOPHONY_STREAM_OUT_OBJECT_FRAME`。多声道 PCM 则由[独立音源](../../multichannel_pcm/docs/multichannel-pcm.md)产生对象帧。
 
 要更换重建器，在前端组装处改用能产生同一 `ObjectAudioFrame` 的实现。当前 JOC 重建器每帧输出 1536 点、15 个对象槽。其他音源可按[对象音频约定](../../../docs/object-audio.md)提供实际对象数。无需在渲染器内识别解码后端。

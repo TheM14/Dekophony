@@ -3,8 +3,8 @@
  *
  * File processing uses dekophony_task_validate and dekophony_task_execute. For host-owned
  * I/O see dekophony_stream.h. The bitstream functions below expose ID14 parameters
- * and EMDF records for diagnostics. Use the C++ object frame interface when
- * a consumer needs both PCM and the full scene.
+ * and EMDF records for diagnostics. For full scene data and PCM together,
+ * use the object frame stream endpoints and dekophony_object_audio.h.
  *
  * Zero-initialize input structures and set their size and version fields
  * where present. Use DEKOPHONY_TASK_CONFIG_VERSION for the task configuration.
