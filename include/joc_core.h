@@ -436,6 +436,8 @@ typedef struct joc_task_result {
     double duration_sec;
     uint32_t output_format_actual;
     double output_peak;           /* before quantization, after any master attenuation */
+    /* Rendered WAV counts sample frames with any channel above full scale, once per time index
+       before tail trimming. ADM BWF and DAMF report zero after master peak protection. */
     uint64_t output_over_unity_values;
     uint64_t output_file_bytes;   /* DAMF size and hash refer to the .atmos manifest */
     char output_sha256[65];       /* empty when skipped */

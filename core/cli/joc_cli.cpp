@@ -670,7 +670,7 @@ int main(int argc, char** argv) {
                 static_cast<unsigned long long>(result.output_file_bytes));
     std::printf("  format        : %s\n",
                 result.output_format_actual == JOC_FORMAT_PCM24 ? "int24" : "float32");
-    std::printf("  peak          : %.9g (%llu sample(s) above full scale)\n", result.output_peak,
+    std::printf("  peak          : %.9g (%llu sample frame(s) above full scale)\n", result.output_peak,
                 static_cast<unsigned long long>(result.output_over_unity_values));
     std::printf(options.damf ? "  manifest SHA  : %s\n" : "  sha256        : %s\n",
                 result.output_sha256[0] != '\0' ? result.output_sha256 : "(skipped)");

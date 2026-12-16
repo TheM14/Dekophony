@@ -174,9 +174,9 @@ std::optional<audio::ProgramTrim> probe_atmos_trim(const std::string& path, std:
 // Rendered PCM is spooled to a float32 file so the output format can be decided
 // once the peak is known, which is what makes --clip-action possible; the
 // reference CLI spools for the same reason.
-class PcmSpool {
+class RenderedPcmSpool {
 public:
-    ~PcmSpool() { close(); }
+    ~RenderedPcmSpool() { close(); }
 
     Status open(const std::string& path, std::uint32_t channels, bool trim, double threshold) {
         path_ = path;
@@ -212,17 +212,17 @@ public:
                                     std::to_string(limit_frames_) + " samples");
         }
         for (std::size_t index = 0; index < frames; ++index) {
-            double per_sample = 0.0;
+            double peak_across_channels = 0.0;
             for (std::uint32_t channel = 0; channel < channels_; ++channel) {
                 const double value =
                     std::abs(static_cast<double>(interleaved[index * channels_ + channel]));
-                per_sample = std::max(per_sample, value);
+                peak_across_channels = std::max(peak_across_channels, value);
             }
-            peak_ = std::max(peak_, per_sample);
-            if (per_sample > 1.0) {
-                ++clipped_;
+            peak_ = std::max(peak_, peak_across_channels);
+            if (peak_across_channels > 1.0) {
+                ++over_unity_frames_;
             }
-            if (trim_ && per_sample > threshold_) {
+            if (trim_ && peak_across_channels > threshold_) {
                 last_above_ = position_ + index;
                 any_above_ = true;
             }
@@ -236,7 +236,7 @@ public:
     }
 
     // Trailing near-silence is dropped, but never below `minimum` frames.
-    std::uint64_t kept(std::uint64_t minimum) const {
+    std::uint64_t frames_to_keep(std::uint64_t minimum) const {
         if (!trim_) {
             return position_;
         }
@@ -282,7 +282,7 @@ public:
     }
 
     double peak() const { return peak_; }
-    std::uint64_t clipped() const { return clipped_; }
+    std::uint64_t over_unity_frames() const { return over_unity_frames_; }
     std::uint64_t position() const { return position_; }
 
     void close() {
@@ -300,7 +300,7 @@ private:
     bool trim_ = false;
     double threshold_ = kDefaultTailThreshold;
     double peak_ = 0.0;
-    std::uint64_t clipped_ = 0;
+    std::uint64_t over_unity_frames_ = 0;
     std::uint64_t position_ = 0;
     std::uint64_t last_above_ = 0;
     std::uint64_t limit_frames_ = 0;
@@ -308,15 +308,15 @@ private:
 };
 
 // Mirrors the reference CLI's choose_pcm_output_format.
-Status decide_output_format(const Settings& cfg, telemetry::EventBus* bus, double peak,
-                            std::uint64_t clipped, std::uint32_t* actual) {
+Status select_wav_format(const Settings& cfg, telemetry::EventBus* bus, double peak,
+                         std::uint64_t over_unity_frames, std::uint32_t* actual) {
     *actual = cfg.output_format;
-    if (cfg.output_format != JOC_FORMAT_PCM24 || clipped == 0u) {
+    if (cfg.output_format != JOC_FORMAT_PCM24 || over_unity_frames == 0u) {
         return Status::success();
     }
     const std::string notice =
-        fmt("[clip] int24 将发生削波：peak=%.9g，超出 [-1,1] 的样本值=%llu", peak,
-            static_cast<unsigned long long>(clipped));
+        fmt("[clip] int24 将发生削波：peak=%.9g，至少一个声道超出 [-1,1] 的采样时刻数=%llu", peak,
+            static_cast<unsigned long long>(over_unity_frames));
     std::fprintf(stderr, "%s\n", notice.c_str());
     bus->warning(notice);
     std::uint32_t action = cfg.clip_action;
@@ -1033,7 +1033,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         }
     }
 
-    PcmSpool spool;
+    RenderedPcmSpool spool;
     ::joc::io::WavWriter wav_writer;
     std::uint32_t wav_channels = 0;
     bool wav_output = speaker_enabled || binaural_enabled;
@@ -1072,7 +1072,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
     std::uint64_t file_bytes = 0;
     std::uint32_t output_format_actual = cfg.output_format;
     double peak = 0.0;
-    std::uint64_t over_unity = 0;
+    std::uint64_t over_unity_frames = 0;
     std::uint64_t processed = 0;
 
     FrameRing<JocJob> joc_ring(kBitstreamRingDepth);
@@ -1448,10 +1448,10 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         }
         // The spool holds float32; the final format is decided now that the peak
         // is known, then the requested WAV is written from it.
-        const std::uint64_t keep = spool.kept(program_samples);
+        const std::uint64_t keep = spool.frames_to_keep(program_samples);
         std::uint32_t actual_format = cfg.output_format;
         const Status decided =
-            decide_output_format(cfg, &bus, spool.peak(), spool.clipped(), &actual_format);
+            select_wav_format(cfg, &bus, spool.peak(), spool.over_unity_frames(), &actual_format);
         if (!decided.ok()) {
             return finalize_with_error(decided.code(), decided.stage(), decided.message());
         }
@@ -1491,7 +1491,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         }
         written_samples = keep;
         peak = spool.peak();
-        over_unity = spool.clipped();
+        over_unity_frames = spool.over_unity_frames();
         output_format_actual = actual_format;
     }
     spool.close();
@@ -1530,7 +1530,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         out->duration_sec = static_cast<double>(processed) * static_cast<std::int64_t>(JOC_FRAME_SAMPLES) / 48000.0;
         out->output_format_actual = output_format_actual;
         out->output_peak = peak;
-        out->output_over_unity_values = over_unity;
+        out->output_over_unity_values = over_unity_frames;
         out->output_file_bytes = file_bytes;
         std::snprintf(out->output_sha256, sizeof(out->output_sha256), "%s", digest.c_str());
         if (binaural_enabled) {
