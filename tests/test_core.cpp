@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <limits>
 #include <string>
 #include <vector>
@@ -2597,6 +2598,56 @@ std::vector<std::uint8_t> wrap_eac3_51(const std::vector<std::uint8_t>& emdf) {
     return out;
 }
 
+void test_metadata_frame_count() {
+    const auto core = wrap_eac3_51({});
+    auto metadata = wrap_eac3_51(make_joc_emdf_container(
+        from_hex("0304680004545313880D45301000"), make_id14_payload(Id14Spec{})));
+    joc_task_config config{};
+    config.struct_size = sizeof(config);
+    config.struct_version = JOC_TASK_CONFIG_VERSION;
+    config.input_path = "test_metadata_count.ec3";
+    config.output_path = "test_metadata_count.wav";
+    config.metadata_json_path = "test_metadata_count.json";
+    config.operation = JOC_OP_ADM_BWF;
+    config.flags = JOC_TASK_F_METADATA_ONLY | JOC_TASK_F_QUIET;
+    for (bool dependent : {false, true}) {
+        if (dependent) { metadata[2] |= 0x40u; }  // strmtyp = 1
+        {
+            auto file = joc::fs_utf8::open_output(config.input_path);
+            for (int i = 0; i < 4; ++i) {
+                if (dependent) { file.write(reinterpret_cast<const char*>(core.data()), core.size()); }
+                file.write(reinterpret_cast<const char*>(metadata.data()), metadata.size());
+            }
+            CHECK(file.good());
+        }
+        for (const unsigned limit : {0u, 3u}) {
+            config.duration_frames = limit;
+            joc_task_result result{};
+            auto decoder = joc::decoder::make_default_decoder();
+            CHECK(joc::task::run(config, nullptr, &result, *decoder).ok());
+            const auto expected = limit ? limit : 4u;
+            CHECK(result.input_frames == expected);
+            auto file = joc::fs_utf8::open_input(config.metadata_json_path);
+            using Iter = std::istreambuf_iterator<char>;
+            const std::string json(Iter{file}, Iter{});
+            std::vector<joc::json::Member> fields;
+            std::string error;
+            CHECK(joc::json::parse_object(json, &fields, &error));
+            auto check_number = [&](const char* key, double expected_value) {
+                const auto* member = joc::json::find(fields, key);
+                double value = 0;
+                CHECK(member && joc::json::as_number(*member, &value));
+                CHECK(value == expected_value);
+            };
+            check_number("frames", expected);
+            check_number("oamd_payloads", expected);
+            check_number("objects_mean", 1.0);
+        }
+    }
+    CHECK(joc::fs_utf8::remove(config.input_path) == 0);
+    CHECK(joc::fs_utf8::remove(config.metadata_json_path) == 0);
+}
+
 // Use the same assembly point as the CLI with neither FFmpeg nor a bed file.
 void test_injected_pcm_decoder() {
     struct Pulse final : joc::decoder::Decoder {
@@ -2903,6 +2954,7 @@ int main() {
     test_joc_no_previous_interpolation();
     test_binaural_timeline_full_frame_state();
     test_joc_layout_change_on_hold_frame();
+    test_metadata_frame_count();
     test_injected_pcm_decoder();
     test_stream_truncated_leading_frame_defers_bed_plan();
     std::printf("%d checks, %d failure(s)\n", g_checks, g_failures);

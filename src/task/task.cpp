@@ -618,9 +618,11 @@ Status report_metadata(const Settings& cfg, telemetry::EventBus* bus, const std:
                                    static_cast<unsigned>(params.n_objects), params.clipgain,
                                    oamd_objects != 0u ? "yes" : "no", oamd_updates));
             }
-            ++frames;
         }
     }
+    // Repeated substream IDs close the preceding audio frame. At EOF the
+    // final group has no following syncframe to close it.
+    if (!group.empty()) { ++frames; }
     if (cfg.print_metadata >= 2u) {
         for (const std::string& row : rows) {
             std::printf("%s\n", row.c_str());
