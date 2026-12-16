@@ -35,14 +35,14 @@ Status parse_at(const std::uint8_t* data, std::size_t size, std::size_t start_bi
     if (reader.read(16) != kSyncword) {
         return syntax_fail("EMDF syncword mismatch at bit " + std::to_string(start_bit));
     }
-    const std::uint32_t length = reader.read(16);
-    const std::size_t body_start = reader.position();
-    const std::size_t body_end = body_start + static_cast<std::size_t>(length) * 8u;
-    if (body_end > reader.limit()) {
-        return syntax_fail("EMDF container length " + std::to_string(length) +
+    const std::uint32_t body_bytes = reader.read(16);
+    const std::size_t body_start_bit = reader.position();
+    const std::size_t body_end_bit = body_start_bit + static_cast<std::size_t>(body_bytes) * 8u;
+    if (body_end_bit > reader.limit()) {
+        return syntax_fail("EMDF container length " + std::to_string(body_bytes) +
                            " exceeds buffer at bit " + std::to_string(start_bit));
     }
-    reader.set_limit_bits(body_end);
+    reader.set_limit_bits(body_end_bit);
 
     std::uint32_t version = reader.read(2);
     if (version == 3u) {
@@ -76,7 +76,7 @@ Status parse_at(const std::uint8_t* data, std::size_t size, std::size_t start_bi
     container.start_bit = start_bit;
     bool terminated = false;
 
-    while (reader.position() + 5u <= body_end) {
+    while (reader.position() + 5u <= body_end_bit) {
         std::uint32_t payload_id = reader.read(5);
         if (reader.failed()) {
             return truncated_fail(reader);
@@ -156,15 +156,15 @@ Status parse_at(const std::uint8_t* data, std::size_t size, std::size_t start_bi
             return truncated_fail(reader);
         }
 
-        std::uint32_t payload_size = 0;
-        if (!variable_bits(reader, 8, 8, &payload_size)) {
+        std::uint32_t payload_bytes = 0;
+        if (!variable_bits(reader, 8, 8, &payload_bytes)) {
             return reader.error() == JOC_ERR_BITSTREAM_TRUNCATED ? truncated_fail(reader)
                                                                  : syntax_fail(reader.error_message());
         }
-        const std::size_t payload_bits = static_cast<std::size_t>(payload_size) * 8u;
-        if (reader.position() + payload_bits > body_end) {
+        const std::size_t payload_bits = static_cast<std::size_t>(payload_bytes) * 8u;
+        if (reader.position() + payload_bits > body_end_bit) {
             return syntax_fail("EMDF payload id " + std::to_string(payload_id) +
-                               " extends past container body (size " + std::to_string(payload_size) +
+                               " extends past container body (size " + std::to_string(payload_bytes) +
                                " at bit " + std::to_string(reader.position()) + ")");
         }
 
@@ -174,7 +174,7 @@ Status parse_at(const std::uint8_t* data, std::size_t size, std::size_t start_bi
         entry.group_id = group_id;
         entry.has_group_id = has_group_id;
         entry.bit_offset = reader.position();
-        entry.size = payload_size;
+        entry.size = payload_bytes;
 
         if (!reader.skip(payload_bits)) {
             return truncated_fail(reader);
@@ -184,7 +184,7 @@ Status parse_at(const std::uint8_t* data, std::size_t size, std::size_t start_bi
     if (!terminated) {
         return syntax_fail("EMDF container has no payload id 0 terminator");
     }
-    container.raw_size = 4u + static_cast<std::size_t>(length);
+    container.raw_size = 4u + static_cast<std::size_t>(body_bytes);
     *out = container;
     return Status::success();
 }
@@ -198,7 +198,7 @@ void marker_offsets(const std::uint8_t* data, std::size_t size, std::vector<std:
     // (n-1)-byte shifted view and only scans pairs inside it, which is what the
     // bounds below reproduce exactly.
     for (std::size_t shift = 0; shift < 8u; ++shift) {
-        const std::size_t aligned_len = (shift == 0u) ? size : (size - 1u);
+        const std::size_t aligned_byte_count = (shift == 0u) ? size : (size - 1u);
         auto aligned_byte = [&](std::size_t index) -> std::uint8_t {
             if (shift == 0u) {
                 return data[index];
@@ -207,10 +207,10 @@ void marker_offsets(const std::uint8_t* data, std::size_t size, std::vector<std:
             const std::uint16_t low = static_cast<std::uint16_t>(data[index + 1u]) >> (8u - shift);
             return static_cast<std::uint8_t>((high | low) & 0xFFu);
         };
-        if (aligned_len < 2u) {
+        if (aligned_byte_count < 2u) {
             continue;
         }
-        for (std::size_t i = 0; i + 1u < aligned_len; ++i) {
+        for (std::size_t i = 0; i + 1u < aligned_byte_count; ++i) {
             if (aligned_byte(i) == 0x58u && aligned_byte(i + 1u) == 0x38u) {
                 out->push_back(i * 8u + shift);
             }
