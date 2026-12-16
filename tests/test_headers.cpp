@@ -2,6 +2,18 @@
 // function declarations must all be usable from a C++ translation unit.
 #include "dekophony_core.h"
 #include "dekophony_stream.h"
+#include "dekophony_object_audio.h"
+
+static_assert(sizeof(dekophony_object_state) == 36);
+static_assert(sizeof(dekophony_object_timing) == 8);
+static_assert(sizeof(dekophony_element_size_mismatch) == 20);
+#if UINTPTR_MAX == UINT64_MAX
+static_assert(sizeof(dekophony_object_frame) == 64);
+static_assert(offsetof(dekophony_object_frame, pcm_planar) == 48);
+static_assert(sizeof(dekophony_object_scene) == 80);
+static_assert(sizeof(dekophony_object_program) == 40);
+static_assert(sizeof(dekophony_program_trim) == 464);
+#endif
 
 namespace {
 

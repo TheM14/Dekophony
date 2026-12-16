@@ -1,0 +1,28 @@
+# 跨共享库传递对象音频
+
+[对象帧、坐标与时钟](object-audio.md) · [C 头文件](../include/dekophony_object_audio.h) · [应用集成](integration.md)
+
+对象音源每次交付一帧，渲染器或导出器可在调用期间读取该帧的所有平面和场景。C ABI v1 适用于同一进程中使用相同平台 C ABI 的组件。两端可以分别管理自己的 C++ 运行库。仅使用数据结构、回调和头文件内的辅助函数时，无需链接 `dekophony_core`。
+
+## 生命周期与版本
+
+- 接收方先调用 `dekophony_object_frame_validate`。v1 要求 `struct_size` 精确匹配，`abi_version` 为 `DEKOPHONY_OBJECT_AUDIO_ABI_VERSION`。版本覆盖所有嵌套记录和数组元素，独立于核心 ABI 8 和低层 ABI 6。
+- 帧、PCM、场景及其所有数组归发送方所有。同步调用返回前，发送方必须保证数据可读且不变。接收方只读，需要跨调用保存的内容由接收方复制。任何一方都不得释放对方的内存。把裸结构写盘或传给其他进程会留下无效指针。
+- `dekophony_object_frame_callback(context, frame)` 使用 `DEKOPHONY_CALL`，Windows 下为 `__cdecl`。返回 `int32_t`，取值见[状态码](../include/dekophony/error.h)。返回 `DEKOPHONY_OK` 表示整帧已接收。异常必须在所属模块内处理。
+- 结构错误返回 `DEKOPHONY_ERR_INVALID_ARGUMENT`，同尺寸但版本不支持返回 `DEKOPHONY_ERR_NOT_SUPPORTED`。检查涵盖长度关系、必要指针和枚举范围。调用方仍须确保每段内存具有声明的实际长度，接收方按自身要求检查时间连续性和属性范围。
+
+## 帧和场景
+
+所有时间量按每声道采样点计。用 `dekophony_object_frame_init` 初始化帧，默认 48 kHz、每平面 1536 点、起点及偏移为零。短帧按实际长度设置 `frame_samples`。连续帧的 `pts_samples` 从 0 开始，每次增加上一帧的实际长度。`outer_offset` 有符号，`object_delay_samples` 单独传入，发送方不预先移动 PCM 或 PTS。
+
+| 记录 | 数组和索引 |
+|---|---|
+| `frame` | `pcm_count` 以 float32 元素计，等于 `(object_count + 1) * frame_samples`。平面 `p` 从 `pcm_planar + p * frame_samples` 开始。平面 0 固定为 LFE，缺席时填零。 |
+| `metadata` | 空指针沿用上一场景。非空时 `scene.object_count` 包含 Bed、ISF 和动态对象的全部声明，可与 `frame.object_count` 不同。`object_kinds[i]` 使用 `DEKOPHONY_OBJECT_*`。 |
+| `scene.blocks` | 长度为 `block_count`。所有声明共用同一组块时刻和斜坡长度。块偏移已包含 `sample_offset`。 |
+| `scene.states` | 长度 `state_count = scene.object_count * scene.block_count`。声明 `i` 在块 `b` 的完整状态位于 `i * block_count + b`。使用 64 位算术计算长度和下标。 |
+| `scene.program` | 可省略。`bed_labels` 按声明顺序排列，共 `bed_label_count` 项。LFE 和 LFE2 对应共享平面 0，余下声明依序匹配平面 1 起的对象，详见[平面映射](object-audio.md#声明与平面的对应关系)。 |
+| `scene.trim` | 空指针表示没有新的校准记录。保留 warp、全局模式、九项配置及前 16 个旁路标志。此标志数组长度与可传递的 PCM 平面数无关。 |
+| `scene.size_mismatch` | `mismatch_count` 项解析诊断，自建场景通常为空。 |
+
+长度为零的数组可传空指针。标志用 0 或 1。全零初始化适合场景和时间块。请用 `dekophony_object_state_init` 设置对象默认值，包含单位增益 4096、优先级 32767、正前方坐标 (16384, 0, 0) 和启用高度。显式增益 0 表示静音。需要节目分配时用 `dekophony_object_program_init` 将无声明的动态对象数和 ISF 索引设为 −1。

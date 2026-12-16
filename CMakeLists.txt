@@ -28,6 +28,7 @@ project(Dekophony VERSION "${DEKOPHONY_VERSION_MAJOR}.${DEKOPHONY_VERSION_MINOR}
 #
 #   Public headers: include/dekophony_core.h    engine, telemetry and file task
 #                   include/dekophony_stream.h  embedder-facing streaming surface
+#                   include/dekophony_object_audio.h  borrowed object frames
 #
 # Options
 #   DEKOPHONY_BUILD_TESTS     unit tests (CTest), on by default
@@ -238,6 +239,7 @@ endif()
 target_sources(dekophony_core PRIVATE
     include/dekophony_core.h
     include/dekophony_stream.h
+    include/dekophony_object_audio.h
     include/eac3joc_core.h
     include/dekophony/speaker_renderer.h
     module/dolby_equal_power_speaker_renderer/include/dekophony/dolby_equal_power_speaker.h

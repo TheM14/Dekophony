@@ -20,6 +20,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
+#include "dekophony/call.h"
 #include "dekophony_version.h"
 
 #define DEKOPHONY_ABI_VERSION 8u
@@ -30,12 +31,6 @@
 #define DEKOPHONY_EVENT_VERSION 1u
 
 /* DEKOPHONY_STATIC: this branch exists for building the sources directly into an application, where nothing is imported or exported. */
-#if defined(_WIN32)
-  #define DEKOPHONY_CALL __cdecl
-#else
-  #define DEKOPHONY_CALL
-#endif
-
 #if defined(DEKOPHONY_STATIC)
   #define DEKOPHONY_API
 #elif defined(_WIN32)
