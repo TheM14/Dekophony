@@ -56,7 +56,7 @@ options.positions = {{-1, 1, 0}, {1, 1, 0}, {0, 1, 0},
 
 ## 主 CLI 的 WAV 输入
 
-[主 CLI](../../../core/cli/dekophony.cpp) 对扩展名为 `.wav`、`.wave` 的文件自动启用 [WAV 输入路径](../../../core/cli/multichannel/render_wav.cpp)，大小写均可。显式给出 `--input-layout` 也会选择该路径。发布包和关闭测试的构建均可使用。输入须为 RIFF/WAVE 中的 16、24、32 位整数或 32、64 位浮点 PCM，支持 WAVE_FORMAT_EXTENSIBLE。读取与[重采样](../../../core/cli/multichannel/pcm_resampler.cpp)由 CLI 完成。
+[主 CLI](../../../core/cli/dekophony.cpp) 对扩展名为 `.wav`、`.wave` 的文件自动启用 [WAV 输入路径](../../../core/cli/multichannel/render_wav.cpp)，大小写均可。显式给出 `--input-layout` 也会选择该路径。发布包和关闭测试的构建均可使用。输入须为 RIFF/WAVE 中的 16、24、32 位整数或 32、64 位浮点 PCM，支持 WAVE_FORMAT_EXTENSIBLE。读取与[重采样](../../../core/cli/multichannel/pcm_resampler.cpp)由 CLI 完成。CLI 通过共享库的 `dekophony_stream_*` 接口按批提交节目 PCM，直接把结果读入自己的缓冲区。布局表、渲染与最终 WAV 写入由共享库提供。
 
 ```sh
 dekophony --list-input-layouts

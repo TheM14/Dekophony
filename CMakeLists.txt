@@ -93,8 +93,8 @@ set(DEKOPHONY_INTERNAL_SOURCES
     core/task/wav_writer.cpp
 )
 
-# The CLI assembles the C++ pipeline in-process. Keep C++ containers and
-# ownership on one side of the DLL boundary even with a static MSVC runtime.
+# Internal tests and local probes can call the C++ pipeline directly.
+# The installed CLI only uses the C boundary of dekophony_core.
 add_library(dekophony_core_impl STATIC ${DEKOPHONY_INTERNAL_SOURCES})
 target_include_directories(dekophony_core_impl PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
 target_link_libraries(dekophony_core_impl PUBLIC joc_rebuilder eac3_decoder multichannel_pcm
@@ -146,8 +146,8 @@ add_executable(dekophony
     core/cli/dekophony.cpp
     core/cli/multichannel/render_wav.cpp
     $<TARGET_OBJECTS:dekophony_wav_io>)
-target_link_libraries(dekophony PRIVATE dekophony_core_impl joc_rebuilder
-    dolby_equal_power_speaker_renderer dekophony_core)
+target_link_libraries(dekophony PRIVATE dekophony_core)
+dekophony_use_utf8_paths(dekophony)
 target_include_directories(dekophony PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
 
 # The install tree keeps the CLI in bin/ with the shared library next to it in

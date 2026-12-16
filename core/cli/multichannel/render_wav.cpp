@@ -1,17 +1,18 @@
 #include "render_wav.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <limits>
+#include <memory>
+#include <string_view>
 #include <vector>
 
-#include "dekophony/multichannel_pcm.h"
+#include "api/frontend_io.h"
+#include "dekophony/core_pcm.h"
+#include "dekophony_stream.h"
 #include "foundation/fs_utf8.h"
 #include "pcm_resampler.h"
-#include "stream/stream.h"
-#include "task/wav_writer.h"
 #include "wav_pcm.h"
 
 namespace dekophony::cli {
@@ -41,69 +42,86 @@ Status convert_rate(std::vector<float>& pcm, std::uint32_t channels, std::uint32
 
 // Pull between pushes so that the stream's PCM queue stays bounded. The
 // final pull includes any partial input block and Rosella's delayed output.
-Status render(stream::Stream& stream, const io::WavAudio& wav, std::size_t samples,
-              std::vector<float>& output) {
-    const auto channels = stream.info().output_channels;
-    constexpr std::size_t kBatch = 8 * audio::kFrameSamples;
-    for (std::size_t start = 0; start < samples; start += kBatch) {
-        const auto count = std::min(kBatch, samples - start);
-        auto status = stream.push_pcm_layout(wav.samples.data() + start * wav.channels,
-                                             count, wav.channels, nullptr);
-        if (!status.ok()) { return status; }
-        if (start + count == samples) {
-            status = stream.flush();
-            if (!status.ok()) { return status; }
+dekophony_error render(dekophony_stream* stream, const io::WavAudio& wav, std::size_t samples,
+                       std::uint32_t output_kind, std::uint32_t channels,
+                       std::vector<float>& output) {
+    constexpr std::uint32_t kBatch = 8 * audio::kFrameSamples;
+    dekophony_stream_buffer in{}, out{};
+    in.struct_size = out.struct_size = sizeof(in);
+    in.struct_version = out.struct_version = DEKOPHONY_ABI_VERSION;
+    in.kind = DEKOPHONY_STREAM_IN_PCM_LAYOUT;
+    in.sample_rate = kRate;
+    in.channels = wav.channels;
+    out.kind = output_kind;
+    out.channels = channels;
+    out.sample_rate = kRate;
+    dekophony_stream_status_info info{};
+    info.struct_size = sizeof(info);
+    info.struct_version = DEKOPHONY_ABI_VERSION;
+    for (std::size_t start = 0; start < samples;) {
+        in.pcm = wav.samples.data() + start * wav.channels;
+        in.sample_count = static_cast<std::uint32_t>(std::min<std::size_t>(kBatch, samples - start));
+        std::uint32_t taken = 0;
+        auto code = dekophony_stream_push(stream, &in, &taken, nullptr);
+        if (code != DEKOPHONY_OK) { return code; }
+        if (!taken || taken > in.sample_count) { return DEKOPHONY_ERR_STATE; }
+        start += taken;
+        if (start == samples) {
+            code = dekophony_stream_flush(stream);
+            if (code != DEKOPHONY_OK) { return code; }
         }
-        const auto ready = stream.buffered_samples();
-        if (!ready) { continue; }
+        code = dekophony_stream_status(stream, &info);
+        if (code != DEKOPHONY_OK) { return code; }
+        if (info.buffered_samples > (output.max_size() - output.size()) / channels) {
+            return DEKOPHONY_ERR_OUT_OF_MEMORY;
+        }
+        // Pull straight into CLI-owned storage, including any queued tail.
         const auto offset = output.size();
-        output.resize(offset + ready * channels);
-        std::size_t produced = 0;
-        status = stream.pull(output.data() + offset, ready, &produced);
-        if (!status.ok()) { return status; }
-        output.resize(offset + produced * channels);
+        auto remaining = static_cast<std::size_t>(info.buffered_samples);
+        output.resize(offset + remaining * channels);
+        while (remaining) {
+            out.sample_count = static_cast<std::uint32_t>(std::min<std::size_t>(kBatch, remaining));
+            out.out_pcm = output.data() + (output.size() - remaining * channels);
+            code = dekophony_stream_pull(stream, &out, nullptr);
+            if (code != DEKOPHONY_OK) { return code; }
+            if (!out.sample_count || out.sample_count > remaining) { return DEKOPHONY_ERR_STATE; }
+            remaining -= out.sample_count;
+        }
     }
-    return Status::success();
+    return DEKOPHONY_OK;
 }
 
-Status write_output(const dekophony_task_config& settings, const std::vector<float>& pcm,
-                    std::uint32_t channels, std::uint32_t rate, std::uint32_t& format) {
-    double peak = 0;
-    std::uint64_t over = 0;
-    if (settings.output_format == DEKOPHONY_FORMAT_PCM24) {
-        for (std::size_t i = 0; i < pcm.size(); i += channels) {
-            double frame_peak = 0;
-            for (std::size_t c = 0; c < channels; ++c) {
-                frame_peak = std::max(frame_peak, std::abs(static_cast<double>(pcm[i + c])));
-            }
-            peak = std::max(peak, frame_peak);
-            if (frame_peak > 1.0) { ++over; }
+int library_error(dekophony_error code, int exit_code = 1) {
+    const char* detail = dekophony_last_error_detail();
+    return error(detail && *detail ? detail : dekophony_error_name(code), exit_code);
+}
+
+// The DLL owns the table. Copy the selected name before configuring the stream.
+std::string_view layout_at(std::uint32_t index, std::uint32_t& channels) {
+    std::size_t length = 0;
+    const auto* name = dekophony_frontend_pcm_layout(index, &length, &channels);
+    return name ? std::string_view(name, length) : std::string_view{};
+}
+
+std::string resolve_layout(const std::string& requested, std::uint32_t count) {
+    for (std::uint32_t i = 0;; ++i) {
+        std::uint32_t channels = 0;
+        const auto name = layout_at(i, channels);
+        if (name.empty()) { return {}; }
+        if (channels == count && (requested == "auto" || name == requested)) {
+            return std::string(name);
         }
     }
-    auto status = io::select_wav_format(settings.output_format, settings.clip_action, peak, over,
-                                        &format);
-    if (!status.ok()) { return status; }
-
-    io::WavWriter writer;
-    const auto type = format == DEKOPHONY_FORMAT_PCM24 ? io::SampleFormat::Int24
-                                                       : io::SampleFormat::Float32;
-    const std::size_t samples = pcm.size() / channels;
-    status = writer.open(settings.output_path, channels, rate, type, samples);
-    if (!status.ok()) { return status; }
-    constexpr std::size_t kBlock = 4096;
-    for (std::size_t i = 0; i < samples; i += kBlock) {
-        status = writer.write(pcm.data() + i * channels, std::min(kBlock, samples - i));
-        if (!status.ok()) { return status; }
-    }
-    return writer.finalize();
 }
 
 }  // namespace
 
 void list_input_layouts() {
-    for (const auto& layout : multichannel::layouts()) {
-        std::printf("%.*s: %zu channels\n", static_cast<int>(layout.name.size()),
-                    layout.name.data(), layout.channels.size());
+    for (std::uint32_t i = 0;; ++i) {
+        std::uint32_t channels = 0;
+        const auto name = layout_at(i, channels);
+        if (name.empty()) { return; }
+        std::printf("%.*s: %u channels\n", static_cast<int>(name.size()), name.data(), channels);
     }
 }
 
@@ -122,32 +140,40 @@ int render_wav(const dekophony_task_config& settings, const std::string& input_l
     io::WavAudio wav;
     auto status = io::read_wav_file(settings.input_path, &wav);
     if (!status.ok()) { return error(status.message()); }
-    const auto* layout = multichannel::find_layout(input_layout, wav.channels);
-    if (!layout) {
+    const auto layout = resolve_layout(input_layout, wav.channels);
+    if (layout.empty()) {
         return error("unsupported --input-layout " + input_layout + " for a " +
                      std::to_string(wav.channels) + "-channel WAV (expected 2.0, 5.1 or 7.1)");
     }
     const bool binaural = settings.operation == DEKOPHONY_OP_BINAURAL;
-    stream::Config config;
+    dekophony_stream_config config{};
+    config.struct_size = sizeof(config);
+    config.struct_version = DEKOPHONY_ABI_VERSION;
     config.input = DEKOPHONY_STREAM_IN_PCM_LAYOUT;
-    config.pcm_layout = layout->name;
+    config.pcm_layout = layout.c_str();
     config.gain_db = settings.gain_db;
-    if (binaural) {
-        config.output = DEKOPHONY_STREAM_OUT_BINAURAL;
-        config.personalized_headphone_path = settings.personalized_headphone_path;
-        config.binaural_mode = settings.binaural_mode;
-        config.rosella_filterbank = settings.rosella_filterbank;
-        config.tail_seconds = settings.binaural_tail_seconds;
-        config.object_delay_samples = settings.object_delay_samples;
-    } else {
-        config.output = DEKOPHONY_STREAM_OUT_SPEAKER;
-        config.layout = settings.speaker_layout_name;
-        config.metadata_offset = settings.speaker_metadata_offset;
-    }
-    stream::Stream stream;
-    status = stream.create(config);
-    if (!status.ok()) { return error(status.message()); }
-    const auto channels = stream.info().output_channels;
+    config.output = binaural ? DEKOPHONY_STREAM_OUT_BINAURAL : DEKOPHONY_STREAM_OUT_SPEAKER;
+    config.personalized_headphone_path = settings.personalized_headphone_path;
+    config.binaural_mode = settings.binaural_mode;
+    config.rosella_filterbank = settings.rosella_filterbank;
+    config.binaural_tail_seconds = settings.binaural_tail_seconds;
+    config.reserved_binaural_flags = DEKOPHONY_STREAM_F_EXPLICIT_TAIL;
+    config.object_delay_samples = settings.object_delay_samples;
+    config.speaker_layout_name = settings.speaker_layout_name;
+    config.speaker_metadata_offset = settings.speaker_metadata_offset;
+
+    dekophony_stream* raw = nullptr;
+    auto code = dekophony_stream_create(&config, &raw);
+    if (code != DEKOPHONY_OK) { return library_error(code, 2); }
+    std::unique_ptr<dekophony_stream, decltype(&dekophony_stream_destroy)> stream(
+        raw, dekophony_stream_destroy);
+    dekophony_stream_status_info info{};
+    info.struct_size = sizeof(info);
+    info.struct_version = DEKOPHONY_ABI_VERSION;
+    code = dekophony_stream_status(stream.get(), &info);
+    if (code != DEKOPHONY_OK) { return library_error(code); }
+    const auto channels = info.output_channels;
+    if (!channels) { return error("no output channels", 1); }
     if (!output_rate) { output_rate = wav.sample_rate; }
     if (output_rate > std::numeric_limits<std::uint32_t>::max() / (channels * sizeof(float))) {
         return error("--output-rate exceeds the WAV byte rate limit");
@@ -155,8 +181,8 @@ int render_wav(const dekophony_task_config& settings, const std::string& input_l
     const bool quiet = (settings.flags & DEKOPHONY_TASK_F_QUIET) != 0;
     if (!quiet) {
         std::printf("[wav] %s (%s, %u Hz) -> %s (%s, %u Hz)\n", settings.input_path,
-                    config.pcm_layout.c_str(), wav.sample_rate, settings.output_path,
-                    binaural ? "binaural" : config.layout.c_str(), output_rate);
+                    config.pcm_layout, wav.sample_rate, settings.output_path,
+                    binaural ? "binaural" : config.speaker_layout_name, output_rate);
     }
     if (dry_run) { return 0; }
 
@@ -168,8 +194,8 @@ int render_wav(const dekophony_task_config& settings, const std::string& input_l
     }
     std::vector<float> pcm;
     pcm.reserve(samples * channels);
-    status = render(stream, wav, samples, pcm);
-    if (!status.ok()) { return error(status.message(), 1); }
+    code = render(stream.get(), wav, samples, config.output, channels, pcm);
+    if (code != DEKOPHONY_OK) { return library_error(code); }
     // The stream pads its last block to 1536. A speaker WAV ends with the
     // programme. A headphone WAV retains the original tool's complete tail.
     if (!binaural) {
@@ -182,8 +208,9 @@ int render_wav(const dekophony_task_config& settings, const std::string& input_l
     fs::create_directories(output.parent_path(), ec);
     if (ec) { return error("cannot create WAV output directory: " + ec.message(), 1); }
     std::uint32_t format = settings.output_format;
-    status = write_output(settings, pcm, channels, output_rate, format);
-    if (!status.ok()) { return error(status.message(), 1); }
+    code = dekophony_frontend_write_wav(settings.output_path, pcm.data(), pcm.size() / channels,
+                                       channels, output_rate, settings.clip_action, &format);
+    if (code != DEKOPHONY_OK) { return library_error(code); }
     if (!quiet) {
         std::printf("[wav] %u channels, %zu samples per channel, %s\n", channels,
                     pcm.size() / channels, format == DEKOPHONY_FORMAT_PCM24 ? "int24" : "float32");

@@ -14,6 +14,18 @@ extern "C" {
 DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_frontend_damf_path(
     const char* requested, const char* report, char* manifest, size_t capacity);
 
+// Borrow the indexed layout name until library unload. NULL ends the list.
+// Names are UTF-8 views of the indicated length.
+DEKOPHONY_API const char* DEKOPHONY_CALL dekophony_frontend_pcm_layout(
+    uint32_t index, size_t* name_size, uint32_t* channels);
+
+// Use the same WAV writer and clip decision as file tasks. Count samples
+// per channel. The caller owns the interleaved PCM and receives the format
+// actually selected in *format.
+DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_frontend_write_wav(
+    const char* path, const float* pcm, size_t samples, uint32_t channels,
+    uint32_t rate, uint32_t clip_action, uint32_t* format);
+
 #ifdef __cplusplus
 }
 #endif
