@@ -8,7 +8,7 @@
 // Complex transforms shared by the HRTF and Rosella DSP cores.  The convention is
 // NumPy's: the forward transform is unnormalised and the inverse scales by 1/N,
 // so a ported pipeline keeps the reference's arithmetic bit for bit.
-namespace joc::dsp {
+namespace joc::hrtf::dsp {
 
 using Complex = std::complex<double>;
 
@@ -24,7 +24,7 @@ inline constexpr std::size_t kQmfFftSize = 128;
 // entries are the recurrence's own values, so the transform is bit-identical.
 //
 // The 128-point cascade is executed by the runtime-dispatched SIMD kernel
-// (src/simd/simd.h): it computes independent butterflies in parallel lanes,
+// (simd/simd.h): it computes independent butterflies in parallel lanes,
 // which leaves both the table and every output's summation order untouched.
 class FftPlan {
 public:
@@ -65,4 +65,4 @@ std::size_t next_fast_len(std::size_t value);
 
 std::size_t next_power_of_two(std::size_t value);
 
-}  // namespace joc::dsp
+}  // namespace joc::hrtf::dsp

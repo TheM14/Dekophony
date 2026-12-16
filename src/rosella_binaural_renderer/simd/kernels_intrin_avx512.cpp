@@ -8,13 +8,13 @@
 // Nothing in this file may have dynamic initialisation: it is linked into the
 // same image as the baseline code and would run before the dispatcher.
 
-#include "simd/simd.h"
+#include "simd.h"
 
 #include <immintrin.h>
 
 #include <cstddef>
 
-namespace joc::simd {
+namespace joc::hrtf::simd {
 namespace {
 
 // Four interleaved complexes per vector: a 512-bit register is four 128-bit
@@ -204,4 +204,4 @@ const Kernels kAvx512{
 
 const Kernels& kernels_intrin_avx512() noexcept { return kAvx512; }
 
-}  // namespace joc::simd
+}  // namespace joc::hrtf::simd

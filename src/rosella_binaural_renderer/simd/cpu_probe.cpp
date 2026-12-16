@@ -5,7 +5,7 @@
 // AArch64 path reads the aux vector.  That is what lets this unit stay baseline
 // and run before the dispatcher has decided anything.
 
-#include "simd/cpu_probe.h"
+#include "cpu_probe.h"
 
 #if defined(_M_X64) || defined(_M_IX86)
 #include <immintrin.h>
@@ -18,7 +18,7 @@
 #include <sys/auxv.h>
 #endif
 
-namespace joc::simd {
+namespace joc::hrtf::simd {
 namespace {
 
 // ---------------------------------------------------------------------- x86 --
@@ -99,4 +99,4 @@ const CpuFeatures& cpu_features() noexcept {
     return features;
 }
 
-}  // namespace joc::simd
+}  // namespace joc::hrtf::simd

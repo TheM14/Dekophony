@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-#include "foundation/fft.h"
+#include "fft.h"
 #include "rosella_binaural_renderer/rosella_bank.h"
 #include "rosella_binaural_renderer/rosella_model.h"
 #include "rosella_binaural_renderer/position_timeline.h"

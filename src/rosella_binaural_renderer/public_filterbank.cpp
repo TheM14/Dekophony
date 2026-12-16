@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-#include "foundation/fft.h"
+#include "fft.h"
 #include "simd/simd.h"
 
 namespace joc::hrtf {
@@ -247,7 +247,7 @@ public:
         // bands are written straight into the output.  Keeping a separate low plane
         // and then copying it into the output re-streams tens of megabytes per chunk
         // for nothing, and only the first kHybridLow bands are ever touched.  The
-        // join itself is dispatched (see src/simd/simd.h): the 32 outputs of a
+        // join itself is dispatched (see simd/simd.h): the 32 outputs of a
         // row are 32 independent accumulations over the same 78 terms, which is what
         // shares a vector.  Every lane keeps the caller's term order -- lag, then
         // point, then input -- and its two roundings, and skips exactly the terms

@@ -5,9 +5,7 @@ if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
     enable_testing()
 endif()
 include(../../cmake/JocNative.cmake)
-if(NOT TARGET joc_simd)
-    add_subdirectory(../simd simd)
-endif()
+add_subdirectory(simd)
 
 add_library(rosella_binaural_renderer STATIC
     rosella_renderer.cpp
@@ -17,10 +15,10 @@ add_library(rosella_binaural_renderer STATIC
     public_filterbank.cpp
     kernel_tables.cpp
     position_timeline.cpp
-    ../foundation/fft.cpp
+    fft.cpp
     ../foundation/mini_json.cpp
     ../foundation/sha256.cpp
-    $<TARGET_OBJECTS:joc_simd>
+    $<TARGET_OBJECTS:rosella_simd>
 )
 joc_component(rosella_binaural_renderer)
 joc_use_utf8_paths(rosella_binaural_renderer)

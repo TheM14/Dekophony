@@ -4,7 +4,7 @@ Rosella 将 [`ObjectAudioFrame`](../../docs/object-audio.md) 渲染为 48 kHz �
 
 ## 独立构建
 
-需要 CMake 3.20 以上和 C++20 编译器。从仓库根目录运行以下命令。分析、合成系数和 SIMD 实现都在仓库内，构建和基础测试无需声学资源、FFmpeg、JOC 解码器或扬声器渲染器。
+需要 CMake 3.20 以上和 C++20 编译器。从仓库根目录运行以下命令。FFT、分析与合成系数及 [SIMD 运行时派发](../../docs/simd.md) 均由本组件维护。构建和基础测试无需声学资源、FFmpeg、JOC 解码器或扬声器渲染器。
 
 ```sh
 cmake -S src/rosella_binaural_renderer -B build/rosella -DCMAKE_BUILD_TYPE=Release

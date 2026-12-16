@@ -13,9 +13,9 @@
 // any binary that links the kernels, so it must not execute an ISA-specific
 // instruction itself.
 
-#include "simd/simd.h"
+#include "simd.h"
 
-#include "simd/cpu_probe.h"
+#include "cpu_probe.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -36,7 +36,7 @@
 #define JOC_SIMD_HAVE_NEON 0
 #endif
 
-namespace joc::simd {
+namespace joc::hrtf::simd {
 
 // Implemented by the per-ISA units; referenced only when compiled in.  The file
 // name carries the ISA (FLAC's `*_intrin_<isa>.c` convention), and the CMake list
@@ -278,4 +278,4 @@ Isa active_isa(Kernel kernel) noexcept {
 
 const Kernels& kernels() noexcept { return resolution().kernels; }
 
-}  // namespace joc::simd
+}  // namespace joc::hrtf::simd

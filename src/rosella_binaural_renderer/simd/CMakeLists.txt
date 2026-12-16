@@ -1,4 +1,4 @@
-# The DSP kernels are dispatched at run time (see src/simd/simd.h): the
+# The DSP kernels are dispatched at run time (see simd.h): the
 # baseline units stay on the ISA every x86-64 CPU has, and these two options
 # decide whether the wider units are linked in at all.  Both are on by default.
 # The instruction set actually executed is chosen from CPUID/XGETBV (or the
@@ -97,6 +97,6 @@ elseif(JOC_ARCH STREQUAL "aarch64")
     list(APPEND JOC_SIMD_SOURCES kernels_intrin_neon.cpp)
 endif()
 
-add_library(joc_simd OBJECT ${JOC_SIMD_SOURCES})
-joc_component(joc_simd)
-target_compile_definitions(joc_simd PRIVATE ${JOC_SIMD_DEFINES})
+add_library(rosella_simd OBJECT ${JOC_SIMD_SOURCES})
+joc_component(rosella_simd)
+target_compile_definitions(rosella_simd PRIVATE ${JOC_SIMD_DEFINES})

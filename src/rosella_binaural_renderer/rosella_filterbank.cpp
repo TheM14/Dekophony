@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <array>
 
-#include "foundation/fft.h"
+#include "fft.h"
 #include "rosella_binaural_renderer/rosella_filterbank_tables.h"
 
 namespace joc::hrtf {

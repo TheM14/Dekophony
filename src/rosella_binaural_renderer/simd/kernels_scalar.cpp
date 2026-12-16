@@ -10,13 +10,13 @@
 // (no helper call, no scaling trick), so the vector paths have an unambiguous
 // two-roundings-per-component target to reproduce.
 
-#include "simd/simd.h"
+#include "simd.h"
 
 #include <complex>
 
-#include "foundation/fft.h"
+#include "../fft.h"
 
-namespace joc::simd {
+namespace joc::hrtf::simd {
 namespace {
 
 using Complex = dsp::Complex;
@@ -120,4 +120,4 @@ const Kernels kScalar{
 
 const Kernels& kernels_scalar() noexcept { return kScalar; }
 
-}  // namespace joc::simd
+}  // namespace joc::hrtf::simd

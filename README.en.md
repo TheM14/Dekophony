@@ -209,7 +209,7 @@ include/     public C ABI: joc_core.h (engine/file task), joc_stream.h (streamin
 include/joc/ public C++20 interfaces and frame types
 src/         eac3_decoder, emdf, joc_bitstream, joc_rebuilder, multichannel_pcm, oamd,
              speaker, rosella_binaural_renderer, atmos_master_exporter, io, telemetry,
-             task, stream, api, cli, simd
+             task, stream, api, cli
 tests/       unit tests (CTest, self-contained, no external data)
 docs/        mathematics, the binaural rendering flow and SIMD dispatch
 ```

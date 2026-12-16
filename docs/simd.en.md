@@ -30,7 +30,7 @@ subdirectory** — that is how FLAC does it (`lpc.c` sits next to
 probe in its own `cpu.c`).
 
 ```text
-src/simd/
+src/rosella_binaural_renderer/simd/
     simd.h                     the contract: Isa / Kernel / Kernels / dimensions
     cpu_probe.{h,cpp}          "can this machine run ISA X": CPUID+XGETBV / __builtin_cpu_supports / getauxval
     dispatch.cpp               policy: JOC_SIMD, the fallback ladder, the table, the log
@@ -40,14 +40,14 @@ src/simd/
     kernels_intrin_neon.cpp    AArch64 default
 ```
 
-`src/simd/` supplies kernels to the FFT in `foundation/` and the filterbank in `rosella_binaural_renderer/`.
+The private `rosella_simd` target supplies kernels for Rosella's FFT, filterbanks and room convolution. Other components can choose their own implementations independently.
 
 The header comment of `simd.h` carries the same module map; keep the two in sync
 when the layout changes.
 
 ## Three rules
 
-1. **Only `kernels_intrin_*.cpp` gets a wider flag.** `src/simd/CMakeLists.txt` names those
+1. **Only `kernels_intrin_*.cpp` gets a wider flag.** `src/rosella_binaural_renderer/simd/CMakeLists.txt` names those
    files explicitly with `set_source_files_properties`; every other target stays on
    the architecture's guaranteed ISA.
 2. **No dynamic initialisation inside an ISA unit.** Those objects are linked into
@@ -105,7 +105,7 @@ ctest --test-dir build -C Release -R rosella --output-on-failure
 1. Write `kernels_intrin_<isa>.cpp`, implementing the slots you have and leaving the
    rest `nullptr` — the dispatcher falls back per kernel (that is how
    `qmf_synthesis_basis` is handled in the AVX-512 unit).
-2. Add it to `JOC_SIMD_SOURCES` in `src/simd/CMakeLists.txt` with `JOC_SIMD_HAVE_<ISA>=1` and
+2. Add it to `JOC_SIMD_SOURCES` in `src/rosella_binaural_renderer/simd/CMakeLists.txt` with `JOC_SIMD_HAVE_<ISA>=1` and
    its flag, and extend `Isa`, `isa_rank`, `isa_compiled`, `isa_supported` and the
    `JOC_SIMD` name table in `simd.h` / `dispatch.cpp`.
 3. Verify: the kernel digests must match the scalar unit byte for byte, and the

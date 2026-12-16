@@ -8,13 +8,13 @@
 // Nothing in this file may have dynamic initialisation: it is linked into the
 // same image as the baseline code and would run before the dispatcher.
 
-#include "simd/simd.h"
+#include "simd.h"
 
 #include <immintrin.h>
 
 #include <cstddef>
 
-namespace joc::simd {
+namespace joc::hrtf::simd {
 namespace {
 
 // Two interleaved complexes per vector.
@@ -250,4 +250,4 @@ const Kernels kAvx2{
 
 const Kernels& kernels_intrin_avx2() noexcept { return kAvx2; }
 
-}  // namespace joc::simd
+}  // namespace joc::hrtf::simd

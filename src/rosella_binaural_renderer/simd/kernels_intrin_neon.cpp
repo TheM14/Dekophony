@@ -20,15 +20,15 @@
 // job, and its bit-exactness is argued from the shared kernel contract (simd.h)
 // rather than measured here.
 
-#include "simd/simd.h"
+#include "simd.h"
 
 #include <arm_neon.h>
 
 #include <cstddef>
 
-#include "foundation/fft.h"
+#include "../fft.h"
 
-namespace joc::simd {
+namespace joc::hrtf::simd {
 namespace {
 
 constexpr std::size_t kFftSize = dsp::kQmfFftSize;
@@ -245,4 +245,4 @@ const Kernels kNeon{
 
 const Kernels& kernels_intrin_neon() noexcept { return kNeon; }
 
-}  // namespace joc::simd
+}  // namespace joc::hrtf::simd

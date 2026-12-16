@@ -2,7 +2,7 @@
 
 #include <cstddef>
 
-// Runtime-dispatched SIMD kernels for the DSP core.
+// Runtime-dispatched SIMD kernels for Rosella.
 //
 // Module layout (the ISA lives in the file name, never in a subdirectory):
 //
@@ -32,7 +32,7 @@
 // must stay free of objects with dynamic initialisation: a global constructor
 // would execute ISA-specific instructions before the dispatcher has had a chance
 // to look at the CPU.  Constant tables are fine -- they live in .rdata.
-namespace joc::simd {
+namespace joc::hrtf::simd {
 
 enum class Isa {
     scalar = 0,
@@ -169,4 +169,4 @@ inline void complex_multiply(double* out, const double* left, const double* righ
     kernels().complex_multiply(out, left, right, count);
 }
 
-}  // namespace joc::simd
+}  // namespace joc::hrtf::simd

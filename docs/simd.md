@@ -27,7 +27,7 @@ x86-64 架构保证的 SSE2。
 `lpc_intrin_neon.c`，CPU 探测单独放在 `cpu.c`）。
 
 ```text
-src/simd/
+src/rosella_binaural_renderer/simd/
     simd.h                     唯一契约头：Isa / Kernel / Kernels / 维度常量
     cpu_probe.{h,cpp}          "这台机器能不能跑 ISA X"：CPUID+XGETBV / __builtin_cpu_supports / getauxval
     dispatch.cpp               策略：JOC_SIMD 解析、回退阶梯、填函数表、日志
@@ -39,11 +39,11 @@ src/simd/
 
 `simd.h` 的头注释里有一份同样的模块地图，改布局时两处一起改。
 
-`src/simd/` 为 `foundation/` 的 FFT 和 `rosella_binaural_renderer/` 的滤波器组提供运算内核。
+`rosella_simd` 是 Rosella 的私有构建目标。它为组件内的 FFT、滤波器组和房间卷积提供内核。其他组件可独立选择计算实现，无需链接此目标。
 
 ## 三条规则
 
-1. **只有 `kernels_intrin_*.cpp` 拿更宽的编译开关。** `src/simd/CMakeLists.txt` 用
+1. **只有 `kernels_intrin_*.cpp` 拿更宽的编译开关。** `src/rosella_binaural_renderer/simd/CMakeLists.txt` 用
    `set_source_files_properties` 逐个点名，其余目标一律留在架构保证的 ISA 上。
 2. **ISA 单元里不许有动态初始化。** 它们和基线代码链进同一个镜像，全局构造函数会在
    派发器看 CPU 之前就跑宽指令。常量表没问题（落在 `.rdata`）。
@@ -90,7 +90,7 @@ ctest --test-dir build -C Release -R rosella --output-on-failure
 
 1. 写 `kernels_intrin_<isa>.cpp`，实现能实现的槽位，其余留 `nullptr`——派发器会逐
    kernel 回退（AVX-512 单元里的 `qmf_synthesis_basis` 就是这么处理的）。
-2. 在 `src/simd/CMakeLists.txt` 里加进 `JOC_SIMD_SOURCES`、`JOC_SIMD_HAVE_<ISA>=1` 和它的编译
+2. 在 `src/rosella_binaural_renderer/simd/CMakeLists.txt` 里加进 `JOC_SIMD_SOURCES`、`JOC_SIMD_HAVE_<ISA>=1` 和它的编译
    开关，并在 `simd.h` / `dispatch.cpp` 里补上 `Isa`、`isa_rank`、`isa_compiled`、
    `isa_supported` 与 `JOC_SIMD` 名字表。
 3. 验证：kernel 摘要必须与标量逐字节相同，参考渲染在每个档位上的 SHA-256 都不能变。
