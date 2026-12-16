@@ -7,7 +7,7 @@
 #include "eac3joc_core.h"
 #include "foundation/status.h"
 #include "joc/object_audio.h"
-#include "speaker/speaker_layout_lookup.h"
+#include "speaker_layout_lookup.h"
 
 namespace joc::speaker {
 

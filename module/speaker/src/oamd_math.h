@@ -16,9 +16,9 @@
 #include <cstdint>
 #include <vector>
 
-#include "speaker/oamd_params.h"
-#include "speaker/speaker_layout_lookup.h"
-#include "speaker/speaker_layouts.h"
+#include "oamd_params.h"
+#include "speaker_layout_lookup.h"
+#include "speaker_layouts.h"
 
 namespace joc::oamd {
 

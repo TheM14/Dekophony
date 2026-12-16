@@ -1,4 +1,4 @@
-#include "speaker/oamd_params.h"
+#include "oamd_params.h"
 
 #include <algorithm>
 #include <cstdio>

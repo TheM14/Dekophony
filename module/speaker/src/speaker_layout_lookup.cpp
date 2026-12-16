@@ -1,10 +1,10 @@
-#include "speaker/speaker_layout_lookup.h"
+#include "speaker_layout_lookup.h"
 
 #include <array>
 #include <cstring>
 
 #include "joc/speaker_renderer.h"
-#include "speaker/speaker_layouts.h"
+#include "speaker_layouts.h"
 
 namespace joc::speaker {
 

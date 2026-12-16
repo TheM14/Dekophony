@@ -3,7 +3,7 @@
 #include <vector>
 
 #include "joc/object_audio.h"
-#include "speaker/speaker_layout_lookup.h"
+#include "speaker_layout_lookup.h"
 
 namespace joc::speaker {
 

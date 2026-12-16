@@ -1,6 +1,6 @@
 # Speaker Renderer
 
-将带空间元数据的对象音频渲染成 2.0 至 9.1.6 共 12 种布局的多声道 PCM。输入来自 [JOC Rebuilder](../../module/joc_rebuilder/README.md)、[Multichannel PCM Source](../../module/multichannel_pcm/README.md) 或调用方构造的 [`ObjectAudioFrame`](../../docs/object-audio.md)。模块处理动态对象、固定 Bed、ISF 声场、节目校准和跨帧增益过渡。
+将带空间元数据的对象音频渲染成 2.0 至 9.1.6 共 12 种布局的多声道 PCM。输入来自 [JOC Rebuilder](../joc_rebuilder/README.md)、[Multichannel PCM Source](../multichannel_pcm/README.md) 或调用方构造的 [`ObjectAudioFrame`](../../docs/object-audio.md)。模块处理动态对象、固定 Bed、ISF 声场、节目校准和跨帧增益过渡。
 
 输入为 48 kHz 平面排列的 float32，输出为同采样率、同长度、交错排列的 float64。实际声道顺序由 `renderer.layout()->channels` 提供。音频文件读写、幅度限制和整数化由调用方负责。
 
@@ -9,7 +9,7 @@
 从仓库根目录执行。需要 CMake 3.20 以上、C++20 编译器及仓库公共头文件。布局和 ISF 系数随模块编译，无需 FFmpeg、码流解析器、JOC 重建器、双耳渲染器或外部声学资源。
 
 ```sh
-cmake -S src/speaker -B build/speaker -DJOC_BUILD_TESTS=ON
+cmake -S module/speaker -B build/speaker -DJOC_BUILD_TESTS=ON
 cmake --build build/speaker --config Release
 ctest --test-dir build/speaker -C Release --output-on-failure
 ```
@@ -46,6 +46,6 @@ int main() {
 
 同一节目重复调用 `render`，按实际输入长度推进 `pts_samples`。没有位置更新时令 `metadata` 为空。新节目用 `reset()` 重新计时，切换布局用 `open()`。接入自己的渲染器时，在文件任务或流的组装处替换该组件和链接目标，保留对象帧与输出约定。
 
-- [接口与声道表](../../docs/speaker-renderer.md)说明布局、输入约束、错误处理和兼容入口。
-- [数学说明](../../docs/speaker-renderer-math.md)推导从位置到目标矩阵、增益斜坡和逐采样混音的过程。
-- [公共头文件](../../include/joc/speaker_renderer.h)与[独立测试](../../tests/test_speaker_renderer.cpp)给出完整调用方式。[ISF 表测试](../../tests/test_speaker_isf.cpp)单独检查布局、行列索引与系数。
+- [接口与声道表](docs/speaker-renderer.md)说明布局、输入约束、错误处理和兼容入口。
+- [数学说明](docs/speaker-renderer-math.md)推导从位置到目标矩阵、增益斜坡和逐采样混音的过程。
+- [公共头文件](include/joc/speaker_renderer.h)与[独立测试](tests/test_speaker_renderer.cpp)给出完整调用方式。[ISF 表测试](tests/test_speaker_isf.cpp)单独检查布局、行列索引与系数。

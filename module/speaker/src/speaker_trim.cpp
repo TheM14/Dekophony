@@ -1,4 +1,4 @@
-#include "speaker/speaker_trim.h"
+#include "speaker_trim.h"
 
 #include <algorithm>
 #include <cmath>

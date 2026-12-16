@@ -1,4 +1,4 @@
-#include "speaker/oamd_math.h"
+#include "oamd_math.h"
 
 #include <algorithm>
 #include <array>
@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-#include "speaker/bed_routing.h"
+#include "bed_routing.h"
 
 namespace joc::oamd {
 

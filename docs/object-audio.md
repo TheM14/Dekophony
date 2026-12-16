@@ -1,6 +1,6 @@
 # 对象音频数据模型
 
-[公共头文件](../include/joc/object_audio.h) · [JOC 重建](../module/joc_rebuilder/docs/joc-rebuilder.md) · [重建数学](../module/joc_rebuilder/docs/joc-rebuilder-math.md) · [多声道 PCM 输入](../module/multichannel_pcm/docs/multichannel-pcm.md) · [扬声器渲染](speaker-renderer.md)
+[公共头文件](../include/joc/object_audio.h) · [JOC 重建](../module/joc_rebuilder/docs/joc-rebuilder.md) · [重建数学](../module/joc_rebuilder/docs/joc-rebuilder-math.md) · [多声道 PCM 输入](../module/multichannel_pcm/docs/multichannel-pcm.md) · [扬声器渲染](../module/speaker/docs/speaker-renderer.md)
 
 一帧 `joc::audio::ObjectAudioFrame` 同时携带声音和对声音的描述。例如，一段脚步声只需一列随时间变化的振幅，另附“从左移到右”的位置和持续时间。此处还没有选定听音设备。存储采用值语义，PCM、声明和各个时间块都由帧拥有。拷贝会复制数据，可以移动移交所有权。`plane` 返回借用指针，修改、移动或销毁帧后要重新获取。
 
@@ -37,7 +37,7 @@
 - `ramp_duration_samples` 是从前一状态过渡到目标的时长，0 表示立刻切换。`Scene::ramp_duration_samples` 仅镜像第一块。块可跨越帧边界。
 - 例如帧首 1536，外层 8，元素 16，块偏移因子 2。块内存的是 $16+32\times2=80$，事件在 1624。加 1473 后为 3097，按原有 32 点网格就近对齐得到 3104。等距时取较早点。Rebuilder 保留原始时间，网格对齐由使用方执行。
 - DAMF 与 Rosella Binaural Renderer 的时间线可使用多个块。现有 ADM 轨迹读取每次更新的第一块。不能将已经带补偿的时间再当作原事件输入。
-- [扬声器调度](speaker-renderer-math.md)保留历史行为，使用独立偏移，加上 `Scene::sample_offset` 和 `block_offset_samples`，忽略 `outer_offset`。该路径实际计入两次元素偏移。公共帧仍按上面的原始事件约定填写。
+- [扬声器调度](../module/speaker/docs/speaker-renderer-math.md)保留历史行为，使用独立偏移，加上 `Scene::sample_offset` 和 `block_offset_samples`，忽略 `outer_offset`。该路径实际计入两次元素偏移。公共帧仍按上面的原始事件约定填写。
 
 ## 对象属性
 

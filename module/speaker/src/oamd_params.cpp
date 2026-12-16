@@ -1,10 +1,10 @@
-#include "speaker/oamd_params.h"
+#include "oamd_params.h"
 
 #include <cstddef>
 #include <utility>
 #include <vector>
 
-#include "speaker/isf_tables.h"
+#include "isf_tables.h"
 
 namespace joc::oamd {
 

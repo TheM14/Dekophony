@@ -5,10 +5,10 @@
 #define EJOC_BUILD_DLL
 #endif
 #include "eac3joc_core.h"
-#include "speaker/bed_routing.h"
-#include "speaker/oamd_math.h"
-#include "speaker/speaker_meta.h"
-#include "speaker/speaker_trim.h"
+#include "bed_routing.h"
+#include "oamd_math.h"
+#include "speaker_meta.h"
+#include "speaker_trim.h"
 #include "speaker_layouts.h"
 
 #include <algorithm>
