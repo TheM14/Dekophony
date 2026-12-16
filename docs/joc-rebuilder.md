@@ -6,7 +6,7 @@
 
 `joc::rebuild::Rebuilder` 有两路输入。按原顺序提供裸 E-AC-3 同步帧字节，保留独立与依赖子流，以及码流已有的 AC-3 核心。组件自行定位 EMDF 容器，配对 ID14（重建矩阵）和 ID11（对象位置、属性、节目声明与时间）。第二路是 `audio::CorePcmFrame`。音频可以由任何解码器或内存数据源提供，必须可追溯到同一时间段。这个接口接收**含元数据的完整同步帧**，不接收 MP4 封装、孤立的 ID14 字段或已经渲染好的扬声器音频。
 
-每次 `rebuild` 成功都会交付一个 [`audio::ObjectAudioFrame`](object-audio.md)。它和对应的 PCM 输入共用相同的首采样编号。内部滤波已经造成时延，调用方不要再移动波形。[EMDF 解析器](../src/emdf/README.md)提供容器目录和载荷字节。[JOC 容器选择](../src/joc_rebuilder/bitstream/joc_container.cpp)要求同一容器同时含有 ID11 和 ID14。整组没有这样的容器时 `metadata` 为空，找出多个候选但无法唯一选择时会报错。选定的 ID11 交给 [OAMD 解析器](../src/oamd/README.md)展开，须能成功解析。重建只计算对象波形，位置和对象增益交给使用方。固定 15 个全频段槽与 1 路 LFE 不取决于输出设备或导出轨道布局。
+每次 `rebuild` 成功都会交付一个 [`audio::ObjectAudioFrame`](object-audio.md)。它和对应的 PCM 输入共用相同的首采样编号。内部滤波已经造成时延，调用方不要再移动波形。[EMDF 解析器](../module/emdf/README.md)提供容器目录和载荷字节。[JOC 容器选择](../src/joc_rebuilder/bitstream/joc_container.cpp)要求同一容器同时含有 ID11 和 ID14。整组没有这样的容器时 `metadata` 为空，找出多个候选但无法唯一选择时会报错。选定的 ID11 交给 [OAMD 解析器](../src/oamd/README.md)展开，须能成功解析。重建只计算对象波形，位置和对象增益交给使用方。固定 15 个全频段槽与 1 路 LFE 不取决于输出设备或导出轨道布局。
 
 ## 会话与顺序
 

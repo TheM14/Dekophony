@@ -1,13 +1,13 @@
 # EMDF Parser
 
-`emdf_parser` 从一段内存中定位 EMDF 容器，解析目录并提取载荷。它保留每个载荷的 ID、起始位、字节数、采样偏移和可选组号。解析器不解释载荷内容。将 ID11 和 ID14 配对、检查嵌套和处理多个候选容器的规则由 [JOC Rebuilder](../joc_rebuilder/bitstream/joc_container.cpp) 维护。
+`emdf_parser` 从一段内存中定位 EMDF 容器，解析目录并提取载荷。它保留每个载荷的 ID、起始位、字节数、采样偏移和可选组号。解析器不解释载荷内容。将 ID11 和 ID14 配对、检查嵌套和处理多个候选容器的规则由 [JOC Rebuilder](../../src/joc_rebuilder/bitstream/joc_container.cpp) 维护。
 
 ## 独立构建
 
 需要 CMake 3.20 以上、C++20 编译器和仓库公共头文件。从仓库根目录执行以下命令。
 
 ```sh
-cmake -S src/emdf -B build/emdf -DCMAKE_BUILD_TYPE=Release
+cmake -S module/emdf -B build/emdf -DCMAKE_BUILD_TYPE=Release
 cmake --build build/emdf --config Release
 ctest --test-dir build/emdf -C Release --output-on-failure
 ```
@@ -32,4 +32,4 @@ bool extract(const std::uint8_t* data, std::size_t size, std::size_t start_bit,
 - 当前接受 `version = 0`、`key_id = 0` 的容器，载荷容量沿用 [`JOC_MAX_EMDF_PAYLOADS`](../../include/joc_core.h) 的 16 项上限。没有 JOC 重建器或音频解码器的链接依赖。
 - `parse_at` 和 `extract_payload_bytes` 返回 [`Status`](../../include/joc/status.h)，可检查错误码、阶段和消息。`find` 未找到指定 ID 时返回空指针。
 
-[接口定义](emdf_parser.h)和[独立测试](../../tests/test_emdf_parser.cpp)覆盖位偏移、长度检查与载荷提取。提取 ID11 后可直接传给 [OAMD Parser](../oamd/README.md)。
+[接口说明](docs/emdf-parser.md)列出解析顺序和字段单位。[公共头文件](include/emdf_parser.h)与[独立测试](tests/test_emdf_parser.cpp)给出各入口的用法。提取 ID11 后可直接传给 [OAMD Parser](../../src/oamd/README.md)。

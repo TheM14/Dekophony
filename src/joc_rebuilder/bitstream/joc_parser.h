@@ -8,7 +8,7 @@
 
 #include "eac3_decoder/eac3_reader.h"
 #include "joc_core.h"
-#include "emdf/emdf_parser.h"
+#include "emdf_parser.h"
 #include "foundation/status.h"
 #include "oamd/oamd_parser.h"
 

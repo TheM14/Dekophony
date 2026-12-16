@@ -35,6 +35,14 @@ function(joc_use_utf8_paths target)
     endif()
 endfunction()
 
+# Export only the module's public headers. Its src/ stays private to the target.
+function(joc_module target)
+    joc_component(${target})
+    target_include_directories(${target}
+        PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
+        PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+endfunction()
+
 function(joc_component target)
     joc_native_settings(${target})
     target_include_directories(${target}

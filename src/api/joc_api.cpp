@@ -5,7 +5,7 @@
 #include <string>
 
 #include "eac3_decoder/eac3_reader.h"
-#include "emdf/emdf_parser.h"
+#include "emdf_parser.h"
 #include "foundation/status.h"
 #include "joc_rebuilder/bitstream/joc_parser.h"
 
