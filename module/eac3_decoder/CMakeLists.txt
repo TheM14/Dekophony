@@ -5,13 +5,14 @@ if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
     enable_testing()
 endif()
 include(../../cmake/JocNative.cmake)
+include(cmake/SyncframeReader.cmake)
 
 add_library(eac3_decoder STATIC
     src/file_input.cpp
     src/ffmpeg/process.cpp
+    $<TARGET_OBJECTS:joc_eac3_reader>
 )
 joc_module(eac3_decoder)
-joc_use_eac3_reader(eac3_decoder)
 joc_use_utf8_paths(eac3_decoder)
 
 if(JOC_BUILD_TESTS)

@@ -6,7 +6,9 @@
 
 文件前端取得一条从开头开始的 E-AC-3 基本流。该流有两个用途。Decoder 负责还原作为载体的声音，Rebuilder 从同一条流中读取 JOC 和对象元数据。二者按同一音频帧号会合。输入含独立和依赖子流时，一个音频帧可以有多个同步帧，两个同步帧也可能只对应 1536 个采样。分组规则见[重建接口](../../joc_rebuilder/docs/joc-rebuilder.md)。
 
-Decoder 内部的[同步帧读取器](../src/eac3_reader.cpp)从连续字节中切出 AC-3 和 E-AC-3 同步帧，解析帧长、子流标识和声道配置。读取器从 0 开始编号。在当前组内再次遇到相同的 `(codec, strmtyp, substreamid)` 时，新同步帧开始下一组，音频帧号加一。[文件读取](../src/file_input.h)、Trim 探测、元数据报告与 Rebuilder 共用这个帧号。读取器只跨输入块保存子流标识，调用方必须在下次追加字节前消费当前同步帧的借用数据。两者均可在 PCM 解码后端启动前完成这些工作。替换后端时只需遵循下述 PCM 契约，无需实现读取器的内部接口。
+[同步帧读取接口](../include/joc/eac3_reader.h)的[实现](../src/eac3_reader.cpp)从连续字节中切出 AC-3 和 E-AC-3 同步帧，解析帧长、子流标识和声道配置。读取器从 0 开始编号。在当前组内再次遇到相同的 `(codec, strmtyp, substreamid)` 时，新同步帧开始下一组，音频帧号加一。[文件读取](../src/file_input.h)、Trim 探测、元数据报告与 Rebuilder 共用这个帧号。
+
+`joc::eac3::FrameReader` 可在 PCM 后端启动前使用。用 `push` 追加字节，循环调用 `next` 取出同步帧。`Ok` 表示取到一帧，`End` 表示当前没有完整帧，`Fail` 时从 `error()` 和 `error_message()` 读取错误。输入结束后调用 `finish()` 并继续读取，末尾残帧此时会报错。`Frame::data` 借用读取器的缓冲区，请在下一次 `push` 或销毁读取器前消费。该头文件与 `joc/eac3_decoder.h` 分离，替换 PCM 后端只需遵循下述 PCM 契约。
 
 当前公开接口是 C++20 源码接口，供同一工具链下编译链接。头文件不需要媒体库头文件。原有 `joc_task_execute`、`joc_stream_push` 等 C ABI 继续可用。
 

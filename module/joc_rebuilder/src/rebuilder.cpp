@@ -4,7 +4,7 @@
 #include <deque>
 #include <utility>
 
-#include "eac3_reader.h"
+#include "joc/eac3_reader.h"
 #include "foundation/stages.h"
 #include "bitstream/joc_parser.h"
 #include "kernel_adapter.h"

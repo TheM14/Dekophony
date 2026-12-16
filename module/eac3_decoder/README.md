@@ -2,7 +2,7 @@
 
 **目前没有自主实现 E-AC-3 解码算法。** [Decoder 公共接口](include/joc/eac3_decoder.h)的占位实现封装 FFmpeg 命令行，解出基础多声道音频，再按帧返回内存中的 PCM。
 
-本组件还提供内部的[同步帧读取器](src/eac3_reader.h)，供文件任务和 JOC Rebuilder 复用。它识别 AC-3 与 E-AC-3 的帧边界，读取子流标识和声道配置，并给同一音频帧内的所有子流分配相同的帧号。此步骤无需启动 FFmpeg。JOC 矩阵解析和对象重建由 [JOC Rebuilder](../joc_rebuilder/README.md) 负责。
+本组件还提供独立的[同步帧读取器](include/joc/eac3_reader.h)，供文件任务和 JOC Rebuilder 复用。它识别 AC-3 与 E-AC-3 的帧边界，读取子流标识和声道配置，并给同一音频帧内的所有子流分配相同的帧号。此步骤无需启动 FFmpeg。JOC 矩阵解析和对象重建由 [JOC Rebuilder](../joc_rebuilder/README.md) 负责。
 
 - 输入为从头开始的裸码流路径、预计的总音频帧数和核心布局。容器由文件前端先提取第一条音轨。[进程调用](src/ffmpeg/process.cpp)只供本组件的解封装和 FFmpeg 解码使用。实际项目用码流分组计数和 Rebuilder 识别的布局。
 - 输出为 48 kHz、每声道 1536 个采样的交错 float32 帧，带起始采样编号和布局。六声道显式指定 `-ac 6`，八声道保留原顺序。完整命令、声道表、错误及替换步骤见[接口说明](docs/eac3-decoder.md)。

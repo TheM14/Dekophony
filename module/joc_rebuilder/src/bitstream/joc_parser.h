@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "eac3_reader.h"
+#include "joc/eac3_reader.h"
 #include "joc_core.h"
 #include "emdf_parser.h"
 #include "foundation/status.h"

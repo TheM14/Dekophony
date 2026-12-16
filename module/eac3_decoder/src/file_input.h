@@ -3,7 +3,7 @@
 #include <fstream>
 #include <vector>
 
-#include "eac3_reader.h"
+#include "joc/eac3_reader.h"
 #include "joc/eac3_decoder.h"
 
 namespace joc::decoder {

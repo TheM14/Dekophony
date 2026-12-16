@@ -27,7 +27,7 @@
 #endif
 
 #include "joc/atmos_master_exporter.h"
-#include "eac3_reader.h"
+#include "joc/eac3_reader.h"
 #include "file_input.h"
 #include "foundation/mini_json.h"
 #include "foundation/sha256.h"

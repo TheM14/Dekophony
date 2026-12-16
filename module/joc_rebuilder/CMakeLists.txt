@@ -5,6 +5,7 @@ if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
     enable_testing()
 endif()
 include(../../cmake/JocNative.cmake)
+include(../eac3_decoder/cmake/SyncframeReader.cmake)
 find_package(Threads REQUIRED)
 if(NOT TARGET emdf_parser)
     add_subdirectory(../emdf emdf)
@@ -23,8 +24,7 @@ add_library(joc_rebuilder_objects OBJECT
     src/bitstream/joc_parser.cpp
 )
 joc_module(joc_rebuilder_objects)
-target_include_directories(joc_rebuilder_objects PRIVATE ../eac3_decoder/src)
-target_link_libraries(joc_rebuilder_objects PRIVATE emdf_parser oamd_parser)
+target_link_libraries(joc_rebuilder_objects PRIVATE joc_eac3_reader emdf_parser oamd_parser)
 target_compile_definitions(joc_rebuilder_objects PRIVATE EJOC_STATIC)
 
 # Only the kernel needs two compilations. The original shared ABI exports
@@ -34,11 +34,11 @@ if(MSVC)
 endif()
 add_library(joc_rebuilder STATIC src/reconstruction_kernel.cpp
     $<TARGET_OBJECTS:joc_rebuilder_objects>
+    $<TARGET_OBJECTS:joc_eac3_reader>
     $<TARGET_OBJECTS:emdf_parser_objects>
     $<TARGET_OBJECTS:oamd_parser_objects>
 )
 joc_module(joc_rebuilder)
-joc_use_eac3_reader(joc_rebuilder)
 target_compile_definitions(joc_rebuilder PRIVATE EJOC_STATIC)
 target_link_libraries(joc_rebuilder PUBLIC Threads::Threads)
 

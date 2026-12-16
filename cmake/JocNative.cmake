@@ -23,11 +23,6 @@ function(joc_use_shared_object target name source)
     target_sources(${target} PRIVATE $<TARGET_OBJECTS:${name}>)
 endfunction()
 
-# The rebuilder needs syncframes even when its PCM comes from another backend.
-function(joc_use_eac3_reader target)
-    joc_use_shared_object(${target} joc_eac3_reader module/eac3_decoder/src/eac3_reader.cpp)
-endfunction()
-
 function(joc_use_utf8_paths target)
     joc_use_shared_object(${target} joc_fs_utf8 core/foundation/fs_utf8.cpp)
     if(WIN32)

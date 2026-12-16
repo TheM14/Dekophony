@@ -4,7 +4,7 @@
 #include <cstring>
 #include <string>
 
-#include "eac3_reader.h"
+#include "joc/eac3_reader.h"
 #include "emdf_parser.h"
 #include "foundation/status.h"
 #include "bitstream/joc_parser.h"
