@@ -20,14 +20,14 @@ namespace {
 namespace fs = std::filesystem;
 static_assert(sizeof(float) == 4 && std::endian::native == std::endian::little);
 
-std::string reference(const std::string& explicit_path) {
+std::string ffmpeg_command(const std::string& explicit_path) {
     if (!explicit_path.empty()) { return explicit_path; }
     const char* env = std::getenv("FFMPEG");
     return env && *env ? env : "ffmpeg";
 }
 
-Status check_executable(const std::string& executable) {
-    const auto name = reference(executable);
+Status check_ffmpeg_executable(const std::string& executable) {
+    const auto name = ffmpeg_command(executable);
     if (!fs_utf8::find_executable(name).empty()) { return Status::success(); }
     return Status::fail(JOC_ERR_LIBRARY_MISSING, "ffmpeg_path",
                         "ffmpeg not found: '" + name +
@@ -35,7 +35,7 @@ Status check_executable(const std::string& executable) {
 }
 
 // Own only a directory we created exclusively. Never reuse a stale file.
-Status create_directory(const std::string& work_dir, std::string& result) {
+Status create_private_directory(const std::string& work_dir, std::string& result) {
     const auto base = fs_utf8::to_path(work_dir.empty() ? fs_utf8::temp_directory() : work_dir);
     std::error_code ec;
     fs::create_directories(base, ec);
@@ -54,7 +54,7 @@ Status create_directory(const std::string& work_dir, std::string& result) {
                         "cannot create a private temporary directory in " + fs_utf8::from_path(base));
 }
 
-void cleanup(std::string& directory, const char* name) {
+void remove_temporary_input(std::string& directory, const char* name) {
     if (directory.empty()) { return; }
     const auto dir = fs_utf8::to_path(directory);
     std::error_code ignored;
@@ -72,9 +72,9 @@ Status validate_request(const DecodeRequest& request) {
 }
 
 // Shared file transport for the placeholder and the pre-decoded PCM source.
-class PcmReader final : public Decoder {
+class CorePcmFileReader final : public Decoder {
 public:
-    explicit PcmReader(std::string path = {}) : path_(std::move(path)) {}
+    explicit CorePcmFileReader(std::string path = {}) : path_(std::move(path)) {}
 
     Status open(const DecodeRequest& request) override {
         close();
@@ -83,20 +83,23 @@ public:
         return open_file(path_, request);
     }
 
-    Status open_file(const std::string& path, const DecodeRequest& request, bool decoded = false) {
-        const auto bytes = audio::channels(request.layout) * audio::kFrameSamples * sizeof(float);
+    Status open_file(const std::string& path, const DecodeRequest& request,
+                     bool require_full_stream = false) {
+        const auto frame_bytes = audio::channels(request.layout) * audio::kFrameSamples * sizeof(float);
         std::error_code ec;
-        const auto length = fs_utf8::file_size(path, ec);
+        const auto file_bytes = fs_utf8::file_size(path, ec);
         if (ec) {
             return Status::fail(JOC_ERR_INPUT_NOT_FOUND, "bed_path", "cannot read PCM: " + path);
         }
-        const auto wanted = request.frame_limit ? std::min(request.frame_limit, request.frame_count)
-                                                : request.frame_count;
+        const auto requested_frames = request.frame_limit
+            ? std::min(request.frame_limit, request.frame_count)
+            : request.frame_count;
         // A caller using --bed with --duration may have supplied only the prefix.
         // The decoder itself must always have produced a complete stream.
-        const auto available = length / bytes;
-        if (length % bytes || available < wanted || available > request.frame_count ||
-            (decoded && available != request.frame_count)) {
+        const auto available_frames = file_bytes / frame_bytes;
+        if (file_bytes % frame_bytes || available_frames < requested_frames ||
+            available_frames > request.frame_count ||
+            (require_full_stream && available_frames != request.frame_count)) {
             return Status::fail(JOC_ERR_INPUT_FORMAT, "bed_path",
                                 "core PCM length does not match " +
                                 std::to_string(request.frame_count) + " frames of " +
@@ -106,7 +109,7 @@ public:
         if (!file_) {
             return Status::fail(JOC_ERR_INPUT_NOT_FOUND, "bed_path", "cannot open PCM: " + path);
         }
-        frames_ = wanted;
+        frames_to_read_ = requested_frames;
         layout_ = request.layout;
         return Status::success();
     }
@@ -116,31 +119,31 @@ public:
         if (!file_.is_open()) {
             return Status::fail(JOC_ERR_STATE, "decode", "no open core PCM session");
         }
-        if (index_ == frames_) {
+        if (frame_index_ == frames_to_read_) {
             eof = true;
             return Status::success();
         }
         frame.interleaved.resize(audio::channels(layout_) * audio::kFrameSamples);
-        const auto bytes = static_cast<std::streamsize>(frame.interleaved.size() * sizeof(float));
-        if (!file_.read(reinterpret_cast<char*>(frame.interleaved.data()), bytes)) {
+        const auto frame_bytes = static_cast<std::streamsize>(frame.interleaved.size() * sizeof(float));
+        if (!file_.read(reinterpret_cast<char*>(frame.interleaved.data()), frame_bytes)) {
             close();
             return Status::fail(JOC_ERR_INPUT_FORMAT, "decode", "incomplete core PCM frame");
         }
         frame.layout = layout_;
         frame.sample_rate = audio::kSampleRate;
-        frame.pts_samples = index_++ * audio::kFrameSamples;
+        frame.pts_samples = frame_index_++ * audio::kFrameSamples;
         return Status::success();
     }
 
     void close() override {
         if (file_.is_open()) { file_.close(); }
-        index_ = frames_ = 0;
+        frame_index_ = frames_to_read_ = 0;
     }
 
 private:
     std::ifstream file_;
     std::string path_;
-    std::uint64_t index_ = 0, frames_ = 0;
+    std::uint64_t frame_index_ = 0, frames_to_read_ = 0;
     audio::CoreLayout layout_ = audio::CoreLayout::Unknown;
 };
 
@@ -149,7 +152,7 @@ public:
     FfmpegDecoder(std::string executable, std::string work_dir)
         : executable_(std::move(executable)), work_dir_(std::move(work_dir)) {}
     ~FfmpegDecoder() override { close(); }
-    Status check() const override { return check_executable(executable_); }
+    Status check() const override { return check_ffmpeg_executable(executable_); }
 
     Status open(const DecodeRequest& request) override {
         close();
@@ -160,10 +163,10 @@ public:
         }
         status = check();
         if (!status.ok()) { return status; }
-        status = create_directory(work_dir_, temp_dir_);
+        status = create_private_directory(work_dir_, temp_dir_);
         if (!status.ok()) { return status; }
         const auto path = fs_utf8::from_path(fs_utf8::to_path(temp_dir_) / "core_f32le.raw");
-        std::vector<std::string> args = {fs_utf8::find_executable(reference(executable_)),
+        std::vector<std::string> args = {fs_utf8::find_executable(ffmpeg_command(executable_)),
                                          "-hide_banner", "-loglevel", "error"};
         if (request.target_level != 0) {
             args.insert(args.end(), {"-target_level", std::to_string(request.target_level)});
@@ -191,12 +194,12 @@ public:
     Status read(audio::CorePcmFrame& frame, bool& eof) override { return reader_.read(frame, eof); }
     void close() override {
         reader_.close();
-        cleanup(temp_dir_, "core_f32le.raw");
+        remove_temporary_input(temp_dir_, "core_f32le.raw");
     }
 
 private:
     std::string executable_, work_dir_, temp_dir_;
-    PcmReader reader_;
+    CorePcmFileReader reader_;
 };
 
 }  // namespace
@@ -210,7 +213,7 @@ std::unique_ptr<Decoder> make_default_decoder() {
 }
 
 std::unique_ptr<Decoder> make_pcm_reader(std::string path) {
-    return std::make_unique<PcmReader>(std::move(path));
+    return std::make_unique<CorePcmFileReader>(std::move(path));
 }
 
 SyncframeFile::SyncframeFile(const std::string& path)
@@ -260,21 +263,21 @@ ElementaryFile::ElementaryFile(const char* path, const char* executable, const c
     elementary_ = ext == ".ec3" || ext == ".eac3";
 }
 
-ElementaryFile::~ElementaryFile() { cleanup(temp_dir_, "input.eac3"); }
+ElementaryFile::~ElementaryFile() { remove_temporary_input(temp_dir_, "input.eac3"); }
 
 Status ElementaryFile::check() const {
-    return elementary_ ? Status::success() : check_executable(executable_);
+    return elementary_ ? Status::success() : check_ffmpeg_executable(executable_);
 }
 
 Status ElementaryFile::prepare() {
     if (elementary_) { return Status::success(); }
     auto status = check();
     if (!status.ok()) { return status; }
-    status = create_directory(work_dir_, temp_dir_);
+    status = create_private_directory(work_dir_, temp_dir_);
     if (!status.ok()) { return status; }
     path_ = fs_utf8::from_path(fs_utf8::to_path(temp_dir_) / "input.eac3");
     ProcessResult result;
-    status = run_process({fs_utf8::find_executable(reference(executable_)),
+    status = run_process({fs_utf8::find_executable(ffmpeg_command(executable_)),
                               "-hide_banner", "-loglevel", "error", "-y", "-i", input_,
                               "-map", "0:a:0", "-vn", "-c:a", "copy", "-f", "eac3", path_},
                              &result);
