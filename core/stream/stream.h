@@ -7,7 +7,8 @@
 #include <string>
 #include <vector>
 
-#include "dekophony/multichannel_pcm.h"
+#include "dekophony_multichannel_pcm.h"
+#include "dekophony/object_audio_abi.h"
 #include "dekophony/rebuilder.h"
 #include "foundation/status.h"
 #include "binaural_backend.h"
@@ -114,7 +115,10 @@ private:
     std::uint32_t core_input_channels_ = 0;
     std::vector<float> pending_core_pcm_;
     std::size_t core_read_offset_ = 0;
-    multichannel::PcmSource pcm_input_;
+    std::unique_ptr<dekophony_pcm_source, decltype(&dekophony_multichannel_pcm_destroy)>
+        pcm_input_{nullptr, dekophony_multichannel_pcm_destroy};
+    std::uint32_t pcm_channels_ = 0;
+    audio::abi::FrameReader pcm_reader_;
     std::vector<float> pending_objects16_;
     std::size_t objects16_read_offset_ = 0;
     std::vector<float> padded_planes_;  // Scratch for short frames and fixed-width output.

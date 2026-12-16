@@ -75,3 +75,9 @@ dekophony input.wav --binaural --personalized-headphone model.personalized_headp
 旧 WAV 工具的 `--layout`、`--model`、`--mode`、`--filterbank`、`--tail-seconds`、`--list-layouts` 仍可作为 `--input-layout`、`--personalized-headphone`、`--binaural-mode`、`--rosella-filterbank`、`--binaural-tail-seconds`、`--list-input-layouts` 的别名。原脚本可将程序名换成 `dekophony`。如需指定模型或成品位置，建议显式传入路径。
 
 这条路径跳过基础解码和 JOC 重建，直接将内存中的对象帧送入渲染器。它只输出 WAV，不生成 OAMD 二进制载荷、母版或文件任务 JSON 报告。`--bed` 仅用于给 JOC 码流提供对齐的基础 PCM。当前 WAV 入口整段读取文件，长节目和高声道数输出需要相应的内存。
+
+## 共享库 C ABI v1
+
+[共享库接口](../include/dekophony_multichannel_pcm.h)使用 `dekophony_multichannel_pcm_` 前缀。核对 `abi_version()` 后用 `layout(index, &channels)` 从零枚举到空指针，返回静态布局名。`create` 接收布局名、通道数、增益 dB 和可选的非 LFE 坐标数组。按输入顺序提供每个全频声道的坐标，采用布局默认值时传空指针及零项。
+
+`push` 的采样数按每声道计算，返回后可复用输入缓冲区。`ready` 为真时调用 `pull`，返回[对象音频 C ABI v1](../../../docs/object-audio-abi.md)帧。帧内指针在下一次 `pull`、`reset` 或 `destroy` 前有效。末尾先 `finish` 再取完全部帧。短尾帧保留原长，核心的兼容输出路径单独补零。复位后从采样 0 重启，最后由 `destroy` 释放会话。失败时用 `last_error(&stage)` 读取本线程的消息和阶段名。

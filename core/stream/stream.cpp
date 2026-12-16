@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "foundation/status.h"
+#include "foundation/module_client.h"
 #include "speaker_backend.h"
 
 namespace dekophony::stream {
@@ -29,7 +30,8 @@ void Stream::reset_state() {
     core_input_channels_ = 0;
     pending_core_pcm_.clear();
     core_read_offset_ = 0;
-    pcm_input_ = {};
+    pcm_input_.reset();
+    pcm_channels_ = 0;
     pending_objects16_.clear();
     objects16_read_offset_ = 0;
     output_.clear();
@@ -66,7 +68,7 @@ Status Stream::create(const Config& config) {
                             "objects16 input with objects16 output would do nothing");
     }
     if (config_.input == DEKOPHONY_STREAM_IN_PCM_LAYOUT && !config_.pcm_layout.empty() &&
-        config_.pcm_layout != "auto" && !multichannel::find_layout(config_.pcm_layout)) {
+        config_.pcm_layout != "auto" && !dekophony_multichannel_pcm_channels(config_.pcm_layout.c_str())) {
         return Status::fail(DEKOPHONY_ERR_INVALID_CONFIG, stage::kMultichannelPcm,
                             "unknown PCM layout: " + config_.pcm_layout);
     }
@@ -211,18 +213,23 @@ Status Stream::push_pcm_layout(const float* interleaved, std::size_t samples,
         return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kMultichannelPcm,
                             "PCM channel count is required");
     }
-    if (!pcm_input_.layout()) {
-        multichannel::Options options;
-        options.layout = config_.pcm_layout;
-        options.channels = channels;
-        options.gain_db = config_.gain_db;
-        const auto configured = pcm_input_.open(options);
+    if (!pcm_input_) {
+        if (dekophony_multichannel_pcm_abi_version() != DEKOPHONY_MULTICHANNEL_PCM_ABI_VERSION) {
+            return Status::fail(DEKOPHONY_ERR_NOT_SUPPORTED, stage::kMultichannelPcm, "PCM ABI version mismatch");
+        }
+        dekophony_pcm_source* source = nullptr;
+        auto configured = module_status(dekophony_multichannel_pcm_create(
+            config_.pcm_layout.c_str(), channels, config_.gain_db, nullptr, 0, &source),
+            dekophony_multichannel_pcm_last_error);
         if (!configured.ok()) { return configured; }
-    } else if (pcm_input_.layout()->channels.size() != channels) {
+        pcm_input_.reset(source);
+        pcm_channels_ = channels;
+    } else if (pcm_channels_ != channels) {
         return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kMultichannelPcm,
                             "PCM channel count changed mid-stream");
     }
-    const auto status = pcm_input_.push({interleaved, samples * channels});
+    const auto status = module_status(dekophony_multichannel_pcm_push(pcm_input_.get(), interleaved, samples),
+                                      dekophony_multichannel_pcm_last_error);
     if (!status.ok()) {
         return status;
     }
@@ -233,23 +240,29 @@ Status Stream::push_pcm_layout(const float* interleaved, std::size_t samples,
 }
 
 Status Stream::process_pcm_layout_frames(bool drain_all) {
-    if (drain_all && pcm_input_.layout()) {
-        const auto finished = pcm_input_.finish();
+    if (!pcm_input_) { return Status::success(); }
+    if (drain_all) {
+        const auto finished = module_status(dekophony_multichannel_pcm_finish(pcm_input_.get()),
+                                            dekophony_multichannel_pcm_last_error);
         if (!finished.ok()) { return finished; }
     }
-    while (pcm_input_.ready()) {
+    while (dekophony_multichannel_pcm_ready(pcm_input_.get())) {
         if (!drain_all && buffered_samples() >= kMaxRenderAheadSamples) { break; }
-        const auto frame = pcm_input_.pull(object_frame_);
-        if (!frame.ok()) { return frame; }
-        const auto input_samples = object_frame_.frame_samples;
-        // A C stream exposes whole blocks. Its metadata offset may land in
-        // the silent part of the last block, even for a single short input.
+        dekophony_object_frame input{};
+        const auto status = module_status(dekophony_multichannel_pcm_pull(pcm_input_.get(), &input),
+                                          dekophony_multichannel_pcm_last_error);
+        if (!status.ok()) { return status; }
+        audio::ObjectAudioFrameView frame;
+        const auto code = pcm_reader_.read(&input, frame);
+        if (code != DEKOPHONY_OK) { return Status::fail(code, stage::kMultichannelPcm, "invalid PCM frame"); }
+        const auto input_samples = frame.frame_samples;
+        // Padding belongs to legacy stream output. Never modify the borrowed source.
         if ((speaker_ || headphones_) && input_samples < kFrameSamples) {
-            pad_object_planes(object_frame_.view(), object_frame_.object_count + 1u, padded_planes_);
-            object_frame_.pcm_planar.swap(padded_planes_);
-            object_frame_.frame_samples = DEKOPHONY_FRAME_SAMPLES;
+            pad_object_planes(frame, frame.object_count + 1u, padded_planes_);
+            frame.pcm_planar = padded_planes_;
+            frame.frame_samples = DEKOPHONY_FRAME_SAMPLES;
         }
-        const auto rendered = render_object_frame(object_frame_.view());
+        const auto rendered = render_object_frame(frame);
         if (!rendered.ok()) { return rendered; }
         ++info_.frames_in;
         info_.samples_in += input_samples;

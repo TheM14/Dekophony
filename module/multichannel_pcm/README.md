@@ -50,3 +50,5 @@ int main() {
 - [接口与分块规则](docs/multichannel-pcm.md)涵盖布局、坐标、首帧与尾帧、C 流接口和主 CLI 的 WAV 入口。
 - [数学说明](docs/multichannel-pcm-math.md)推导声道置换、坐标量化与帧时间。
 - [公共头文件](include/dekophony/multichannel_pcm.h)和[独立测试](tests/test_multichannel_pcm.cpp)给出完整的调用约定和示例。
+
+独立共享库目标 `dekophony_multichannel_pcm` 通过 [C 入口](include/dekophony_multichannel_pcm.h)接收交错 float32，交付[只读对象帧](../../docs/object-audio-abi.md)。静态 C++ 目标仍为 `multichannel_pcm`。详见[调用顺序与缓冲区有效期](docs/multichannel-pcm.md)。

@@ -104,7 +104,7 @@ set(DEKOPHONY_CORE_TARGETS dekophony_core)
 if(DEKOPHONY_BUILD_TESTS OR DEKOPHONY_BUILD_DEVTOOLS)
     add_library(dekophony_core_impl STATIC ${DEKOPHONY_INTERNAL_SOURCES})
     target_include_directories(dekophony_core_impl PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
-    target_link_libraries(dekophony_core_impl PUBLIC joc_rebuilder eac3_decoder multichannel_pcm
+    target_link_libraries(dekophony_core_impl PUBLIC joc_rebuilder eac3_decoder dekophony_multichannel_pcm
         dekophony_equal_power dekophony_rosella dekophony_atmos_master Threads::Threads)
     target_compile_definitions(dekophony_core_impl PUBLIC EJOC_STATIC)
     list(APPEND DEKOPHONY_CORE_TARGETS dekophony_core_impl)
@@ -127,7 +127,7 @@ target_include_directories(dekophony_core
 target_include_directories(dekophony_core PRIVATE
     module/joc_rebuilder/include)
 target_compile_definitions(dekophony_core PRIVATE DEKOPHONY_BUILD_DLL)
-target_link_libraries(dekophony_core PRIVATE Threads::Threads eac3_decoder emdf_parser oamd_parser multichannel_pcm
+target_link_libraries(dekophony_core PRIVATE Threads::Threads eac3_decoder emdf_parser oamd_parser dekophony_multichannel_pcm
     dekophony_equal_power dekophony_rosella dekophony_atmos_master)
 set_target_properties(dekophony_core PROPERTIES
     OUTPUT_NAME "dekophony_core"

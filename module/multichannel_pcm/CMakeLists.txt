@@ -8,6 +8,7 @@ include(../../cmake/DekophonyNative.cmake)
 
 add_library(multichannel_pcm STATIC src/pcm_source.cpp src/channel_layout.cpp)
 dekophony_module(multichannel_pcm)
+dekophony_shared_module(dekophony_multichannel_pcm multichannel_pcm src/pcm_api.cpp)
 
 if(DEKOPHONY_BUILD_TESTS)
     add_executable(multichannel_pcm_tests tests/test_multichannel_pcm.cpp)

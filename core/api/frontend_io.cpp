@@ -7,7 +7,7 @@
 #include <string>
 
 #include "atmos_backend.h"
-#include "dekophony/multichannel_pcm.h"
+#include "dekophony_multichannel_pcm.h"
 #include "foundation/status.h"
 #include "task/wav_writer.h"
 
@@ -41,12 +41,10 @@ dekophony_error DEKOPHONY_CALL dekophony_frontend_damf_path(
 
 const char* DEKOPHONY_CALL dekophony_frontend_pcm_layout(
     std::uint32_t index, std::size_t* name_size, std::uint32_t* channels) {
-    const auto layouts = dekophony::multichannel::layouts();
-    if (!name_size || !channels || index >= layouts.size()) { return nullptr; }
-    const auto& layout = layouts[index];
-    *name_size = layout.name.size();
-    *channels = static_cast<std::uint32_t>(layout.channels.size());
-    return layout.name.data();
+    if (!name_size || !channels) { return nullptr; }
+    const auto* name = dekophony_multichannel_pcm_layout(index, channels);
+    if (name) { *name_size = std::strlen(name); }
+    return name;
 }
 
 dekophony_error DEKOPHONY_CALL dekophony_frontend_write_wav(
