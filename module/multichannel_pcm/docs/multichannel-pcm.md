@@ -1,6 +1,6 @@
 # Multichannel PCM Source 接口
 
-[模块 README](../src/multichannel_pcm/README.md) · [C++20 头文件](../include/joc/multichannel_pcm.h) · [数学说明](multichannel-pcm-math.md) · [对象音频模型](object-audio.md)
+[模块 README](../README.md) · [C++20 头文件](../include/joc/multichannel_pcm.h) · [数学说明](multichannel-pcm-math.md) · [对象音频模型](../../../docs/object-audio.md)
 
 `joc::multichannel::PcmSource` 接收已经解码的多声道 PCM。输入布局决定每列声音所在的位置，目标设备由后续渲染器选择。与 JOC 载体不同，这里的 PCM 已经是各扬声器声道的节目内容，调用方无需提供同步帧、JOC 参数或 OAMD 载荷。
 
@@ -45,15 +45,15 @@ options.positions = {{-1, 1, 0}, {1, 1, 0}, {0, 1, 0},
 
 `pcm_planar` 由上表的各个平面依次拼接。`pts_samples` 是每声道起始采样编号，按实际 `frame_samples` 递增。`outer_offset` 和 `object_delay_samples` 均为 0。
 
-首帧的 `metadata` 是一个 `Scene`，含一个从采样 0 立即生效的块。全频段对象使用 `kDynamic` 表达显式坐标，坐标在本段节目中保持固定。增益为 4096（单位增益），尺寸、发散和斜坡时长为零。其他属性沿用[公共默认值](object-audio.md)。后续帧省略 `metadata`，使用方继续沿用首帧场景。
+首帧的 `metadata` 是一个 `Scene`，含一个从采样 0 立即生效的块。全频段对象使用 `kDynamic` 表达显式坐标，坐标在本段节目中保持固定。增益为 4096（单位增益），尺寸、发散和斜坡时长为零。其他属性沿用[公共默认值](../../../docs/object-audio.md)。后续帧省略 `metadata`，使用方继续沿用首帧场景。
 
 有 LFE 时，`Scene::objects` 先声明一个 `kBed` 类型、标签为 `kLfe` 的对象，再声明全频段对象。2.0 仍保留静音平面 0，场景只声明两个定位对象。使用 `audio::object_indices(scene)` 取得全频段对象的声明下标，避免把平面号直接当作声明下标。
 
 ## 现有入口的适配
 
-- [C 流接口](../include/joc_stream.h)选择 `JOC_STREAM_IN_PCM_LAYOUT`。`pcm_layout` 描述输入，`speaker_layout_name` 描述扬声器输出。每次推送填写 `channels`、`sample_rate = 48000` 和每声道的 `sample_count`。`consumed_samples` 计入本次已接收但尚未组成整帧的采样。自定义位置目前通过 C++ 接口提供。
-- [流适配层](../src/stream/stream.cpp)将短尾帧的各平面补至 1536 点再交给[扬声器渲染器](speaker-renderer.md)，因此元数据偏移可以落在补零段。[Rosella 双耳渲染器](rosella-binaural.md)使用实际平面数，C 流同样补齐尾帧。`JOC_STREAM_OUT_PCM_OBJECTS16` 按固定的 `[16][1536]` 适配，未用平面和尾帧余量补零。`samples_in` 在排空后只计真实输入。固定 PCM 位置的两项默认元数据延迟均为 0，显式非零配置仍生效。
-- 开启 `JOC_BUILD_TESTS` 或 `JOC_BUILD_DEVTOOLS` 时，根工程可构建 [`joc_multichannel`](../src/cli/multichannel/joc_multichannel.cpp)。此 WAV 工具通过同一条流路径调用 Rosella Binaural Renderer，需要 `.personalized_headphone` 模型。非 48 kHz 文件的[重采样](../src/cli/multichannel/pcm_resampler.cpp)由该工具完成，核心库和 PCM 音源均不包含 WAV 输入适配代码。
+- [C 流接口](../../../include/joc_stream.h)选择 `JOC_STREAM_IN_PCM_LAYOUT`。`pcm_layout` 描述输入，`speaker_layout_name` 描述扬声器输出。每次推送填写 `channels`、`sample_rate = 48000` 和每声道的 `sample_count`。`consumed_samples` 计入本次已接收但尚未组成整帧的采样。自定义位置目前通过 C++ 接口提供。
+- [流适配层](../../../src/stream/stream.cpp)将短尾帧的各平面补至 1536 点再交给[扬声器渲染器](../../../docs/speaker-renderer.md)，因此元数据偏移可以落在补零段。[Rosella 双耳渲染器](../../../docs/rosella-binaural.md)使用实际平面数，C 流同样补齐尾帧。`JOC_STREAM_OUT_PCM_OBJECTS16` 按固定的 `[16][1536]` 适配，未用平面和尾帧余量补零。`samples_in` 在排空后只计真实输入。固定 PCM 位置的两项默认元数据延迟均为 0，显式非零配置仍生效。
+- 开启 `JOC_BUILD_TESTS` 或 `JOC_BUILD_DEVTOOLS` 时，根工程可构建 [`joc_multichannel`](../../../src/cli/multichannel/joc_multichannel.cpp)。此 WAV 工具通过同一条流路径调用 Rosella Binaural Renderer，需要 `.personalized_headphone` 模型。非 48 kHz 文件的[重采样](../../../src/cli/multichannel/pcm_resampler.cpp)由该工具完成，核心库和 PCM 音源均不包含 WAV 输入适配代码。
 
 ```sh
 joc_multichannel input.wav --layout 5.1 --model model.personalized_headphone -o stereo.wav

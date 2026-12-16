@@ -1,6 +1,6 @@
 # 对象音频数据模型
 
-[公共头文件](../include/joc/object_audio.h) · [JOC 重建](../module/joc_rebuilder/docs/joc-rebuilder.md) · [重建数学](../module/joc_rebuilder/docs/joc-rebuilder-math.md) · [多声道 PCM 输入](multichannel-pcm.md) · [扬声器渲染](speaker-renderer.md)
+[公共头文件](../include/joc/object_audio.h) · [JOC 重建](../module/joc_rebuilder/docs/joc-rebuilder.md) · [重建数学](../module/joc_rebuilder/docs/joc-rebuilder-math.md) · [多声道 PCM 输入](../module/multichannel_pcm/docs/multichannel-pcm.md) · [扬声器渲染](speaker-renderer.md)
 
 一帧 `joc::audio::ObjectAudioFrame` 同时携带声音和对声音的描述。例如，一段脚步声只需一列随时间变化的振幅，另附“从左移到右”的位置和持续时间。此处还没有选定听音设备。存储采用值语义，PCM、声明和各个时间块都由帧拥有。拷贝会复制数据，可以移动移交所有权。`plane` 返回借用指针，修改、移动或销毁帧后要重新获取。
 

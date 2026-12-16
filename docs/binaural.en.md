@@ -28,7 +28,7 @@ A slot contains 64 samples. The choice sets the analysis and synthesis tables, h
 
 - **C++** — Link `rosella_binaural_renderer` and call `joc::rosella::create` to get a `joc::binaural::Renderer`. Submit consecutive object frames, collecting the interleaved doubles from each `render` and the final `finish`. The input plane count stays fixed within each programme. See the [example](../src/rosella_binaural_renderer/README.md).
 - **File tasks** — Set `joc_task_config.operation = JOC_OP_BINAURAL` and supply `personalized_headphone_path`. The task handles reconstruction, rendering and WAV output.
-- **Streaming** — Set `joc_stream_config.output = JOC_STREAM_OUT_BINAURAL` and supply `personalized_headphone_path`. Feed E-AC-3 and matched core PCM, fixed object planes or [multichannel PCM](multichannel-pcm.md). A pull may yield zero while the renderer is buffering. At EOF call `joc_stream_flush` and keep pulling until empty.
+- **Streaming** — Set `joc_stream_config.output = JOC_STREAM_OUT_BINAURAL` and supply `personalized_headphone_path`. Feed E-AC-3 and matched core PCM, fixed object planes or [multichannel PCM](../module/multichannel_pcm/docs/multichannel-pcm.md). A pull may yield zero while the renderer is buffering. At EOF call `joc_stream_flush` and keep pulling until empty.
 
 Both C configurations take a UTF-8 model path. Values 1, 2 and 3 for `binaural_mode` select Near, Far and Mid respectively. Zero selects Mid. A zero `rosella_filterbank` selects Public. Zero-initialize reserved fields. The high-level `joc_*` ABI remains at 7.
 

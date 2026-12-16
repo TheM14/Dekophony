@@ -143,7 +143,7 @@ C++20 可单独构建 [E-AC-3 Decoder](module/eac3_decoder/README.md) 和 [JOC R
 
 独立的 [Rosella Binaural Renderer](src/rosella_binaural_renderer/README.md) 通过[双耳渲染接口](docs/rosella-binaural.md)接收对象帧，输出左右耳交错 PCM。详见[双耳数学模型](docs/rosella-binaural-math.md)。
 
-普通 2.0、5.1、7.1 PCM 可通过独立的 [Multichannel PCM Source](src/multichannel_pcm/README.md) 生成同一格式的对象音频帧。每个全频段声道对应一个固定位置对象，LFE 单独保留。C 流接口选择 `JOC_STREAM_IN_PCM_LAYOUT` 即可接入扬声器或双耳渲染，详见[布局与分块规则](docs/multichannel-pcm.md)。
+普通 2.0、5.1、7.1 PCM 可通过独立的 [Multichannel PCM Source](module/multichannel_pcm/README.md) 生成同一格式的对象音频帧。每个全频段声道对应一个固定位置对象，LFE 单独保留。C 流接口选择 `JOC_STREAM_IN_PCM_LAYOUT` 即可接入扬声器或双耳渲染，详见[布局与分块规则](module/multichannel_pcm/docs/multichannel-pcm.md)。
 
 引擎与文件任务使用 `joc_core.h`：`joc_task_validate` / `joc_task_execute` 跑一个文件任务并
 通过回调返回状态事件。文件任务配置 v5 增加 `bed_layout`，库 ABI 升至 7，仍可读取 v4 配置。`joc_task_result` 的字节数与 SHA-256 在 DAMF 模式下对应 `.atmos` 清单。

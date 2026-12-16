@@ -1,6 +1,6 @@
 # Rosella Binaural Renderer
 
-Rosella 将 [`ObjectAudioFrame`](../../docs/object-audio.md) 渲染为 48 kHz 左右耳交错的双精度 PCM。它直接读取对象位置、LFE 和听者的 `.personalized_headphone` 模型，提供 Near、Mid、Far 三档距离及两套滤波器组。输入可以来自 JOC、[多声道 PCM](../multichannel_pcm/README.md)或调用者自己构造的对象帧。
+Rosella 将 [`ObjectAudioFrame`](../../docs/object-audio.md) 渲染为 48 kHz 左右耳交错的双精度 PCM。它直接读取对象位置、LFE 和听者的 `.personalized_headphone` 模型，提供 Near、Mid、Far 三档距离及两套滤波器组。输入可以来自 JOC、[多声道 PCM](../../module/multichannel_pcm/README.md)或调用者自己构造的对象帧。
 
 ## 独立构建
 

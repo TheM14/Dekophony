@@ -1,6 +1,6 @@
 # Speaker Renderer
 
-将带空间元数据的对象音频渲染成 2.0 至 9.1.6 共 12 种布局的多声道 PCM。输入来自 [JOC Rebuilder](../../module/joc_rebuilder/README.md)、[Multichannel PCM Source](../multichannel_pcm/README.md) 或调用方构造的 [`ObjectAudioFrame`](../../docs/object-audio.md)。模块处理动态对象、固定 Bed、ISF 声场、节目校准和跨帧增益过渡。
+将带空间元数据的对象音频渲染成 2.0 至 9.1.6 共 12 种布局的多声道 PCM。输入来自 [JOC Rebuilder](../../module/joc_rebuilder/README.md)、[Multichannel PCM Source](../../module/multichannel_pcm/README.md) 或调用方构造的 [`ObjectAudioFrame`](../../docs/object-audio.md)。模块处理动态对象、固定 Bed、ISF 声场、节目校准和跨帧增益过渡。
 
 输入为 48 kHz 平面排列的 float32，输出为同采样率、同长度、交错排列的 float64。实际声道顺序由 `renderer.layout()->channels` 提供。音频文件读写、幅度限制和整数化由调用方负责。
 

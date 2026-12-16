@@ -28,7 +28,7 @@ joc_cli input.m4a --binaural --binaural-mode near --rosella-filterbank 2
 
 - **独立 C++**　链接 `rosella_binaural_renderer`，通过 `joc::rosella::create` 创建 `joc::binaural::Renderer`。直接提交对象帧并收集每次 `render` 和末次 `finish` 的返回值。参见[最小示例](../src/rosella_binaural_renderer/README.md)。
 - **文件任务**　设置 `joc_task_config.operation = JOC_OP_BINAURAL`，填写 `personalized_headphone_path`。文件任务负责重建、渲染和 WAV 封装。
-- **C 流**　设置 `joc_stream_config.output = JOC_STREAM_OUT_BINAURAL`，填写 `personalized_headphone_path`。可用 E-AC-3 与对应的基础 PCM、固定对象平面或[多声道 PCM](multichannel-pcm.md)作为输入。`joc_stream_pull` 可能暂时返回零点，输入结束后调用 `joc_stream_flush` 并继续读取至空。
+- **C 流**　设置 `joc_stream_config.output = JOC_STREAM_OUT_BINAURAL`，填写 `personalized_headphone_path`。可用 E-AC-3 与对应的基础 PCM、固定对象平面或[多声道 PCM](../module/multichannel_pcm/docs/multichannel-pcm.md)作为输入。`joc_stream_pull` 可能暂时返回零点，输入结束后调用 `joc_stream_flush` 并继续读取至空。
 
 两个 C 配置都按 UTF-8 传入模型路径。`binaural_mode` 为 1、2、3 时分别选择 Near、Far、Mid，零值取 Mid。`rosella_filterbank` 为零时选 Public。请将保留字段清零。高层 `joc_*` ABI 仍为 7。
 

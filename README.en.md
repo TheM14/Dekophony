@@ -169,7 +169,7 @@ The [E-AC-3 Decoder](module/eac3_decoder/README.md) and [JOC Rebuilder](module/j
 
 The standalone [Rosella Binaural Renderer](src/rosella_binaural_renderer/README.md) accepts the same object frames and returns interleaved stereo. See the [interface](docs/rosella-binaural.md) and [mathematics](docs/rosella-binaural-math.md) in Chinese.
 
-The standalone [Multichannel PCM Source](src/multichannel_pcm/README.md) maps 2.0, 5.1 and 7.1 PCM to the same object audio frames. Each full-range channel becomes a fixed-position object. LFE stays on its own plane. Select `JOC_STREAM_IN_PCM_LAYOUT` for speaker or binaural rendering through the C streaming API. See the [layout and buffering rules](docs/multichannel-pcm.md).
+The standalone [Multichannel PCM Source](module/multichannel_pcm/README.md) maps 2.0, 5.1 and 7.1 PCM to the same object audio frames. Each full-range channel becomes a fixed-position object. LFE stays on its own plane. Select `JOC_STREAM_IN_PCM_LAYOUT` for speaker or binaural rendering through the C streaming API. See the [layout and buffering rules](module/multichannel_pcm/docs/multichannel-pcm.md).
 
 The engine and the file task are exposed by `joc_core.h`: `joc_task_validate` /
 `joc_task_execute` run a file task and report state events through a callback, and
