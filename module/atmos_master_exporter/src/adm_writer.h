@@ -10,7 +10,7 @@
 
 namespace joc::atmos {
 
-class MasterPcm;
+class MasterPcmSpool;
 
 class AdmBwfWriter {
 public:
@@ -26,7 +26,7 @@ public:
 
     void submit_metadata(const audio::ObjectAudioFrame& frame);
 
-    Status finalize(const Options& options, MasterPcm& pcm, Statistics& stats);
+    Status finalize(const Options& options, MasterPcmSpool& pcm_spool, Statistics& stats);
 
 private:
     void abort();

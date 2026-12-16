@@ -8,7 +8,7 @@
 
 namespace joc::atmos {
 
-class MasterPcm;
+class MasterPcmSpool;
 
 // One instance per master. The manifest is published last, after both sidecars.
 class DamfWriter {
@@ -16,7 +16,7 @@ public:
     ~DamfWriter();
     Status open(const std::string& path, const BedLayout& bed);
     void submit_metadata(const audio::ObjectAudioFrame& frame) { metadata_.submit(frame); }
-    Status finalize(const Options& options, MasterPcm& pcm, Statistics& stats);
+    Status finalize(const Options& options, MasterPcmSpool& pcm_spool, Statistics& stats);
 
 private:
     Status publish();

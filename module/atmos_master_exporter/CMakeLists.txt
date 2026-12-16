@@ -8,7 +8,7 @@ include(../../cmake/JocNative.cmake)
 
 add_library(atmos_master_exporter STATIC
     src/master_exporter.cpp
-    src/master_pcm.cpp
+    src/master_pcm_spool.cpp
     src/adm_metadata.cpp
     src/adm_tracks.cpp
     src/adm_writer.cpp

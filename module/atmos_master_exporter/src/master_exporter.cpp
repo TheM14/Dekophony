@@ -9,7 +9,7 @@
 #include "damf_writer.h"
 #include "foundation/fs_utf8.h"
 #include "foundation/stages.h"
-#include "master_pcm.h"
+#include "master_pcm_spool.h"
 
 namespace joc::atmos {
 
@@ -42,7 +42,7 @@ std::vector<Status> validation_errors(const Options& options) {
 struct MasterExporter::State {
     Options options;
     std::variant<AdmBwfWriter, DamfWriter> writer;
-    MasterPcm pcm;
+    MasterPcmSpool pcm_spool;
 };
 
 MasterExporter::MasterExporter() = default;
@@ -71,7 +71,7 @@ Status MasterExporter::open(const std::string& path, const Options& options) {
                             "cannot create master output directory " + fs_utf8::from_path(parent));
     }
     // Reserve the scratch file before the ADM writer can truncate any existing WAV.
-    auto opened = next->pcm.open(output);
+    auto opened = next->pcm_spool.open(output);
     if (!opened.ok()) { return opened; }
     opened = std::visit([&](auto& writer) { return writer.open(output, bed); }, next->writer);
     if (!opened.ok()) { return opened; }
@@ -92,7 +92,7 @@ Status MasterExporter::write(const audio::ObjectAudioFrame& frame) {
         frame.outer_offset < -limit || frame.outer_offset > limit - static_cast<std::int64_t>(frame.pts_samples)) {
         return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOutput, "metadata time out of range");
     }
-    const auto status = state_->pcm.append(frame, stats_);
+    const auto status = state_->pcm_spool.append(frame, stats_);
     if (status.ok()) {
         std::visit([&](auto& writer) { writer.submit_metadata(frame); }, state_->writer);
     } else if (status.code() == JOC_ERR_OUTPUT_WRITE) {
@@ -108,7 +108,7 @@ Status MasterExporter::finalize() {
     auto current = std::move(state_);
     auto completed = stats_;
     const auto status = std::visit([&](auto& writer) {
-        return writer.finalize(current->options, current->pcm, completed);
+        return writer.finalize(current->options, current->pcm_spool, completed);
     }, current->writer);
     if (status.ok()) { stats_ = std::move(completed); }
     return status;

@@ -3,7 +3,7 @@
 
 #include <cstring>
 
-#include "master_pcm.h"
+#include "master_pcm_spool.h"
 
 namespace joc::atmos {
 
@@ -105,8 +105,8 @@ void AdmBwfWriter::submit_metadata(const audio::ObjectAudioFrame& frame) {
     trajectory_.submit_frame(frame);
 }
 
-Status AdmBwfWriter::finalize(const Options& options, MasterPcm& pcm, Statistics& stats) {
-    auto status = pcm.write_to(bed_, ByteOrder::Little, stats, [&](std::string_view data) {
+Status AdmBwfWriter::finalize(const Options& options, MasterPcmSpool& pcm_spool, Statistics& stats) {
+    auto status = pcm_spool.write_pcm24(bed_, ByteOrder::Little, stats, [&](std::string_view data) {
         if (std::fwrite(data.data(), 1, data.size(), file_) != data.size()) {
             return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "audio write failed for " + path_);
         }

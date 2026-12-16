@@ -79,4 +79,4 @@ joc_cli input.ec3 --damf --bed-layout 5.1 -o out/compat.atmos
 
 - [导出接口与轨道映射](docs/object-export.md)说明选项、时间对齐、文件生命周期及如何接入其他导出器。第 6 节说明 0.1 DAMF 的实测范围及 ADM 严格校验的限制。
 - [独立测试](tests/test_master_export.cpp)通过公开接口输入合成对象帧，覆盖七种格式与布局组合，核对轨道顺序、峰值保护、量化和元数据。
-- 两个写入器共用[布局](src/bed_layout.h)和[峰值保护及 PCM 打包](src/master_pcm.cpp)。ADM 的[轨迹](src/adm_tracks.cpp)、[元数据](src/adm_metadata.cpp)和 [RF64 写入](src/adm_writer.cpp)，以及 DAMF 的[事件](src/damf_metadata.cpp)和[三文件写入](src/damf_writer.cpp)都属于本模块。
+- 两个写入器共用[布局](src/bed_layout.h)和[峰值保护及 PCM 打包](src/master_pcm_spool.cpp)。ADM 的[轨迹](src/adm_tracks.cpp)、[元数据](src/adm_metadata.cpp)和 [RF64 写入](src/adm_writer.cpp)，以及 DAMF 的[事件](src/damf_metadata.cpp)和[三文件写入](src/damf_writer.cpp)都属于本模块。

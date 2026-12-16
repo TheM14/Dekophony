@@ -4,7 +4,7 @@
 #include <cwchar>
 #include <system_error>
 
-#include "master_pcm.h"
+#include "master_pcm_spool.h"
 #include "foundation/fs_utf8.h"
 
 namespace joc::atmos {
@@ -98,9 +98,9 @@ Status DamfWriter::open(const std::string& path, const BedLayout& bed) {
     return Status::success();
 }
 
-Status DamfWriter::finalize(const Options& options, MasterPcm& pcm, Statistics& stats) {
+Status DamfWriter::finalize(const Options& options, MasterPcmSpool& pcm_spool, Statistics& stats) {
     write_header(audio_, bed_.tracks(), stats.samples);
-    const auto status = pcm.write_to(bed_, ByteOrder::Big, stats, [&](std::string_view data) {
+    const auto status = pcm_spool.write_pcm24(bed_, ByteOrder::Big, stats, [&](std::string_view data) {
         audio_.write(data.data(), static_cast<std::streamsize>(data.size()));
         return audio_ ? Status::success() : write_error(path_);
     });
