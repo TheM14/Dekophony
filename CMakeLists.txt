@@ -201,6 +201,9 @@ if(DEKOPHONY_BUILD_TESTS)
         add_test(NAME stream_binaural_reset
             COMMAND dekophony_tests --binaural-reset "${DEKOPHONY_TEST_ROSELLA_MODEL}")
     endif()
+    add_executable(dekophony_object_audio_tests tests/test_object_audio_abi.cpp)
+    dekophony_component(dekophony_object_audio_tests)
+    add_test(NAME object_audio_abi COMMAND dekophony_object_audio_tests)
     # The public headers must stay valid C and C++: these targets exist to prove it.
     add_library(dekophony_headers_c OBJECT tests/test_headers.c)
     target_include_directories(dekophony_headers_c PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")

@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "dekophony/core_pcm.h"
@@ -181,17 +182,17 @@ inline std::vector<std::uint32_t> object_indices(const Scene& frame) {
     return indices;
 }
 
-// Every plane owns frame_samples consecutive floats. Plane 0 is reserved for
-// LFE. A missing scene continues the previous scene on the same sample clock.
-struct ObjectAudioFrame {
+// Read-only access for one synchronous call. The PCM and scene may have
+// different owners. Both must outlive the view.
+struct ObjectAudioFrameView {
     std::uint32_t sample_rate = kSampleRate;
     std::uint64_t pts_samples = 0;
     std::uint32_t frame_samples = kFrameSamples;
     std::uint32_t object_count = 0;
     std::int64_t outer_offset = 0;
     std::uint32_t object_delay_samples = 0;
-    std::vector<float> pcm_planar;
-    std::optional<Scene> metadata;
+    std::span<const float> pcm_planar;
+    const Scene* metadata = nullptr;
 
     const float* plane(std::size_t index) const {
         return index <= object_count && frame_samples &&
@@ -216,6 +217,28 @@ struct ObjectAudioFrame {
         }
         return true;
     }
+};
+
+// Every plane owns frame_samples consecutive floats. Plane 0 is reserved for
+// LFE. A missing scene continues the previous scene on the same sample clock.
+struct ObjectAudioFrame {
+    std::uint32_t sample_rate = kSampleRate;
+    std::uint64_t pts_samples = 0;
+    std::uint32_t frame_samples = kFrameSamples;
+    std::uint32_t object_count = 0;
+    std::int64_t outer_offset = 0;
+    std::uint32_t object_delay_samples = 0;
+    std::vector<float> pcm_planar;
+    std::optional<Scene> metadata;
+
+    ObjectAudioFrameView view() const & {
+        return {sample_rate, pts_samples, frame_samples, object_count, outer_offset,
+                object_delay_samples, pcm_planar, metadata ? &*metadata : nullptr};
+    }
+    ObjectAudioFrameView view() const && = delete;
+
+    const float* plane(std::size_t index) const { return view().plane(index); }
+    bool valid() const { return view().valid(); }
 };
 
 }  // namespace dekophony::audio

@@ -26,3 +26,23 @@
 | `scene.size_mismatch` | `mismatch_count` 项解析诊断，自建场景通常为空。 |
 
 长度为零的数组可传空指针。标志用 0 或 1。全零初始化适合场景和时间块。请用 `dekophony_object_state_init` 设置对象默认值，包含单位增益 4096、优先级 32767、正前方坐标 (16384, 0, 0) 和启用高度。显式增益 0 表示静音。需要节目分配时用 `dekophony_object_program_init` 将无声明的动态对象数和 ISF 索引设为 −1。
+
+## C++20 适配
+
+[头文件适配器](../include/dekophony/object_audio_abi.h)可分别编进两个模块。发送方对持有数据的 `ObjectAudioFrame` 调用 `view()`，用 `FrameWriter` 展开嵌套的场景数组。接收方用 `FrameReader` 恢复本地场景，得到只读 `ObjectAudioFrameView`。两次转换中 `plane(p)` 都指向发送方原有的 PCM。一次同步调用无需复制音频。
+
+```cpp
+#include "dekophony/object_audio_abi.h"
+
+int32_t send_frame(dekophony::audio::abi::FrameWriter& writer,
+                   const dekophony::audio::ObjectAudioFrame& input,
+                   dekophony_object_frame_callback receive, void* context) {
+    if (!receive) { return DEKOPHONY_ERR_INVALID_ARGUMENT; }
+    dekophony_object_frame frame{};
+    auto code = writer.write(input.view(), frame);
+    if (code != DEKOPHONY_OK) { return code; }
+    return receive(context, &frame);
+}
+```
+
+接收端在回调内声明 `dekophony::audio::ObjectAudioFrameView view`，检查 `reader.read(frame, view)` 的返回值再读取 `view.plane(p)` 和 `view.metadata`。按实例复用适配器可重复使用元数据数组容量。同一实例的下次转换或析构会让先前借用的记录失效。每个并发处理的节目应各用一个实例。
