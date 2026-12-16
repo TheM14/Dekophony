@@ -24,6 +24,8 @@ joc_cli input.m4a --binaural --binaural-mode near --rosella-filterbank 2
 
 `--binaural-tail-seconds` 默认 5 秒，指定排空房间响应的静音预算。`--binaural-tail-threshold` 默认 `1e-8`，用于文件末尾近静音裁切。`--binaural-chunk-frames` 是兼容参数，当前每批固定为 98304 点。`--binaural-format` 默认为 `float32`，可选 `int24`。
 
+上面两个尾声参数在文件任务中给 0 时沿用默认值。WAV 长度还受批处理和裁切影响，计算示例见[数学说明第 9 节](rosella-binaural-math.md)。
+
 ## 集成
 
 - **独立 C++**　链接 `rosella_binaural_renderer`，通过 `joc::rosella::create` 创建 `joc::binaural::Renderer`。直接提交对象帧并收集每次 `render` 和末次 `finish` 的返回值。参见[最小示例](../README.md)。

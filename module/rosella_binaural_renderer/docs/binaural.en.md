@@ -24,6 +24,8 @@ A slot contains 64 samples. The choice sets the analysis and synthesis tables, h
 
 `--binaural-tail-seconds` sets the silence budget for draining the room, with a default of 5 seconds. The file writer trims trailing near-silence using `--binaural-tail-threshold` (default `1e-8`). Rosella processes 98304 samples per batch. The compatibility option `--binaural-chunk-frames` has no effect. `--binaural-format` accepts `float32` (default) or `int24`.
 
+Zero for either tail option selects its default in the file pipeline. The standalone C++ factory accepts an explicit zero-second tail. See [section 9](rosella-binaural-math.md) for the distinction between filter-bank latency, drained output and file trimming.
+
 ## Integration
 
 - **C++** — Link `rosella_binaural_renderer` and call `joc::rosella::create` to get a `joc::binaural::Renderer`. Submit consecutive object frames, collecting the interleaved doubles from each `render` and the final `finish`. The input plane count stays fixed within each programme. See the [example](../README.md).

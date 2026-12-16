@@ -59,12 +59,12 @@ current block length, including a short final block.
 
 ## Validation
 
-Run the self-contained tests:
+From the repository root, build and run the standalone filter-bank checks.
 
 ```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure
+cmake -S module/rosella_binaural_renderer -B build/rosella -DCMAKE_BUILD_TYPE=Release -DJOC_BUILD_TESTS=ON
+cmake --build build/rosella --config Release --parallel
+ctest --test-dir build/rosella -C Release -R rosella_filterbank --output-on-failure
 ```
 
 `rosella_filterbank` checks deterministic analysis, hybrid, folding, and synthesis
@@ -74,6 +74,8 @@ checks the bank selector: each kind reproduces exactly what its own class
 computes, the two produce different hybrid data, chunking and reset are
 invariant for both, and each reports its own latency (961 or 448 samples). The
 tests need no reference binary, audio fixture, or personalized headphone file.
+
+## Historical comparisons
 
 Before integration with the upstream bed-layout changes, four captured-input
 tests gave the following room PCM residuals. No gain fitting was used for this

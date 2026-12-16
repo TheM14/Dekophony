@@ -40,4 +40,4 @@ joc::Status render_one(const std::string& path, const joc::audio::ObjectAudioFra
 
 短节目可能在 `finish` 才收到第一对采样。调用者可以实现 [`joc::binaural::Renderer`](../../include/joc/binaural_renderer.h)，在上层组装处换用自己的创建函数和资源。Rosella 的模型与参数只出现在[专属工厂](include/joc/rosella_binaural.h)中。
 
-[接口、资源与错误处理](docs/rosella-binaural.md) · [数学模型与时序推导](docs/rosella-binaural-math.md) · [独立示例和测试](tests/test_rosella_binaural.cpp)
+[接口、资源与错误处理](docs/rosella-binaural.md) · [数学模型与时序推导](docs/rosella-binaural-math.md) · [独立示例和测试](tests/test_rosella_binaural.cpp) · [文件与流式调用](docs/binaural.md) · [滤波器组](docs/rosella_filterbank.en.md) · [SIMD](docs/simd.md)
