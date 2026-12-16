@@ -49,6 +49,7 @@ public:
     audio::CoreLayout layout() const;
     bool ready() const;
     Status rebuild(const audio::CorePcmFrame& pcm, audio::ObjectAudioFrame& output);
+    Status rebuild_view(const audio::CorePcmView& pcm, audio::ObjectAudioFrame& output);
     const Statistics& stats() const;
 
 private:

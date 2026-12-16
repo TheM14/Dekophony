@@ -27,6 +27,14 @@ public:
     virtual Status open(const DecodeRequest& request) = 0;
     virtual Status read(audio::CorePcmFrame& frame, bool& eof) = 0;
     virtual void close() = 0;
+
+    // A borrowed frame lasts until the next decoder call. Native backends
+    // implementing read() alone use caller-owned storage as before.
+    virtual Status read_view(audio::CorePcmFrame& storage, audio::CorePcmView& frame, bool& eof) {
+        auto status = read(storage, eof);
+        frame = status.ok() && !eof ? storage.view() : audio::CorePcmView{};
+        return status;
+    }
 };
 
 std::unique_ptr<Decoder> make_default_decoder();

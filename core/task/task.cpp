@@ -997,17 +997,18 @@ Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, d
         std::uint64_t produced = 0;
         double seconds = 0.0;
         RebuiltFrame job;
-        audio::CorePcmFrame pcm;
+        audio::CorePcmFrame storage;
+        audio::CorePcmView pcm;
         try {
             while (produced < total_frames && !stop.requested()) {
                 const auto stage_started = Clock::now();
                 auto status = read_metadata(input, rebuilder);
                 bool eof = false;
-                if (status.ok()) { status = backend.read(pcm, eof); }
+                if (status.ok()) { status = backend.read_view(storage, pcm, eof); }
                 if (status.ok() && eof) {
                     status = Status::fail(DEKOPHONY_ERR_INPUT_FORMAT, "decode", "early core PCM EOF");
                 }
-                if (status.ok()) { status = rebuilder.rebuild(pcm, job.audio); }
+                if (status.ok()) { status = rebuilder.rebuild_view(pcm, job.audio); }
                 if (!status.ok()) {
                     failures.record(produced, StageRank::kJoc, status.code(), status.stage(),
                                     "frame " + std::to_string(produced) + ": " + status.message());

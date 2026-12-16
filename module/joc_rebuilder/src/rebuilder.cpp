@@ -229,6 +229,10 @@ const Statistics& Rebuilder::stats() const {
 }
 
 Status Rebuilder::rebuild(const audio::CorePcmFrame& pcm, audio::ObjectAudioFrame& output) {
+    return rebuild_view(pcm.view(), output);
+}
+
+Status Rebuilder::rebuild_view(const audio::CorePcmView& pcm, audio::ObjectAudioFrame& output) {
     if (!state_) { return closed(); }
     auto& s = *state_;
     if (!s.failure.ok()) { return s.failure; }

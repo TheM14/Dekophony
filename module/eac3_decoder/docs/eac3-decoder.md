@@ -79,3 +79,9 @@ ffmpeg -hide_banner -loglevel error [-target_level LEVEL] -drc_scale SCALE -y -i
 自编实现继承 `Decoder`，实现 `open/read/close`，按需实现 `check`。替换默认解码时，只需在文件任务入口的工厂接入实现并调整链接目标。要保留多个可选后端，在 CLI 与这个入口传递对应选择。容器提取可继续独立使用，重建、渲染及导出组件不参与选择。
 
 [集成测试](../../../tests/test_core.cpp)中的 `test_injected_pcm_decoder` 给出可运行的最小后端。它只接受一帧 5.1 的请求，在内存中产生一个 LFE 脉冲并交给文件任务。测试显式指定不存在的 FFmpeg，不给 `--bed` 文件，核对输出中唯一非零样本的平面、采样号和幅度。
+
+## 共享的基础 PCM 视图
+
+[C 结构](../../../include/dekophony_core_pcm.h)与 [C++ 视图](../../../include/dekophony/core_pcm.h)表示同一帧。`struct_size` 和 `abi_version` 按基础 PCM ABI v1 填写。`layout` 的四个取值区分 5.1、后环绕 7.1、前高 5.1.2 和顶中 5.1.2。采样率为 48000，每声道 1536 点，交错 float32 元素总数为 9216 或 12288。`pts_samples` 从 0 开始，帧间增加 1536。处理下一帧之前完成本帧重建。
+
+原有 `Decoder::read` 仍交付拥有数据的 `CorePcmFrame`。`read_view` 可借用解码器已有缓冲区，默认回退到 `read` 和调用者提供的存储。`Rebuilder::rebuild_view` 直接消费这个只读视图。C++ 接口增加虚函数，使用既有实现时应重新编译。跨库只传 C 记录。
