@@ -336,6 +336,8 @@ X_{b,s} = -\frac{1}{128}\sum_{\ell=0}^{63}
 \big(p_s[\ell] + j(-1)^b p_s[64+\ell]\big)\,e^{j\omega_b\ell}.
 $$
 
+在 `analyze_qmf_slot` 中，窗表按存储顺序分成十个 64 点块，编号为 0 至 9。由 $639-\ell=9\cdot64+(63-\ell)$ 可知，$p_s[\ell]$ 取第 9、7、5、3、1 块的加窗和，即 `folded_odd_blocks` 在下标 $63-\ell$ 处的值。再增加 64 点滞后，$p_s[64+\ell]$ 取第 8、6、4、2、0 块，对应 `folded_even_blocks` 的同一下标。这里的奇偶性指窗表块号，与输出子带的奇偶性无关。
+
 构造预旋转后的 64 点复序列 $a_s[\ell]$ 及其正向 DFT $\mathcal{F}_s[h]$：
 
 $$
@@ -422,7 +424,7 @@ $$
 
 对实信号作理想的 90° 相移时，为了保持输出为实数，正、负频率处的旋转因子应互为共轭。第 0 子带靠近直流，第 4.4 节 中的正、负频率贡献可能同时显著。把两项的和统一乘 $-j$ 无法分别控制它们的相位。下面考察程序实际使用的复滤波器，以及它和分析、合成两端共同产生的响应。
 
-当 $c \in \{3, 4\}$ 且 $\sigma = 1$ 时，最低带改用 21 抽头有限冲激响应（FIR）复数滤波器。记附录 A 的两组实系数为 $a_i^{\mathrm{dc}}, b_i^{\mathrm{dc}}$（对应源码 `kDcA`、`kDcB`），复系数 $h_i = 2(b_i^{\mathrm{dc}} + j a_i^{\mathrm{dc}})$，直接作用于未经对齐和旋转的 $X_{c,0,s}$：
+当 $c \in \{3, 4\}$ 且 $\sigma = 1$ 时，最低带改用 21 抽头有限冲激响应（FIR）复数滤波器。记附录 A 的两组实系数为 $a_i^{\mathrm{dc}}, b_i^{\mathrm{dc}}$（对应源码 `kLowBandHalfTapImag`、`kLowBandHalfTapReal`），复系数 $h_i = 2(b_i^{\mathrm{dc}} + j a_i^{\mathrm{dc}})$，直接作用于未经对齐和旋转的 $X_{c,0,s}$：
 
 $$
 \boxed{
@@ -629,6 +631,8 @@ $$
 无论哪种模式，正常帧均按 $(o, c, b)$ 保存 $M_{23}$ 作为下帧 $M_-$。按 64 条子带保存历史使下帧切换参数带档位 $P$ 时仍能精确衔接。
 
 ### 7.3 载体维度上的复子带线性变换
+
+内核中 `carrier_subbands_` 存放分析结果 $X$，对齐及可选相移完成后原位变为 $\widehat X$。`object_subbands_` 存放矩阵作用后的 $Z$。两个数组的最后两维依次为子带 $b$ 和帧内时槽 $t$，其中 $s=24f+t$。
 
 固定时频位置 $(b, s)$。令 $\widehat{\mathbf{x}}_{b,s} \in \mathbb{C}^C$ 为 $C$ 路载体列向量（第 $c$ 项为 $\widehat{X}_{c,b,s}$），$\mathbf{M}_{b,s} \in \mathbb{R}^{15 \times C}$ 为本位置实系数矩阵。输出向量 $\mathbf{z}_{b,s} \in \mathbb{C}^{15}$ 的第 $o$ 项为：
 
@@ -1039,9 +1043,9 @@ $$
 
 ## 附录 A. 最低子带 21 抽头复数 FIR 滤波器系数
 
-第 5.3 节中 $h_i = 2(b_i^{\mathrm{dc}} + j a_i^{\mathrm{dc}})$（$0 \le i \le 20$），虚部 $a_i^{\mathrm{dc}}$ 取自 `kDcA`，实部 $b_i^{\mathrm{dc}}$ 取自 `kDcB`。下表按实现精度列出前 11 项；对 $11 \le i \le 20$，按偶对称关系 $a_i^{\mathrm{dc}} = a_{20-i}^{\mathrm{dc}}$、$b_i^{\mathrm{dc}} = b_{20-i}^{\mathrm{dc}}$ 补齐。
+第 5.3 节中 $h_i = 2(b_i^{\mathrm{dc}} + j a_i^{\mathrm{dc}})$（$0 \le i \le 20$），$h_i/2$ 的虚部 $a_i^{\mathrm{dc}}$ 取自 `kLowBandHalfTapImag`，实部 $b_i^{\mathrm{dc}}$ 取自 `kLowBandHalfTapReal`。下表按实现精度列出前 11 项；对 $11 \le i \le 20$，按偶对称关系 $a_i^{\mathrm{dc}} = a_{20-i}^{\mathrm{dc}}$、$b_i^{\mathrm{dc}} = b_{20-i}^{\mathrm{dc}}$ 补齐。
 
-| $i$ | $a_i^{\mathrm{dc}}$（`kDcA`） | $b_i^{\mathrm{dc}}$（`kDcB`） |
+| $i$ | $a_i^{\mathrm{dc}}$（`kLowBandHalfTapImag`） | $b_i^{\mathrm{dc}}$（`kLowBandHalfTapReal`） |
 |---:|---:|---:|
 | 0 | $-0.0006242550443857908$ | $0.0013996040215715766$ |
 | 1 | $-0.0019234686624258757$ | $0.003839150769636035$ |

@@ -66,8 +66,8 @@ public:
         std::memset(surround_history_, 0, sizeof(surround_history_));
         std::memset(lfe_delay_, 0, sizeof(lfe_delay_));
         std::memset(synthesis_state_, 0, sizeof(synthesis_state_));
-        std::memset(x_, 0, sizeof(x_));
-        std::memset(z_, 0, sizeof(z_));
+        std::memset(carrier_subbands_, 0, sizeof(carrier_subbands_));
+        std::memset(object_subbands_, 0, sizeof(object_subbands_));
         // Frame-level state: per-object previous matrices and presence markers,
         // the seq state machine, the 8-plane passthrough history, the LFE ramp
         // start value and the previous actual core-channel count.
@@ -248,19 +248,20 @@ private:
         }
     }
 
-    void analysis_slot(const int channel, const float* ring, const int timeslot) noexcept {
-        double v36[64];
-        double v40[64];
+    void analyze_qmf_slot(const int channel, const float* ring, const int timeslot) noexcept {
+        // Parity refers to the block index in kAnalysisWindow (64 samples per block).
+        double folded_even_blocks[64];
+        double folded_odd_blocks[64];
         Complex frequency[64];
 
         for (int sample = 0; sample < 64; ++sample) {
-            v36[sample] =
+            folded_even_blocks[sample] =
                 analysis_fifo_[channel][0][sample] * tables::kAnalysisWindow[8 * 64 + sample] +
                 analysis_fifo_[channel][2][sample] * tables::kAnalysisWindow[6 * 64 + sample] +
                 analysis_fifo_[channel][4][sample] * tables::kAnalysisWindow[4 * 64 + sample] +
                 analysis_fifo_[channel][6][sample] * tables::kAnalysisWindow[2 * 64 + sample] +
                 analysis_fifo_[channel][8][sample] * tables::kAnalysisWindow[0 * 64 + sample];
-            v40[sample] =
+            folded_odd_blocks[sample] =
                 analysis_fifo_[channel][1][sample] * tables::kAnalysisWindow[7 * 64 + sample] +
                 analysis_fifo_[channel][3][sample] * tables::kAnalysisWindow[5 * 64 + sample] +
                 analysis_fifo_[channel][5][sample] * tables::kAnalysisWindow[3 * 64 + sample] +
@@ -270,17 +271,18 @@ private:
 
         for (int k = 0; k < 64; ++k) {
             const int source = 63 - k;
-            const double re = v40[source];
-            const double im = v36[source];
-            const double a = rotation_sin_[k];
-            const double b = rotation_cos_[k];
-            frequency[k] = {im * a - re * b, im * b + re * a};
+            const double re = folded_odd_blocks[source];
+            const double im = folded_even_blocks[source];
+            const double sine = rotation_sin_[k];
+            const double cosine = rotation_cos_[k];
+            frequency[k] = {im * sine - re * cosine, im * cosine + re * sine};
         }
         fft64(frequency);
         constexpr double scale = 1.0 / 128.0;
         for (int k = 0; k < 32; ++k) {
-            x_[channel][2 * k][timeslot] = {frequency[k].re * scale, -frequency[k].im * scale};
-            x_[channel][2 * k + 1][timeslot] = {
+            carrier_subbands_[channel][2 * k][timeslot] = {
+                frequency[k].re * scale, -frequency[k].im * scale};
+            carrier_subbands_[channel][2 * k + 1][timeslot] = {
                 frequency[63 - k].re * scale,
                 frequency[63 - k].im * scale};
         }
@@ -294,8 +296,9 @@ private:
         }
     }
 
-    void surround_post() noexcept {
-        static constexpr double kDcA[21] = {
+    void align_surround_subbands() noexcept {
+        // The complex FIR taps are twice these values. Apply the factor after accumulation.
+        static constexpr double kLowBandHalfTapImag[21] = {
             -.0006242550443857908, -.0019234686624258757, -.0042654648423194885,
             -.008168308064341545, -.014327201060950756, -.023759860545396805,
             -.03757232800126076, -.05577569454908371, -.07568276673555374,
@@ -304,7 +307,7 @@ private:
             -.023759860545396805, -.014327201060950756, -.008168308064341545,
             -.0042654648423194885, -.0019234686624258757, -.0006242550443857908,
         };
-        static constexpr double kDcB[21] = {
+        static constexpr double kLowBandHalfTapReal[21] = {
             .0013996040215715766, .003839150769636035, .007512642536312342,
             .012419373728334904, .018367428332567215, .0249701626598835,
             .03167900815606117, .03785000368952751, .04283412545919418,
@@ -318,37 +321,37 @@ private:
             const int channel = surround + 3;
             for (int group = 0; group < 24; group += 4) {
                 Complex current[4][64];
-                Complex dc_buffer[24];
+                Complex low_band_samples[24];
                 for (int slot = 0; slot < 4; ++slot) {
                     for (int band = 0; band < 64; ++band) {
-                        current[slot][band] = x_[channel][band][group + slot];
+                        current[slot][band] = carrier_subbands_[channel][band][group + slot];
                         const Complex delayed = surround_delay_[surround][slot][band];
-                        x_[channel][band][group + slot] =
+                        carrier_subbands_[channel][band][group + slot] =
                             phase_shift_enabled_ ? Complex{delayed.im, -delayed.re} : delayed;
                     }
                 }
 
                 for (int i = 0; i < 20; ++i) {
-                    dc_buffer[i] = surround_history_[surround][i];
+                    low_band_samples[i] = surround_history_[surround][i];
                 }
                 for (int i = 0; i < 4; ++i) {
-                    dc_buffer[20 + i] = current[i][0];
+                    low_band_samples[20 + i] = current[i][0];
                 }
                 if (phase_shift_enabled_) {
                     for (int slot = 0; slot < 4; ++slot) {
                         Complex sum{0.0, 0.0};
                         for (int tap = 0; tap < 21; ++tap) {
-                            const Complex sample = dc_buffer[slot + tap];
-                            const double cr = kDcB[tap];
-                            const double ci = kDcA[tap];
+                            const Complex sample = low_band_samples[slot + tap];
+                            const double cr = kLowBandHalfTapReal[tap];
+                            const double ci = kLowBandHalfTapImag[tap];
                             sum.re += sample.re * cr - sample.im * ci;
                             sum.im += sample.re * ci + sample.im * cr;
                         }
-                        x_[channel][0][group + slot] = {2.0 * sum.re, 2.0 * sum.im};
+                        carrier_subbands_[channel][0][group + slot] = {2.0 * sum.re, 2.0 * sum.im};
                     }
                 }
                 for (int i = 0; i < 20; ++i) {
-                    surround_history_[surround][i] = dc_buffer[i + 4];
+                    surround_history_[surround][i] = low_band_samples[i + 4];
                 }
 
                 std::memmove(&surround_delay_[surround][0][0],
@@ -381,7 +384,7 @@ private:
                     static_cast<double>(bed_planar[channel * 1536 + frame_sample]) * gain);
             }
             // L/R/C and, for 7 core channels, the extra pair (5 and 6) take the
-            // ten-slot delay here; Ls/Rs take the same delay inside surround_post().
+            // ten-slot delay here; Ls/Rs take the same delay inside align_surround_subbands().
             const float* analysis_input = scaled;
             const int delay_lane = channel < 3 ? channel : channel - 2;
             if (channel < 3 || channel >= 5) {
@@ -392,7 +395,7 @@ private:
                 std::memcpy(analysis_delay_[delay_lane][9], scaled, sizeof(scaled));
                 analysis_input = delayed;
             }
-            analysis_slot(channel, analysis_input, timeslot);
+            analyze_qmf_slot(channel, analysis_input, timeslot);
         }
     }
 
@@ -414,7 +417,7 @@ private:
         }
         dispatch_jobs();
         analysis_phase_ = scalar;
-        surround_post();
+        align_surround_subbands();
     }
 
     static std::size_t dq_index(const int object, const int point, const int channel, const int band) noexcept {
@@ -430,7 +433,7 @@ private:
         const uint8_t* offset_ts,
         const double* dq) noexcept {
 
-        std::memset(z_[object], 0, sizeof(z_[object]));
+        std::memset(object_subbands_[object], 0, sizeof(object_subbands_[object]));
         const int bands = n_bands[object];
         const int points = n_dpoints[object];
         const int slope = slope_idx[object];
@@ -467,8 +470,10 @@ private:
                             coefficient = target1;
                         }
                     }
-                    z_[object][subband][timeslot].re += x_[channel][subband][timeslot].re * coefficient;
-                    z_[object][subband][timeslot].im += x_[channel][subband][timeslot].im * coefficient;
+                    object_subbands_[object][subband][timeslot].re +=
+                        carrier_subbands_[channel][subband][timeslot].re * coefficient;
+                    object_subbands_[object][subband][timeslot].im +=
+                        carrier_subbands_[channel][subband][timeslot].im * coefficient;
                     last = coefficient;
                 }
                 prev_matrix_[object][channel][subband] = last;
@@ -476,7 +481,7 @@ private:
         }
     }
 
-    void qmf5_step(double* state, const double* rotated, double* output) noexcept {
+    void overlap_add_qmf_slot(double* state, const double* rotated, double* output) noexcept {
         for (int block = 0; block < 16; ++block) {
             for (int lane = 0; lane < 4; ++lane) {
                 const int sample = block * 4 + lane;
@@ -499,7 +504,7 @@ private:
         }
     }
 
-    void synthesis_object(
+    void synthesize_object_pcm(
         const int object,
         const float output_scale,
         float* output16) noexcept {
@@ -511,8 +516,8 @@ private:
         float* destination = output16 + (object + 1) * 1536;
         for (int timeslot = 0; timeslot < 24; ++timeslot) {
             for (int k = 0; k < 32; ++k) {
-                const Complex even = z_[object][2 * k][timeslot];
-                const Complex odd = z_[object][2 * k + 1][timeslot];
+                const Complex even = object_subbands_[object][2 * k][timeslot];
+                const Complex odd = object_subbands_[object][2 * k + 1][timeslot];
                 frequency[k] = {even.re, -even.im};
                 frequency[63 - k] = {odd.re, odd.im};
             }
@@ -525,7 +530,7 @@ private:
                 rotated[2 * k] = re * cos_component + im * sin_component;
                 rotated[2 * k + 1] = im * cos_component - re * sin_component;
             }
-            qmf5_step(state, rotated, pcm64);
+            overlap_add_qmf_slot(state, rotated, pcm64);
             for (int sample = 0; sample < 64; ++sample) {
                 // joc_clipgain already entered the analysis, so the clamp sits
                 // after the gain and only the user output scale remains.
@@ -539,7 +544,7 @@ private:
     void process_one_object(const int object) noexcept {
         matrix_object(object, job_n_bands_, job_n_dpoints_, job_slope_idx_,
                       job_offset_ts_, job_dq_);
-        synthesis_object(object, job_output_scale_, job_output16_);
+        synthesize_object_pcm(object, job_output_scale_, job_output16_);
     }
 
     void execute_job_loop() noexcept {
@@ -896,7 +901,7 @@ private:
     // frame-end value (or hard cut when there is none) and publish objects that
     // disappeared as an all-zero matrix until they come back.
     void matrix_object_frame(const int object) noexcept {
-        std::memset(z_[object], 0, sizeof(z_[object]));
+        std::memset(object_subbands_[object], 0, sizeof(object_subbands_[object]));
         const int n_channels = static_cast<int>(core_channels_);
         const bool present = (job_object_mask_ & (1u << object)) != 0u;
         if (!present) {
@@ -964,10 +969,10 @@ private:
                             coefficient = target1;
                         }
                     }
-                    z_[object][subband][timeslot].re +=
-                        x_[channel][subband][timeslot].re * coefficient;
-                    z_[object][subband][timeslot].im +=
-                        x_[channel][subband][timeslot].im * coefficient;
+                    object_subbands_[object][subband][timeslot].re +=
+                        carrier_subbands_[channel][subband][timeslot].re * coefficient;
+                    object_subbands_[object][subband][timeslot].im +=
+                        carrier_subbands_[channel][subband][timeslot].im * coefficient;
                     last = coefficient;
                 }
                 prev_matrix_[object][channel][subband] = last;
@@ -979,16 +984,16 @@ private:
     // Hold rendering: all 24 slots reuse the previous frame-end matrix and the
     // previous state is not updated.
     void matrix_object_hold(const int object) noexcept {
-        std::memset(z_[object], 0, sizeof(z_[object]));
+        std::memset(object_subbands_[object], 0, sizeof(object_subbands_[object]));
         const int n_channels = static_cast<int>(core_channels_);
         for (int channel = 0; channel < n_channels; ++channel) {
             for (int subband = 0; subband < EJOC_SUBBANDS; ++subband) {
                 const double previous = prev_matrix_[object][channel][subband];
                 for (int timeslot = 0; timeslot < EJOC_TIMESLOTS; ++timeslot) {
-                    z_[object][subband][timeslot].re +=
-                        x_[channel][subband][timeslot].re * previous;
-                    z_[object][subband][timeslot].im +=
-                        x_[channel][subband][timeslot].im * previous;
+                    object_subbands_[object][subband][timeslot].re +=
+                        carrier_subbands_[channel][subband][timeslot].re * previous;
+                    object_subbands_[object][subband][timeslot].im +=
+                        carrier_subbands_[channel][subband][timeslot].im * previous;
                 }
             }
         }
@@ -1002,9 +1007,9 @@ private:
         } else {
             // Hard cut and passthrough publish silence, but every object slot is
             // still synthesised so the synthesis state stays aligned.
-            std::memset(z_[object], 0, sizeof(z_[object]));
+            std::memset(object_subbands_[object], 0, sizeof(object_subbands_[object]));
         }
-        synthesis_object(object, job_output_scale_, job_output16_);
+        synthesize_object_pcm(object, job_output_scale_, job_output16_);
     }
 
     // One E-AC-3 audio frame: validates the description, advances the state
@@ -1189,8 +1194,8 @@ private:
     double lfe_clipgain_ = 0.0;
     bool has_lfe_clipgain_ = false;
     alignas(64) double synthesis_state_[15][640];
-    alignas(64) Complex x_[EJOC_MAX_CORE_CHANNELS][64][24];
-    alignas(64) Complex z_[15][64][24];
+    alignas(64) Complex carrier_subbands_[EJOC_MAX_CORE_CHANNELS][64][24];
+    alignas(64) Complex object_subbands_[15][64][24];
 
     // Frame-level state: the seq state machine and the per-object interpolation
     // previous matrix (frame-end timeslot of the last published matrix).
