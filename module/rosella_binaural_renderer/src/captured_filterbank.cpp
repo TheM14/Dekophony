@@ -9,12 +9,12 @@
 namespace joc::hrtf {
 namespace {
 
-constexpr std::size_t kBands = 64;
+constexpr std::size_t kBands = kQmfBands;
 constexpr std::size_t kQmfTaps = 10;
 constexpr std::size_t kHybridTaps = 11;
 constexpr std::size_t kHybridDelay = 3;
-constexpr std::array<std::size_t, 16> kHybridOrder = {0,  7, 1,  6,  2, 9,  3,  4,
-                                                      10, 5, 11, 15, 8, 12, 13, 14};
+constexpr std::array<std::size_t, kLowHybridBands> kHybridOrder = {
+    0, 7, 1, 6, 2, 9, 3, 4, 10, 5, 11, 15, 8, 12, 13, 14};
 
 const dsp::FftPlan& qmf_plan() {
     static const dsp::FftPlan plan(kBands, false);
@@ -82,12 +82,12 @@ void CapturedFilterbank::analyze_qmf(const std::vector<double>& hops, std::size_
 void CapturedFilterbank::analyze_hybrid(const std::vector<Complex>& qmf, std::size_t slots,
                                        std::vector<Complex>* hybrid) {
     const std::size_t stride = channels_ * kBands;
-    hybrid->resize(slots * channels_ * kHybridBandCount);
+    hybrid->resize(slots * channels_ * kHybridBands);
     for (std::size_t slot = 0; slot < slots; ++slot) {
         std::copy_n(qmf.data() + slot * stride, stride,
                     hybrid_history_.data() + hybrid_position_ * stride);
         for (std::size_t channel = 0; channel < channels_; ++channel) {
-            std::array<Complex, 16> low{};
+            std::array<Complex, kLowHybridBands> low{};
             for (std::size_t band = 0; band < 3; ++band) {
                 std::vector<Complex>& spectrum = band == 0 ? hybrid_eight_ : hybrid_four_;
                 std::fill(spectrum.begin(), spectrum.end(), Complex{});
@@ -104,7 +104,7 @@ void CapturedFilterbank::analyze_hybrid(const std::vector<Complex>& qmf, std::si
                 std::copy(spectrum.begin(), spectrum.end(),
                           low.begin() + (band == 0 ? 0 : 4 + band * 4));
             }
-            Complex* destination = hybrid->data() + (slot * channels_ + channel) * kHybridBandCount;
+            Complex* destination = hybrid->data() + (slot * channels_ + channel) * kHybridBands;
             for (std::size_t band = 0; band < low.size(); ++band) {
                 destination[band] = low[kHybridOrder[band]];
             }
@@ -113,7 +113,7 @@ void CapturedFilterbank::analyze_hybrid(const std::vector<Complex>& qmf, std::si
             const std::size_t delayed =
                 (hybrid_position_ + kHybridTaps - kHybridDelay) % kHybridTaps;
             std::copy_n(hybrid_history_.data() + delayed * stride + channel * kBands + 3,
-                        kBands - 3, destination + 16);
+                        kBands - 3, destination + kLowHybridBands);
         }
         hybrid_position_ = (hybrid_position_ + 1) % kHybridTaps;
     }
@@ -123,13 +123,13 @@ void CapturedFilterbank::synthesize_hybrid(const std::vector<Complex>& hybrid, s
                                           std::vector<Complex>* qmf) {
     qmf->resize(slots * channels_ * kBands);
     for (std::size_t row = 0; row < slots * channels_; ++row) {
-        const Complex* source = hybrid.data() + row * kHybridBandCount;
+        const Complex* source = hybrid.data() + row * kHybridBands;
         Complex* destination = qmf->data() + row * kBands;
         destination[0] = source[0] + source[2] + source[4] + source[6] + source[7] + source[9] +
                          std::conj(source[3]) + std::conj(source[1]);
         destination[1] = source[12] + source[5] + source[8] + source[10];
         destination[2] = source[13] + source[14] + source[15] + source[11];
-        std::copy_n(source + 16, kBands - 3, destination + 3);
+        std::copy_n(source + kLowHybridBands, kBands - 3, destination + 3);
     }
 }
 

@@ -1,24 +1,18 @@
 #pragma once
 
-#include <complex>
 #include <cstddef>
 #include <memory>
 #include <vector>
 
+#include "filterbank_types.h"
 #include "public_filterbank_tables.h"
 
 namespace joc::hrtf {
 
-inline constexpr int kQmfBands = 64;
-inline constexpr int kQmfHop = 64;
-inline constexpr int kHybridLow = 16;
-inline constexpr int kHybridBandCount = 77;
-inline constexpr int kLatencySamples = 961;
-
-using Complex = std::complex<double>;
-
 class PublicFilterbank {
 public:
+    static constexpr int kLatencySamples = 961;
+
     PublicFilterbank(const PublicFilterbankTables& tables, std::size_t channels);
     ~PublicFilterbank();
     PublicFilterbank(const PublicFilterbank&) = delete;

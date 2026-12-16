@@ -246,7 +246,7 @@ public:
         // The thirteen taps are summed in a per-output register block and the low
         // bands are written straight into the output.  Keeping a separate low plane
         // and then copying it into the output re-streams tens of megabytes per chunk
-        // for nothing, and only the first kHybridLow bands are ever touched.  The
+        // for nothing, and only the first kLowHybridBands bands are ever touched.  The
         // join itself is dispatched (see simd/simd.h): the 32 outputs of a
         // row are 32 independent accumulations over the same 78 terms, which is what
         // shares a vector.  Every lane keeps the caller's term order -- lag, then
@@ -283,7 +283,7 @@ public:
             for (std::size_t index = 0u; index < count; ++index) {
                 Complex* destination = output->data() + (first + index) * kHybridBands;
                 const double* values = low_out_.data() + index * simd::kHybridOutputs;
-                for (int band = 0; band < kHybridLow; ++band) {
+                for (int band = 0; band < kLowHybridBands; ++band) {
                     destination[band] = Complex(values[static_cast<std::size_t>(band) * 2u],
                                                 values[static_cast<std::size_t>(band) * 2u + 1u]);
                 }
@@ -302,7 +302,7 @@ public:
         for (std::size_t slot = 0u; slot < slots; ++slot) {
             for (std::size_t channel = 0u; channel < channels_; ++channel) {
                 Complex* destination = output->data() +
-                                       (slot * channels_ + channel) * kHybridBands + kHybridLow;
+                                       (slot * channels_ + channel) * kHybridBands + kLowHybridBands;
                 if (slot < 6u) {
                     const Complex* source =
                         high_history_.data() + (slot * channels_ + channel) * 61u;

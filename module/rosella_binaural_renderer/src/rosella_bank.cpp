@@ -3,6 +3,7 @@
 #include <utility>
 
 #include "captured_filterbank.h"
+#include "public_filterbank.h"
 
 namespace joc::hrtf {
 namespace {
@@ -74,7 +75,7 @@ private:
 std::uint32_t rosella_bank_latency(RosellaBankKind kind) {
     return kind == RosellaBankKind::Captured
                ? static_cast<std::uint32_t>(CapturedFilterbank::kLatencySamples)
-               : static_cast<std::uint32_t>(kLatencySamples);
+               : static_cast<std::uint32_t>(PublicFilterbank::kLatencySamples);
 }
 
 std::unique_ptr<RosellaBank> RosellaBank::create(RosellaBankKind kind, std::size_t channels) {

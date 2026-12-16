@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <vector>
 
-#include "public_filterbank.h"
+#include "filterbank_types.h"
 
 namespace joc::hrtf {
 

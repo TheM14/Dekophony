@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "joc/rosella_binaural.h"
-#include "public_filterbank.h"
+#include "filterbank_types.h"
 
 namespace joc::hrtf {
 

@@ -239,7 +239,7 @@ std::size_t roundtrip_peak(RosellaBank& bank, std::size_t slots) {
 
 void test_bank_latency_and_reset() {
     check(joc::hrtf::rosella_bank_latency(RosellaBankKind::Public) ==
-              static_cast<std::uint32_t>(joc::hrtf::kLatencySamples),
+              static_cast<std::uint32_t>(joc::hrtf::PublicFilterbank::kLatencySamples),
           "public latency is the public filterbank latency");
     check(joc::hrtf::rosella_bank_latency(RosellaBankKind::Captured) ==
               static_cast<std::uint32_t>(CapturedFilterbank::kLatencySamples),

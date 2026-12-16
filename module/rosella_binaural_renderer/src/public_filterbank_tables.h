@@ -5,8 +5,6 @@
 
 namespace joc::hrtf {
 
-inline constexpr int kHybridBands = 77;
-
 // Built-in 64-band QMF and 77-band hybrid tables, stored in C order.
 struct PublicFilterbankTables {
     std::vector<double> qmf_analysis;

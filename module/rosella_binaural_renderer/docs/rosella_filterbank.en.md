@@ -16,6 +16,8 @@ the default.
 | `1` (default) | `PublicFilterbank` | 13 taps | 6 slots | 961 samples |
 | `2` | `CapturedFilterbank` | 11 taps | 3 slots | 448 samples |
 
+Both banks share the [QMF and hybrid dimensions](../src/filterbank_types.h). Each declares its own `kLatencySamples` in samples at 48 kHz.
+
 Both banks are driven through the same four stateful half-steps, so the choice
 switches the coefficients, the high-band delay, the history layout, the startup
 skip and the flush capacity together; the analysis and synthesis banks never
