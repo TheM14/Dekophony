@@ -14,7 +14,7 @@ add_library(eac3_decoder STATIC
 )
 dekophony_module(eac3_decoder)
 dekophony_use_utf8_paths(eac3_decoder)
-dekophony_shared_module(dekophony_eac3 eac3_decoder src/eac3_api.cpp)
+dekophony_shared_module(dekophony_eac3 eac3_decoder src/eac3_api.cpp dekophony_core_pcm.h)
 
 if(DEKOPHONY_BUILD_TESTS)
     add_executable(eac3_decoder_tests tests/test_decoder.cpp)

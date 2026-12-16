@@ -21,15 +21,9 @@ project(Dekophony VERSION "${DEKOPHONY_VERSION_MAJOR}.${DEKOPHONY_VERSION_MINOR}
 
 # ---------------------------------------------------------------------------
 # Products
-#   dekophony_core   shared library: the execution core (E-AC-3/EMDF/JOC/OAMD
-#              bitstream, DSP, speaker and binaural routing, ADM-BWF/DAMF/WAV
-#              writing, file task and the streaming push/pull surface)
-#   dekophony_rosella   independent binaural renderer, called through its C ABI
-#   dekophony        command line frontend for file tasks
-#
-#   Public headers: include/dekophony_core.h    engine, telemetry and file task
-#                   include/dekophony_stream.h  embedder-facing streaming surface
-#                   include/dekophony_object_audio.h  borrowed object frames
+#   dekophony          CLI, linked to the core C API
+#   dekophony_core     file and stream orchestration, WAV output and legacy C ABI
+#   DEKOPHONY_MODULES  six independently callable libraries linked by the core
 #
 # Options
 #   DEKOPHONY_BUILD_TESTS     unit tests (CTest), on by default
@@ -77,7 +71,7 @@ include(cmake/DekophonyNative.cmake)
 if(DEKOPHONY_BUILD_TESTS)
     enable_testing()
 endif()
-set(DEKOPHONY_BUILD_SHARED_KERNEL ON)
+set(DEKOPHONY_BUILD_FRAMEWORK ON)
 add_subdirectory(module/eac3_decoder)
 add_subdirectory(module/emdf)
 add_subdirectory(module/oamd)
@@ -187,8 +181,9 @@ if(DEKOPHONY_BUILD_TESTS)
     # library alone is not enough to link them.
     # Resolve the low-level C kernels from the static archives before the DLL import library.
     # Only the internal tests inspect Rosella model parsing and filterbank tables directly.
-    target_link_libraries(dekophony_tests PRIVATE dekophony_cli_support dekophony_core_impl joc_rebuilder eac3_decoder emdf_parser oamd_parser
-        dolby_equal_power_speaker_renderer rosella_binaural_renderer atmos_master_exporter dekophony_core)
+    target_link_libraries(dekophony_tests PRIVATE dekophony_cli_support dekophony_core_impl
+        joc_rebuilder eac3_decoder emdf_parser oamd_parser dolby_equal_power_speaker_renderer
+        rosella_binaural_renderer atmos_master_exporter dekophony_core)
     target_include_directories(dekophony_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core"
         module/eac3_decoder/src
         module/joc_rebuilder/src
@@ -251,18 +246,15 @@ if(MSVC)
     target_link_options(dekophony PRIVATE /INCREMENTAL:NO)
 endif()
 
-# Headers listed for IDE visibility.
-target_sources(dekophony_core PRIVATE
+set(DEKOPHONY_CORE_HEADERS
     include/dekophony_core.h
     include/dekophony_stream.h
-    include/dekophony_object_audio.h
-    include/eac3joc_core.h
-    include/dekophony/speaker_renderer.h
-    module/dolby_equal_power_speaker_renderer/include/dekophony/dolby_equal_power_speaker.h
-    include/dekophony/binaural_renderer.h
-    module/rosella_binaural_renderer/include/dekophony/rosella_binaural.h
-)
-
+    include/dekophony_version.h
+    include/eac3joc_core.h)
+target_sources(dekophony_core PRIVATE ${DEKOPHONY_CORE_HEADERS})
+install(FILES ${DEKOPHONY_CORE_HEADERS} include/dekophony_core_pcm.h
+    include/dekophony_object_audio.h DESTINATION include)
+install(FILES include/dekophony/call.h include/dekophony/error.h DESTINATION include/dekophony)
 install(TARGETS dekophony_core dekophony
     RUNTIME DESTINATION bin
     LIBRARY DESTINATION lib

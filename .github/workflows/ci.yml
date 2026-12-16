@@ -50,26 +50,23 @@ jobs:
       - name: Stage
         run: cmake --install build --config Release --prefix stage
 
-      # Place executables at the package root and libraries in lib/.
+      # Windows loads DLLs next to the CLI. Unix libraries and Windows import libraries live in lib/.
       - name: Package
         shell: bash
         run: |
-          mkdir -p package/lib
+          mkdir -p package/lib package/include
           cp -r stage/bin/. package/
           cp -r stage/lib/. package/lib/
+          cp -r stage/include/. package/include/
 
-      # Run the installed layout so stale executable names or library paths fail here.
-      - name: Verify packaged CLI
+      # A separate C project consumes only the staged headers and libraries.
+      - name: Verify packaged CLI and six independent modules
         shell: bash
         run: |
-          exe=dekophony
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            exe=dekophony.exe
-          fi
-          version=$("./package/$exe" --version)
-          echo "$version"
-          [[ "$version" == "dekophony "* ]]
-          "./package/$exe" --help > /dev/null
+          cmake -S tests/package -B package-test -DCMAKE_BUILD_TYPE=Release \
+            "-DPACKAGE_DIR:PATH=$GITHUB_WORKSPACE/package"
+          cmake --build package-test --config Release --parallel
+          ctest --test-dir package-test --output-on-failure -C Release
 
       # GitHub automatically creates the artifact ZIP.
       # Upload files directly to avoid nested ZIP archives.
@@ -111,8 +108,10 @@ jobs:
               exit 1
             fi
 
+            test -s "$dir/include/dekophony_object_audio.h"
+            test -d "$dir/lib"
             if [ "$platform" = "windows" ]; then
-              test -f "$dir/dekophony.exe"
+              test -s "$dir/dekophony.exe"
             else
               chmod +x "$dir/dekophony"
             fi
