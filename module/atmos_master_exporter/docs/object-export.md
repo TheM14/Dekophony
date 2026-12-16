@@ -17,7 +17,7 @@ Bed 是一组有固定扬声器标签的轨道。当前导出只需要其中的 
 | 7.1 | L、R、C、LFE、Lss、Rss、Lrs、Rrs | 4 | 9–23 | 23 | 可选 | 可选 |
 | 7.1.2 | L、R、C、LFE、Lss、Rss、Lrs、Rrs、Lts、Rts | 4 | 11–25 | 25 | 可选 | 可选 |
 
-表内轨号从 1 开始计数。默认布局是本项目为各格式提供的最小选项。0.1 的适用范围见第 6 节。
+表内物理轨号从 1 开始计数。设 Bed 含 $B$ 轨，按照[对象帧映射](../../../docs/object-audio.md)，零基全频段槽 $o$ 使用平面 $o+1$，写入物理轨 $B+1+o$。例如槽 3 在内存中是平面 4，在 5.1 文件中是第 10 轨，在 0.1 文件中是第 5 轨。DAMF 标识符另见第 4 节。默认布局是本项目为各格式提供的最小选项。0.1 的适用范围见第 6 节。
 
 ```text
 joc_cli input.m4a -o song.adm.wav
@@ -48,7 +48,7 @@ joc_cli input.m4a --damf --bed-layout 7.1 -o song.71.atmos
 每个 `MasterExporter` 同时写一份母版。一次调用结束后再从其他线程接手，避免并发调用同一实例。所有路径按 UTF-8 传递。
 
 1. `validation_errors(options)` 不访问文件。返回的每个 `Status` 用 `stage()` 指明无效字段，空列表表示选项可用。`open(path, options)` 也会校验并返回首个错误，成功后保存配置副本。`stats().bed_layout` 和 `stats().tracks` 给出实际布局和轨数。
-2. `write(const audio::ObjectAudioFrame&)` 每次同步借用[一帧](../../../include/joc/object_audio.h)。要求 48 kHz、15 个对象和一路 LFE，帧满足 `valid()`，PCM 值均为有限数。时间戳从 0 开始，等于已接收的每轨采样数 `stats().samples`。帧长由 `frame_samples` 指定，支持不同长度的连续帧。空场景沿用上一状态。函数返回后可立即复用输入内存。
+2. `write(const audio::ObjectAudioFrame&)` 每次同步借用[一帧](../../../include/joc/object_audio.h)。要求 48 kHz、15 个对象和一路 LFE，帧满足 `valid()`，PCM 值均为有限数。时间戳从 0 开始，等于已接收的每轨采样数 `stats().samples`。帧长由 `frame_samples` 指定，支持不同长度的连续帧。省略 `metadata` 时沿用上一状态。具有零项声明的 `Scene` 仍是显式快照，不能当作无更新。函数返回后可立即复用输入内存。
 3. 至少写一帧后调用 `finalize()`。此时全局峰值已知，导出器统一调整电平、量化并完成文件。成功后 `stats().transitions` 表示 ADM 对象块总数或 DAMF 对象事件总数，均不含 Bed。完成或取消后可用 `open` 开始下一份母版。
 4. 帧结构错误或 PCM 中含 NaN、无穷大时返回 `JOC_ERR_INVALID_ARGUMENT`。未打开、重复打开、时间戳不连续或空母版收尾返回 `JOC_ERR_STATE`。这两类错误不消耗帧，也不更新峰值。写入 I/O 失败、已接收音频后的收尾失败或显式 `abort()` 都会关闭本次写入。析构也会清理未完成的输出。检查 `Status::code()`、`stage()` 和 `message()` 获取原因。
 
@@ -142,6 +142,8 @@ $$
 
 [轨迹生成器](../src/adm_tracks.cpp)使用每次场景更新的首块。它按 `audio::object_indices` 排除输入声明中的 LFE 和 LFE2。纯动态节目没有 LFE 声明时，第一个对象对应平面 1。纯 Bed 节目的非 LFE 声道按[固定方位表](../../../core/foundation/bed_channels.h)生成静止对象。保留原有 ADM 规则，动态对象关闭高度定位或高度为负时，输出高度为零。
 
+位置使用[公共坐标映射](../../../docs/object-audio.md)。活动的动态对象将 `gain_q / 4096` 记为线性增益，尺寸和发散按 32767 归一化。不活动时保留位置并把增益改为 0，这些属性不再乘入音轨。
+
 首个状态从采样 0 开始。后续变化使用帧起点、外层偏移、首块偏移和帧内对象补偿之和，按第 5 节的 32 点网格对齐。默认 `compact` 写目标位置和插值长度，`dense64` 沿用既有的逐处理块展开算法。两种模式均不挪动对象 PCM。
 
 DBMD 每轨提示编码为 Off 0、Near 1、Far 2、Mid 3、未指定 4。例如默认 5.1 Bed 的 L、R、C、LFE、Ls、Rs 六项依次是 `3, 3, 3, 0, 3, 3`，后续 15 个对象均为 3。导入器是否读取提示还取决于它对 DBMD 的处理。
@@ -196,6 +198,8 @@ DBMD 每轨提示编码为 Off 0、Near 1、Far 2、Mid 3、未指定 4。例如
 
 ## 6　导入范围
 
-- 本机 AtmosInfo 1.1 识别全部四种 DAMF，Dolby Atmos Conversion Tool 2.1.2 均可转为 ADM BWF。0.1 在这两个读取器上可用，往返核对也保留了 LFE 与 15 个对象。没有公开规范依据可据此保证所有 Renderer 和 DAW 都接受 0.1。若工作站需要常规 Bed，可显式选择 5.1，再按其要求选择更大布局。
+以下为已有版本的导入实测记录，工具版本和路径会影响结果。
+
+- AtmosInfo 1.1 识别全部四种 DAMF，Dolby Atmos Conversion Tool 2.1.2 均可转为 ADM BWF。0.1 在这两个读取器上可用，往返核对也保留了 LFE 与 15 个对象。没有公开规范依据可据此保证所有 Renderer 和 DAW 都接受 0.1。若工作站需要常规 Bed，可显式选择 5.1，再按其要求选择更大布局。
 - 三种 ADM BWF 可由同一转换工具转为 DAMF。工具对原项目及本版本都会报节目名和 DBMD 校验问题，AtmosInfo 严格检查拒绝直接导入项目生成的 ADM。更改 Bed 未消除这些限制。
 - 导出器支持 UTF-8 路径。上述两个 Dolby 命令行工具在测试中都未能直接打开中文路径下的主清单。使用这些版本时，建议为主清单和配套文件统一采用全 ASCII 路径。

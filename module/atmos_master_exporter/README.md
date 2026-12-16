@@ -7,7 +7,7 @@
 | ADM BWF | 5.1，21 轨 | 7.1、7.1.2 | 单个 RF64 `.wav`，含 AXML、CHNA 和 DBMD |
 | DAMF | 0.1，16 轨 | 5.1、7.1、7.1.2 | `.atmos`、`.atmos.audio`、`.atmos.metadata`，放在同一目录，打开 `.atmos` |
 
-输入为 48 kHz、平面 float32，一路 LFE 加 15 路对象。每个对象保留独立轨道。Bed 只有 LFE 有信号，其他声道写静音，方便后续编辑。对象与非 LFE 声道的双耳提示默认为 Mid，LFE 固定为 Off。DAMF 的 Mid 采用 `undefined`，取决于接收端默认值。
+输入为 48 kHz、平面 float32，一路 LFE 加 15 个全频段对象槽。这里要求 `ObjectAudioFrame::object_count == 15`，场景声明数量可不同。直接提交只有 2、5 或 7 个槽的[多声道 PCM 音源](../multichannel_pcm/README.md)会返回参数错误。每个对象保留独立轨道。Bed 只有 LFE 有信号，其他声道写静音，方便后续编辑。对象与非 LFE 声道的双耳提示默认为 Mid，LFE 固定为 Off。DAMF 的 Mid 采用 `undefined`，取决于接收端默认值。
 
 > [!IMPORTANT]
 > **本导出器将 ADM BWF 和 DAMF 固定写为 48 kHz、24 位有符号整数 PCM。** 这一位深和采样率符合 [Dolby Atmos 音乐交付指南第 7 页](https://www.dolby.com/siteassets/dolby-creator-lab/dolby-atmos-music-accelerator/dolby-atmos-music-delivery-playbook-1.pdf#page=7)对 ADM BWF 的要求。
