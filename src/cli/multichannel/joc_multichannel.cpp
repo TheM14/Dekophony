@@ -6,8 +6,8 @@
 #include <utility>
 #include <vector>
 
-#include "io/pcm_resampler.h"
-#include "io/wav_pcm.h"
+#include "pcm_resampler.h"
+#include "wav_pcm.h"
 #include "joc/multichannel_pcm.h"
 #include "stream/stream.h"
 

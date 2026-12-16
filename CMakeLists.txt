@@ -87,12 +87,10 @@ add_subdirectory(src/atmos_master_exporter)
 
 set(JOC_INTERNAL_SOURCES
     src/foundation/status.cpp
-    src/io/pcm_resampler.cpp
-    src/io/wav_pcm.cpp
-    src/io/wav_writer.cpp
     src/stream/stream.cpp
     src/task/task.cpp
-    src/telemetry/event_bus.cpp
+    src/task/event_bus.cpp
+    src/task/wav_writer.cpp
 )
 
 # The CLI assembles the C++ pipeline in-process. Keep C++ containers and
@@ -104,14 +102,15 @@ target_link_libraries(joc_core_impl PUBLIC joc_rebuilder eac3_decoder multichann
 target_compile_definitions(joc_core_impl PUBLIC EJOC_STATIC)
 
 if(JOC_BUILD_TESTS OR JOC_BUILD_DEVTOOLS)
-    add_executable(joc_multichannel src/cli/joc_multichannel.cpp)
+    # WAV input and resampling belong to the optional PCM tool.
+    add_library(joc_pcm_resampler OBJECT src/cli/multichannel/pcm_resampler.cpp)
+    joc_component(joc_pcm_resampler)
+    add_executable(joc_multichannel
+        src/cli/multichannel/joc_multichannel.cpp
+        src/cli/multichannel/wav_pcm.cpp
+        $<TARGET_OBJECTS:joc_pcm_resampler>)
+    joc_component(joc_multichannel)
     target_link_libraries(joc_multichannel PRIVATE joc_core_impl)
-    target_include_directories(joc_multichannel PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
-    set_target_properties(joc_multichannel PROPERTIES
-        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-    if(MSVC)
-        target_compile_options(joc_multichannel PRIVATE /utf-8)
-    endif()
     if(WIN32)
         target_link_libraries(joc_multichannel PRIVATE shell32)
     endif()
@@ -141,6 +140,13 @@ set_target_properties(joc_core PROPERTIES
     POSITION_INDEPENDENT_CODE YES
 )
 
+# File reports use these utilities independently of the chosen renderer.
+foreach(target IN ITEMS joc_core_impl joc_core)
+    joc_use_utf8_paths(${target})
+    joc_use_shared_object(${target} joc_mini_json foundation/mini_json.cpp)
+    joc_use_shared_object(${target} joc_sha256 foundation/sha256.cpp)
+endforeach()
+
 add_executable(joc_cli src/cli/joc_cli.cpp)
 target_link_libraries(joc_cli PRIVATE joc_core_impl joc_rebuilder speaker_renderer joc_core)
 target_include_directories(joc_cli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -160,9 +166,13 @@ if(UNIX)
 endif()
 
 if(JOC_BUILD_TESTS)
-    # The generic archive readers and writers are now only used by the I/O tests.
     add_executable(joc_tests tests/test_core.cpp
-        src/io/hdf5.cpp src/io/inflate.cpp src/io/npy.cpp src/io/npy_writer.cpp src/io/zip_reader.cpp)
+        tests/support/io/hdf5.cpp
+        tests/support/io/inflate.cpp
+        tests/support/io/npy.cpp
+        tests/support/io/npy_writer.cpp
+        tests/support/io/zip_reader.cpp
+        $<TARGET_OBJECTS:joc_pcm_resampler>)
     # The stream tests reach the core the shared library exports, so the static
     # library alone is not enough to link them.
     # Resolve the low-level C kernels from the static archives before the DLL import library.

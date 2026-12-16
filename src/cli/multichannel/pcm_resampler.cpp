@@ -1,4 +1,4 @@
-#include "io/pcm_resampler.h"
+#include "pcm_resampler.h"
 
 #include <algorithm>
 #include <cmath>

@@ -1,4 +1,4 @@
-#include "io/hdf5.h"
+#include "hdf5.h"
 
 #include <algorithm>
 #include <cstddef>

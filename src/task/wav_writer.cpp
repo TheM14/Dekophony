@@ -1,5 +1,5 @@
-#include "io/wav_writer.h"
-#include "io/pcm24.h"
+#include "wav_writer.h"
+#include "foundation/pcm24.h"
 #include "foundation/fs_utf8.h"
 
 #include <cmath>

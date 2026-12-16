@@ -1,4 +1,4 @@
-#include "telemetry/event_bus.h"
+#include "event_bus.h"
 
 #include <cstring>
 #include <type_traits>

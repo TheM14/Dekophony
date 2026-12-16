@@ -1,4 +1,4 @@
-#include "io/inflate.h"
+#include "inflate.h"
 
 #include <cstring>
 

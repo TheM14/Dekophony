@@ -1,10 +1,10 @@
-#include "io/zip_reader.h"
+#include "zip_reader.h"
 #include "foundation/fs_utf8.h"
 
 #include <cstdio>
 #include <cstring>
 
-#include "io/inflate.h"
+#include "inflate.h"
 
 namespace joc::io {
 

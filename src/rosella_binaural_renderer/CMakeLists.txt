@@ -16,12 +16,12 @@ add_library(rosella_binaural_renderer STATIC
     kernel_tables.cpp
     position_timeline.cpp
     fft.cpp
-    ../foundation/mini_json.cpp
-    ../foundation/sha256.cpp
     $<TARGET_OBJECTS:rosella_simd>
 )
 joc_component(rosella_binaural_renderer)
 joc_use_utf8_paths(rosella_binaural_renderer)
+joc_use_shared_object(rosella_binaural_renderer joc_mini_json foundation/mini_json.cpp)
+joc_use_shared_object(rosella_binaural_renderer joc_sha256 foundation/sha256.cpp)
 
 if(JOC_BUILD_TESTS)
     add_executable(joc_rosella_filterbank_tests ../../tests/test_rosella_filterbank.cpp)

@@ -1,4 +1,4 @@
-#include "io/npy.h"
+#include "npy.h"
 
 #include <cstring>
 

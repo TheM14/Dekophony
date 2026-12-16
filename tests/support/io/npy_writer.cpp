@@ -1,4 +1,4 @@
-#include "io/npy_writer.h"
+#include "npy_writer.h"
 
 #include <array>
 #include <charconv>
@@ -8,7 +8,7 @@
 #include <string>
 
 #include "foundation/fs_utf8.h"
-#include "io/zip_reader.h"
+#include "zip_reader.h"
 
 namespace joc::io {
 

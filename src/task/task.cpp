@@ -32,11 +32,11 @@
 #include "foundation/mini_json.h"
 #include "foundation/sha256.h"
 #include "joc/rosella_binaural.h"
-#include "io/wav_writer.h"
+#include "wav_writer.h"
 #include "joc_rebuilder/metadata.h"
 #include "joc/rebuilder.h"
 #include "joc/speaker_renderer.h"
-#include "telemetry/event_bus.h"
+#include "event_bus.h"
 
 namespace joc::task {
 

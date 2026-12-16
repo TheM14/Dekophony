@@ -5,7 +5,7 @@
 
 #include "foundation/fs_utf8.h"
 #include "foundation/stages.h"
-#include "io/pcm24.h"
+#include "foundation/pcm24.h"
 
 namespace joc::atmos {
 namespace {
