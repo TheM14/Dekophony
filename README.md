@@ -1,6 +1,6 @@
 # JustOneCacophony — C++ Core
 
-[English](README.en.md) · [数学说明](docs/math.md) · [Dolby Atmos Master Exporter](src/atmos_master_exporter/README.md) · [Rosella Binaural Renderer](module/rosella_binaural_renderer/docs/binaural.md) · [SIMD 派发](module/rosella_binaural_renderer/docs/simd.md)
+[English](README.en.md) · [数学说明](docs/math.md) · [Dolby Atmos Master Exporter](module/atmos_master_exporter/README.md) · [Rosella Binaural Renderer](module/rosella_binaural_renderer/docs/binaural.md) · [SIMD 派发](module/rosella_binaural_renderer/docs/simd.md)
 
 JustOneCacophony 的 C++ 实现：E-AC-3 JOC 码流解析、对象重建与渲染的执行内核。它从 E-AC-3
 同步帧中提取 EMDF、ID14 JOC 参数与 ID11 OAMD 元数据，结合 FFmpeg 解码出的核心 PCM（N=5 或 7）
@@ -53,7 +53,7 @@ UTF-8，因此日文/中文等非 ASCII 路径（含 ffmpeg 子进程与输出�
 
 输入文件是位置参数。**默认输出 5.1 Bed 的 ADM BWF**（21 轨）。`--damf` 默认使用仅含 LFE 的 0.1 Bed（16 轨）。
 两种格式都可用 `--bed-layout` 选择 5.1、7.1 或 7.1.2。选用 `--speaker-layout` 或 `--binaural` 时直接渲染 WAV。
-未指定 `-o` 时写入可执行文件旁的 `output/`。[导出说明](docs/object-export.md)列出轨道顺序、导入测试和兼容性限制。
+未指定 `-o` 时写入可执行文件旁的 `output/`。[导出说明](module/atmos_master_exporter/docs/object-export.md)列出轨道顺序、导入测试和兼容性限制。
 
 **ADM BWF 和 DAMF 均固定导出为 48 kHz、24 位整数 PCM。** 导出器先扫描整段 LFE 和全部对象。仅当最大采样绝对值超过 1 时，才对所有轨道统一衰减，使采样峰值降至 **−0.1 dBFS**。随后量化为 24 位，向零截断，不加抖动。触发衰减时，CLI 会显示衰减量，JSON 报告也会记录。
 

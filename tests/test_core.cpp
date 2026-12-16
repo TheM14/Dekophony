@@ -12,8 +12,8 @@
 #include <string>
 #include <vector>
 
-#include "atmos_master_exporter/adm_metadata.h"
-#include "atmos_master_exporter/adm_tracks.h"
+#include "adm_metadata.h"
+#include "adm_tracks.h"
 #include "cli/multichannel/pcm_resampler.h"
 #include "eac3joc_core.h"
 #include "foundation/bit_reader.h"

@@ -13,7 +13,7 @@ joc_cli input.m4a --binaural --binaural-mode near --rosella-filterbank 2
 
 Without an explicit path the CLI looks for `HRTF/binaural.personalized_headphone` relative to the executable. A missing model is an error. Both `--personalized-headphone` and `--rosella-filterbank` require `--binaural`.
 
-`--binaural-mode` defaults to `mid`. The `near` profile has no room send. The `mid` and `far` profiles each use their own distance parameters and contribute to both direct and room sound. LFE uses a fixed low-frequency response in both ears. The `off` setting is reserved for [master export](../../../docs/object-export.md) metadata.
+`--binaural-mode` defaults to `mid`. The `near` profile has no room send. The `mid` and `far` profiles each use their own distance parameters and contribute to both direct and room sound. LFE uses a fixed low-frequency response in both ears. The `off` setting is reserved for [master export](../../atmos_master_exporter/docs/object-export.md) metadata.
 
 | `--rosella-filterbank` | Bank | Low-band taps | High-band delay | Compensated latency |
 | --- | --- | ---: | ---: | ---: |

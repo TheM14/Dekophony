@@ -83,7 +83,7 @@ add_subdirectory(module/joc_rebuilder)
 add_subdirectory(module/multichannel_pcm)
 add_subdirectory(module/speaker)
 add_subdirectory(module/rosella_binaural_renderer)
-add_subdirectory(src/atmos_master_exporter)
+add_subdirectory(module/atmos_master_exporter)
 
 set(JOC_INTERNAL_SOURCES
     src/foundation/status.cpp
@@ -184,6 +184,7 @@ if(JOC_BUILD_TESTS)
         module/joc_rebuilder/src
         module/speaker/src
         module/rosella_binaural_renderer/src
+        module/atmos_master_exporter/src
         module/emdf/include module/oamd/include)
     add_test(NAME core COMMAND joc_tests)
     # The public headers must stay valid C and C++: these targets exist to prove it.

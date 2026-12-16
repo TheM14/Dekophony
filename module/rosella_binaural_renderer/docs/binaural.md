@@ -13,7 +13,7 @@ joc_cli input.m4a --binaural --binaural-mode near --rosella-filterbank 2
 
 未给路径时，CLI 读取可执行文件所在目录下的 `HRTF/binaural.personalized_headphone`。单独指定 `--personalized-headphone` 也使用该路径。缺少模型会报错。`--rosella-filterbank` 和 `--personalized-headphone` 仅用于 `--binaural`。
 
-`--binaural-mode` 默认 `mid`。`near` 采用近距参数，房间发送为零。`mid` 与 `far` 各自使用模型中的距离参数，同时计算直达声和房间声。LFE 总是通过固定的低频增益进入两耳。`off` 仅用于[母版导出](../../../docs/object-export.md)的元数据。
+`--binaural-mode` 默认 `mid`。`near` 采用近距参数，房间发送为零。`mid` 与 `far` 各自使用模型中的距离参数，同时计算直达声和房间声。LFE 总是通过固定的低频增益进入两耳。`off` 仅用于[母版导出](../../atmos_master_exporter/docs/object-export.md)的元数据。
 
 | `--rosella-filterbank` | 滤波器组 | 低频抽头 | 高频延迟 | 已补偿的总延迟 |
 | --- | --- | ---: | ---: | ---: |

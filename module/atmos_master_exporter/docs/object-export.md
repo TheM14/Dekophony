@@ -1,8 +1,8 @@
 # Dolby Atmos Master Exporter · 对象音频母版导出接口
 
-[构建与最小示例](../src/atmos_master_exporter/README.md) · [对象帧契约](object-audio.md) · [独立测试](../tests/test_master_export.cpp)
+[构建与最小示例](../README.md) · [对象帧契约](../../../docs/object-audio.md) · [独立测试](../tests/test_master_export.cpp)
 
-[Dolby Atmos Master Exporter](../src/atmos_master_exporter/README.md) 是对象音频的一种输出组件。ADM BWF 和 DAMF 是它提供的两种母版格式。调用方可以直接交付对象帧，也可以通过 CLI 或 C 文件任务运行从压缩音频到母版的完整流程。名称说明导出目标，具体的兼容性测试和限制见第 6 节。
+[Dolby Atmos Master Exporter](../README.md) 是对象音频的一种输出组件。ADM BWF 和 DAMF 是它提供的两种母版格式。调用方可以直接交付对象帧，也可以通过 CLI 或 C 文件任务运行从压缩音频到母版的完整流程。名称说明导出目标，具体的兼容性测试和限制见第 6 节。
 
 当前重建器交付 16 个 PCM 平面。平面 0 是 LFE，平面 1 到 15 各承载一个全频段对象。对象的空间位置、增益和尺寸随时间变化。母版要同时保存这些波形和描述它们的元数据，使接收端可以按自己的播放布局渲染。导出器只负责把信号和描述配对写入文件。
 
@@ -35,7 +35,7 @@ joc_cli input.m4a --damf --bed-layout 7.1 -o song.71.atmos
 
 ### C++20 对象帧接口
 
-只需包含 [`joc/atmos_master_exporter.h`](../include/joc/atmos_master_exporter.h)，链接 `atmos_master_exporter`。下表使用 `joc::atmos` 命名空间。参见[最小调用示例](../src/atmos_master_exporter/README.md)。
+只需包含 [`joc/atmos_master_exporter.h`](../include/joc/atmos_master_exporter.h)，链接 `atmos_master_exporter`。下表使用 `joc::atmos` 命名空间。参见[最小调用示例](../README.md)。
 
 | `Options` 字段 | 取值与默认行为 |
 |---|---|
@@ -48,7 +48,7 @@ joc_cli input.m4a --damf --bed-layout 7.1 -o song.71.atmos
 每个 `MasterExporter` 同时写一份母版。一次调用结束后再从其他线程接手，避免并发调用同一实例。所有路径按 UTF-8 传递。
 
 1. `validation_errors(options)` 不访问文件。返回的每个 `Status` 用 `stage()` 指明无效字段，空列表表示选项可用。`open(path, options)` 也会校验并返回首个错误，成功后保存配置副本。`stats().bed_layout` 和 `stats().tracks` 给出实际布局和轨数。
-2. `write(const audio::ObjectAudioFrame&)` 每次同步借用[一帧](../include/joc/object_audio.h)。要求 48 kHz、15 个对象和一路 LFE，帧满足 `valid()`，PCM 值均为有限数。时间戳从 0 开始，等于已接收的每轨采样数 `stats().samples`。帧长由 `frame_samples` 指定，支持不同长度的连续帧。空场景沿用上一状态。函数返回后可立即复用输入内存。
+2. `write(const audio::ObjectAudioFrame&)` 每次同步借用[一帧](../../../include/joc/object_audio.h)。要求 48 kHz、15 个对象和一路 LFE，帧满足 `valid()`，PCM 值均为有限数。时间戳从 0 开始，等于已接收的每轨采样数 `stats().samples`。帧长由 `frame_samples` 指定，支持不同长度的连续帧。空场景沿用上一状态。函数返回后可立即复用输入内存。
 3. 至少写一帧后调用 `finalize()`。此时全局峰值已知，导出器统一调整电平、量化并完成文件。成功后 `stats().transitions` 表示 ADM 对象块总数或 DAMF 对象事件总数，均不含 Bed。完成或取消后可用 `open` 开始下一份母版。
 4. 帧结构错误或 PCM 中含 NaN、无穷大时返回 `JOC_ERR_INVALID_ARGUMENT`。未打开、重复打开、时间戳不连续或空母版收尾返回 `JOC_ERR_STATE`。这两类错误不消耗帧，也不更新峰值。写入 I/O 失败、已接收音频后的收尾失败或显式 `abort()` 都会关闭本次写入。析构也会清理未完成的输出。检查 `Status::code()`、`stage()` 和 `message()` 获取原因。
 
@@ -56,7 +56,7 @@ ADM 打开时会直接创建或截断目标 WAV，取消时删除未完成的 WA
 
 ### C 文件任务
 
-[公共头文件](../include/joc_core.h)中 `joc_task_config` 版本为 5，库 ABI 为 7。以下函数使用默认 FFmpeg 后端，处理裸流或容器输入。传入的路径按 UTF-8 编码，字符串必须在同步调用结束前保持有效。
+[公共头文件](../../../include/joc_core.h)中 `joc_task_config` 版本为 5，库 ABI 为 7。以下函数使用默认 FFmpeg 后端，处理裸流或容器输入。传入的路径按 UTF-8 编码，字符串必须在同步调用结束前保持有效。
 
 ```c
 #include "joc_core.h"
@@ -85,11 +85,11 @@ joc_error export_master(const char *input, const char *output, int damf,
 
 ### 文件任务与独立调用如何共用同一入口
 
-[文件任务](../src/task/task.cpp)将对象帧移交写入线程，由这个线程调用 `MasterExporter::write`。任务层保留输入文件读取、进度、取消和报告。为保持短片段导出行为，任务在 ADM 导出前从输入码流的前 64 帧预读节目 trim，通过 `adm_trim` 传入。独立调用方不需要提供码流。既有 JOC 输入每帧 1536 个采样，导出器始终使用帧上的采样时间戳。
+[文件任务](../../../src/task/task.cpp)将对象帧移交写入线程，由这个线程调用 `MasterExporter::write`。任务层保留输入文件读取、进度、取消和报告。为保持短片段导出行为，任务在 ADM 导出前从输入码流的前 64 帧预读节目 trim，通过 `adm_trim` 传入。独立调用方不需要提供码流。既有 JOC 输入每帧 1536 个采样，导出器始终使用帧上的采样时间戳。
 
 设 Bed 的轨数为 $B$，对象槽号为 $o\in\{0,\ldots,14\}$。从零开始数，文件内对象列号是 $B+o$，对应内存平面 $o+1$。例如对象 1 总是读平面 1，在 5.1 文件中是第 7 轨，在 0.1 文件中是第 2 轨。对两种格式，零基 LFE 列号在 0.1 下为 0，其余布局为 3。
 
-[共用 PCM 写入器](../src/atmos_master_exporter/master_pcm.cpp)在 `write` 时统计峰值，把 16 路交错 float32 暂存到输出目录。临时文件使用主文件路径加 `.spool.f32`，同名文件已存在时 `open` 会失败，原文件保留。每分钟需要 $48000\times60\times16\times4=184\,320\,000$ 字节，此外还需预留成品文件的空间。临时文件在正常结束、取消或 I/O 失败后自动清理。
+[共用 PCM 写入器](../src/master_pcm.cpp)在 `write` 时统计峰值，把 16 路交错 float32 暂存到输出目录。临时文件使用主文件路径加 `.spool.f32`，同名文件已存在时 `open` 会失败，原文件保留。每分钟需要 $48000\times60\times16\times4=184\,320\,000$ 字节，此外还需预留成品文件的空间。临时文件在正常结束、取消或 I/O 失败后自动清理。
 
 `finalize` 分块读回浮点样本，每块每轨最多 4096 点，在打包时补齐静音 Bed 轨。因此即使最高峰出现在最后一个采样点，第一帧也能使用正确的衰减量。整个过程只解码和重建一次，无需在内存中保留整段 PCM。
 
@@ -112,7 +112,7 @@ $$
 
 衰减量按正数报告，$A=-20\log_{10}g$，单位为 dB。例如最后一轨在节目末尾出现 $-2$，其余采样的绝对值都小于 2，则 $P=2$，全部轨道衰减约 6.121 dB。开头的 $0.5$ 同时缩小到约 $0.247138$，末尾的 $-2$ 变成约 $-0.988553$。若 $P=1$，即使高于目标 $T$，仍保持原电平。全静音也不会被放大。
 
-导出器将 $g x_c[n]$ 转回 float32，再[量化为 24 位](../src/foundation/pcm24.h)。量化器保留 `[-1, 1]` 的边界保护，以单精度乘以 $2^{23}-1=8388607$ 后向零截断，不加抖动。例如未衰减的 `-0.5` 缩放为 `-4194303.5`，写入整数 `-4194303`。每个采样占三个字节，ADM BWF 使用小端序，DAMF 使用大端序。
+导出器将 $g x_c[n]$ 转回 float32，再[量化为 24 位](../../../src/foundation/pcm24.h)。量化器保留 `[-1, 1]` 的边界保护，以单精度乘以 $2^{23}-1=8388607$ 后向零截断，不加抖动。例如未衰减的 `-0.5` 缩放为 `-4194303.5`，写入整数 `-4194303`。每个采样占三个字节，ADM BWF 使用小端序，DAMF 使用大端序。
 
 | 测量值 | C++ `stats()` | CLI 的母版 JSON 报告 |
 |---|---|---|
@@ -126,9 +126,9 @@ $$
 
 ## 3　ADM BWF
 
-[写入器](../src/atmos_master_exporter/adm_writer.cpp)输出 RF64 WAVE，小端、48 kHz。每个采样时刻写 $3(B+15)$ 字节。若每轨有 $N$ 个采样，音频区大小为 $3N(B+15)$ 字节。`fmt ` 的声道数、字节率、块对齐以及 `ds64` 的长度均由这些量生成。奇数字节的数据块须补一个零字节到偶数边界，填充不计入音频长度。
+[写入器](../src/adm_writer.cpp)输出 RF64 WAVE，小端、48 kHz。每个采样时刻写 $3(B+15)$ 字节。若每轨有 $N$ 个采样，音频区大小为 $3N(B+15)$ 字节。`fmt ` 的声道数、字节率、块对齐以及 `ds64` 的长度均由这些量生成。奇数字节的数据块须补一个零字节到偶数边界，填充不计入音频长度。
 
-[元数据生成器](../src/atmos_master_exporter/adm_metadata.cpp)同步写三类块。
+[元数据生成器](../src/adm_metadata.cpp)同步写三类块。
 
 | 块 | 轨道和对象之间的关系 |
 |---|---|
@@ -138,9 +138,9 @@ $$
 
 以 5.1 为例，首个对象的物理轨号为 7，UID 为 `ATU_00000007`，对象 ID 为 `AO_1007`，包为 `AP_00031001`。改用 7.1.2 后物理轨号为 11，UID 为 `ATU_0000000b`，对象 ID 为 `AO_100b`，对象包仍为 `AP_00031001`。对象块本身的坐标和时间不因这些引用改变。
 
-5.1 环绕为 `RC_Ls/RC_Rs`，坐标分别为 $(-1,-0.36397,0)$ 和 $(1,-0.36397,0)$。7.1 与 7.1.2 的侧环绕为 `RC_Lss/RC_Rss`，纵坐标为 0，另有纵坐标为 $-1$ 的后环绕。7.1.2 再增加 `RC_Lts/RC_Rts`。标签和坐标见[导出布局表](../src/atmos_master_exporter/bed_layout.h)与 [Dolby Atmos Master ADM Profile v1.0 表 10](https://developer.dolby.com/globalassets/documentation/technology/dolby_atmos_master_adm_profile_v1.0.pdf#page=10)。
+5.1 环绕为 `RC_Ls/RC_Rs`，坐标分别为 $(-1,-0.36397,0)$ 和 $(1,-0.36397,0)$。7.1 与 7.1.2 的侧环绕为 `RC_Lss/RC_Rss`，纵坐标为 0，另有纵坐标为 $-1$ 的后环绕。7.1.2 再增加 `RC_Lts/RC_Rts`。标签和坐标见[导出布局表](../src/bed_layout.h)与 [Dolby Atmos Master ADM Profile v1.0 表 10](https://developer.dolby.com/globalassets/documentation/technology/dolby_atmos_master_adm_profile_v1.0.pdf#page=10)。
 
-[轨迹生成器](../src/atmos_master_exporter/adm_tracks.cpp)使用每次场景更新的首块。它按 `audio::object_indices` 排除输入声明中的 LFE 和 LFE2。纯动态节目没有 LFE 声明时，第一个对象对应平面 1。纯 Bed 节目的非 LFE 声道按[固定方位表](../src/foundation/bed_channels.h)生成静止对象。保留原有 ADM 规则，动态对象关闭高度定位或高度为负时，输出高度为零。
+[轨迹生成器](../src/adm_tracks.cpp)使用每次场景更新的首块。它按 `audio::object_indices` 排除输入声明中的 LFE 和 LFE2。纯动态节目没有 LFE 声明时，第一个对象对应平面 1。纯 Bed 节目的非 LFE 声道按[固定方位表](../../../src/foundation/bed_channels.h)生成静止对象。保留原有 ADM 规则，动态对象关闭高度定位或高度为负时，输出高度为零。
 
 首个状态从采样 0 开始。后续变化使用帧起点、外层偏移、首块偏移和帧内对象补偿之和，按第 5 节的 32 点网格对齐。默认 `compact` 写目标位置和插值长度，`dense64` 沿用既有的逐处理块展开算法。两种模式均不挪动对象 PCM。
 
@@ -173,9 +173,9 @@ DBMD 每轨提示编码为 Off 0、Near 1、Far 2、Mid 3、未指定 4。例如
 
 ## 5　DAMF 对象事件
 
-[事件生成器](../src/atmos_master_exporter/damf_metadata.cpp)用 `audio::object_indices(scene)` 跳过输入声明中的 LFE 和 LFE2，按剩余顺序匹配 PCM 槽。首个快照建立起始状态，后续场景的每个块都可更新对象。缺少新场景时延续已有状态。声明少于 15 个对象时，剩下的槽仍有轨道，未声明槽在该快照下标为不活动。
+[事件生成器](../src/damf_metadata.cpp)用 `audio::object_indices(scene)` 跳过输入声明中的 LFE 和 LFE2，按剩余顺序匹配 PCM 槽。首个快照建立起始状态，后续场景的每个块都可更新对象。缺少新场景时延续已有状态。声明少于 15 个对象时，剩下的槽仍有轨道，未声明槽在该快照下标为不活动。
 
-取帧起点 $P$、外层偏移 $W$、块偏移 $U$ 和对象补偿 $D$，单位都是采样。$U$ 已包括场景内的元素偏移。先求 $s=P+W+U+D$，再按[公共调度规则](../src/foundation/metadata_timing.h)取最近的 32 点边界，正好居中时取较早边界。负时刻限到 0。首个快照固定在 0，后续变化只写入文件时长内。默认文件任务的 $D=1473$，这里不再移动 PCM。
+取帧起点 $P$、外层偏移 $W$、块偏移 $U$ 和对象补偿 $D$，单位都是采样。$U$ 已包括场景内的元素偏移。先求 $s=P+W+U+D$，再按[公共调度规则](../../../src/foundation/metadata_timing.h)取最近的 32 点边界，正好居中时取较早边界。负时刻限到 0。首个快照固定在 0，后续变化只写入文件时长内。默认文件任务的 $D=1473$，这里不再移动 PCM。
 
 例如 $P=0$、$W=-17$、$U=80$、$D=49$ 的测试帧，$s=112$，距 96 和 128 各 16 个采样，因此写入 96。若位置过渡长度是 64，事件在 96 给出目标和 `rampLength=64`，位置在 160 达到目标。只有开始时刻做对齐。
 

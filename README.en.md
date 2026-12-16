@@ -1,6 +1,6 @@
 # JustOneCacophony — C++ Core
 
-[中文](README.md) · [Mathematics](docs/math.en.md) · [Dolby Atmos Master Exporter](src/atmos_master_exporter/README.md) · [Rosella Binaural Renderer](module/rosella_binaural_renderer/docs/binaural.en.md) · [SIMD dispatch](module/rosella_binaural_renderer/docs/simd.en.md)
+[中文](README.md) · [Mathematics](docs/math.en.md) · [Dolby Atmos Master Exporter](module/atmos_master_exporter/README.md) · [Rosella Binaural Renderer](module/rosella_binaural_renderer/docs/binaural.en.md) · [SIMD dispatch](module/rosella_binaural_renderer/docs/simd.en.md)
 
 The C++ implementation of JustOneCacophony: an execution core for E-AC-3 JOC
 bitstream parsing, object reconstruction and rendering. It extracts EMDF, ID14 JOC
@@ -61,7 +61,7 @@ non-ASCII path regression case runs in `ctest`.
 Pass the input as a positional argument. **ADM BWF defaults to a 5.1 bed** (21 tracks).
 `--damf` defaults to an LFE-only 0.1 bed (16 tracks). Both formats accept `--bed-layout`
 with 5.1, 7.1 or 7.1.2. Use `--speaker-layout` or `--binaural` to render a WAV directly.
-Without `-o`, files go to `output/` beside the executable. See the [export guide](docs/object-export.md)
+Without `-o`, files go to `output/` beside the executable. See the [export guide](module/atmos_master_exporter/docs/object-export.md)
 for channel order and compatibility tests.
 
 **The exporter always writes ADM BWF and DAMF as 48 kHz, 24-bit integer PCM.**
