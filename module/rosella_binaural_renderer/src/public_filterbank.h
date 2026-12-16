@@ -5,7 +5,7 @@
 #include <memory>
 #include <vector>
 
-#include "kernel_tables.h"
+#include "public_filterbank_tables.h"
 
 namespace joc::hrtf {
 
@@ -19,7 +19,7 @@ using Complex = std::complex<double>;
 
 class PublicFilterbank {
 public:
-    PublicFilterbank(const Kernels& kernels, std::size_t channels);
+    PublicFilterbank(const PublicFilterbankTables& tables, std::size_t channels);
     ~PublicFilterbank();
     PublicFilterbank(const PublicFilterbank&) = delete;
     PublicFilterbank& operator=(const PublicFilterbank&) = delete;

@@ -19,7 +19,7 @@
 #include "foundation/bit_reader.h"
 #include "foundation/fs_utf8.h"
 #include "foundation/geometry.h"
-#include "kernel_tables.h"
+#include "public_filterbank_tables.h"
 #include "rosella_model.h"
 #include "bitstream/joc_huffman_tables.h"
 #include "bitstream/joc_parser.h"
@@ -1181,18 +1181,18 @@ void test_rosella_model_errors() {
     CHECK(joc::fs_utf8::remove(no_coefficients) == 0);
 }
 
-void test_builtin_kernel_tables() {
+void test_public_filterbank_tables() {
     // The filterbank tables are compiled in, and their content must stay identical
     // to the standard-defined archive the file loader accepts.  The hashes below are
     // the SHA-256 of each member's C-order bytes.
-    const joc::hrtf::Kernels& kernels = joc::hrtf::builtin_kernels();
-    CHECK(kernels.qmf_analysis.size() == 640);
-    CHECK(kernels.hybrid_low.size() == 2496);
-    CHECK(kernels.hybrid_indices.size() == 616);
-    CHECK(kernels.hybrid_values.size() == 154);
-    CHECK(kernels.qmf_basis.size() == 32768);
-    CHECK(kernels.qmf_taps.size() == 2560);
-    CHECK(kernels.hybrid_count == 154);
+    const joc::hrtf::PublicFilterbankTables& tables = joc::hrtf::public_filterbank_tables();
+    CHECK(tables.qmf_analysis.size() == 640);
+    CHECK(tables.hybrid_low.size() == 2496);
+    CHECK(tables.hybrid_indices.size() == 616);
+    CHECK(tables.hybrid_values.size() == 154);
+    CHECK(tables.qmf_basis.size() == 32768);
+    CHECK(tables.qmf_taps.size() == 2560);
+    CHECK(tables.hybrid_count == 154);
 
     auto hash_floats = [](const std::vector<double>& values, bool narrow) {
         joc::crypto::Sha256 hash;
@@ -1207,19 +1207,19 @@ void test_builtin_kernel_tables() {
         }
         return hash.finish_hex();
     };
-    CHECK(hash_floats(kernels.qmf_analysis, true) ==
+    CHECK(hash_floats(tables.qmf_analysis, true) ==
           "aeff6c7117d41664b9c4bf03bbf563f5319ec1b8c551f171adbb90cf19d9d306");
-    CHECK(hash_floats(kernels.hybrid_low, true) ==
+    CHECK(hash_floats(tables.hybrid_low, true) ==
           "d00d36133b81ba699a7630c4df1be203fa1b7e371e595eaaebbe8957db322627");
-    CHECK(hash_floats(kernels.hybrid_values, true) ==
+    CHECK(hash_floats(tables.hybrid_values, true) ==
           "99409fdd9d20d1d7c2be16bbc1e2159c8042487227c72160850745164c9cee7f");
-    CHECK(hash_floats(kernels.qmf_basis, false) ==
+    CHECK(hash_floats(tables.qmf_basis, false) ==
           "a0c4a55385f6d6c7c92d7615c83ad5fbda51046d9ef785cac0b9ac9a760dc527");
-    CHECK(hash_floats(kernels.qmf_taps, false) ==
+    CHECK(hash_floats(tables.qmf_taps, false) ==
           "cd7756d060d51fbf02f44c1ce53cb6225b221099505c94c3f58d3bee6f428150");
     joc::crypto::Sha256 indices;
-    indices.update(kernels.hybrid_indices.data(),
-                   kernels.hybrid_indices.size() * sizeof(std::int16_t));
+    indices.update(tables.hybrid_indices.data(),
+                   tables.hybrid_indices.size() * sizeof(std::int16_t));
     CHECK(indices.finish_hex() ==
           "f5beb3220e4530fcf28e7f4da7f07e821074265d118c911d61a590e00753a573");
 }
@@ -2931,7 +2931,7 @@ int main() {
     test_utf8_paths();
     test_process_runner();
     test_find_executable();
-    test_builtin_kernel_tables();
+    test_public_filterbank_tables();
     test_npy_and_zip_writers();
     test_rosella_model_errors();
     test_rosella_filterbank_config();

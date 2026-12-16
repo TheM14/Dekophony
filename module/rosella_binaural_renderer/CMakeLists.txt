@@ -13,7 +13,7 @@ add_library(rosella_binaural_renderer STATIC
     src/rosella_bank.cpp
     src/captured_filterbank.cpp
     src/public_filterbank.cpp
-    src/kernel_tables.cpp
+    src/public_filterbank_tables.cpp
     src/position_timeline.cpp
     src/fft.cpp
     $<TARGET_OBJECTS:rosella_simd>

@@ -183,7 +183,7 @@ void test_bank_selection() {
     for (const RosellaBankKind kind : {RosellaBankKind::Public, RosellaBankKind::Captured}) {
         std::vector<Complex> direct_qmf, direct_hybrid;
         if (kind == RosellaBankKind::Public) {
-            PublicFilterbank bank(joc::hrtf::builtin_kernels(), channels);
+            PublicFilterbank bank(joc::hrtf::public_filterbank_tables(), channels);
             bank.analyze_qmf(hops, slots, &direct_qmf);
             bank.analyze_hybrid(direct_qmf, slots, &direct_hybrid);
         } else {

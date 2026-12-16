@@ -13,7 +13,7 @@
 //   qmf_synthesis_taps               cd7756d060d51fbf02f44c1ce53cb6225b221099505c94c3f58d3bee6f428150
 //   hybrid_synthesis_indices         f5beb3220e4530fcf28e7f4da7f07e821074265d118c911d61a590e00753a573
 
-#include "kernel_tables.h"
+#include "public_filterbank_tables.h"
 
 #include <cstdint>
 
@@ -9499,9 +9499,9 @@ const std::int16_t hybrid_synthesis_indices[616] = {
 }  // namespace
 
 // Same field-for-field result the file loader produces for the same values.
-const Kernels& builtin_kernels() {
-    static const Kernels kernels = [] {
-        Kernels value;
+const PublicFilterbankTables& public_filterbank_tables() {
+    static const PublicFilterbankTables tables = [] {
+        PublicFilterbankTables value;
         value.qmf_analysis.assign(qmf_analysis_coefficients,
                                   qmf_analysis_coefficients + kQmfAnalysisCount);
         value.hybrid_low.assign(hybrid_analysis_low_kernel,
@@ -9517,7 +9517,7 @@ const Kernels& builtin_kernels() {
         value.hybrid_count = static_cast<std::uint32_t>(value.hybrid_values.size());
         return value;
     }();
-    return kernels;
+    return tables;
 }
 
 }  // namespace joc::hrtf

@@ -38,8 +38,8 @@ class QmfAnalysis {
 public:
     static_assert(static_cast<std::size_t>(kQmfBands) == simd::kQmfAnalysisBands,
                   "the dispatched accumulate is written for this band count");
-    QmfAnalysis(const Kernels& kernels, std::size_t channels)
-        : channels_(channels), coefficients_(kernels.qmf_analysis) {
+    QmfAnalysis(const PublicFilterbankTables& tables, std::size_t channels)
+        : channels_(channels), coefficients_(tables.qmf_analysis) {
         history_.assign(9u * channels_ * kQmfBands, 0.0);
         // The polyphase MAC consumes one coefficient per band, so the shipped
         // [band][tap] layout makes its inner loop a stride-10 gather.  Transposing
@@ -181,8 +181,8 @@ private:
 // Sparse 64-QMF to 77-hybrid analysis (public_filterbank.HybridAnalysis).
 class HybridAnalysis {
 public:
-    HybridAnalysis(const Kernels& kernels, std::size_t channels)
-        : channels_(channels), low_kernel_(kernels.hybrid_low) {
+    HybridAnalysis(const PublicFilterbankTables& tables, std::size_t channels)
+        : channels_(channels), low_kernel_(tables.hybrid_low) {
         history_.assign(12u * channels_ * 3u * 2u, 0.0);
         high_history_.assign(6u * channels_ * 61u, Complex(0.0, 0.0));
         // The dispatched join walks one term at a time and adds its 32 weights to
@@ -361,16 +361,16 @@ private:
 // Instantaneous sparse 77-hybrid to 64-QMF synthesis map.
 class HybridSynthesis {
 public:
-    explicit HybridSynthesis(const Kernels& kernels) {
-        const std::size_t rows = kernels.hybrid_indices.size() / 4u;
+    explicit HybridSynthesis(const PublicFilterbankTables& tables) {
+        const std::size_t rows = tables.hybrid_indices.size() / 4u;
         mapping_.reserve(rows);
         for (std::size_t index = 0u; index < rows; ++index) {
             Entry entry;
             for (int field = 0; field < 4; ++field) {
                 entry.index[static_cast<std::size_t>(field)] =
-                    kernels.hybrid_indices[index * 4u + static_cast<std::size_t>(field)];
+                    tables.hybrid_indices[index * 4u + static_cast<std::size_t>(field)];
             }
-            entry.gain = kernels.hybrid_values[index];
+            entry.gain = tables.hybrid_values[index];
             mapping_.push_back(entry);
         }
     }
@@ -418,8 +418,8 @@ private:
 // Rank-4 64-band synthesis.
 class QmfSynthesis {
 public:
-    QmfSynthesis(const Kernels& kernels, std::size_t channels)
-        : channels_(channels), basis_(kernels.qmf_basis), taps_(kernels.qmf_taps) {
+    QmfSynthesis(const PublicFilterbankTables& tables, std::size_t channels)
+        : channels_(channels), basis_(tables.qmf_basis), taps_(tables.qmf_taps) {
         history_.assign(9u * channels_ * kQmfBands * kSynthesisRank, 0.0);
         // The dispatched basis kernel reads the four ranks of one (band, tap) as
         // one vector, so the shipped [band][rank][tap] table is reordered once
@@ -552,9 +552,9 @@ void synthesis_77(const std::vector<Complex>& hybrid, std::size_t slots,
 }  // namespace
 
 struct PublicFilterbank::Impl {
-    Impl(const Kernels& kernels, std::size_t channels)
-        : channels(channels), qmf(kernels, channels), hybrid_analysis(kernels, channels),
-          hybrid_synthesis(kernels), qmf_synthesis(kernels, channels) {}
+    Impl(const PublicFilterbankTables& tables, std::size_t channels)
+        : channels(channels), qmf(tables, channels), hybrid_analysis(tables, channels),
+          hybrid_synthesis(tables), qmf_synthesis(tables, channels) {}
 
     std::size_t channels;
     QmfAnalysis qmf;
@@ -563,8 +563,8 @@ struct PublicFilterbank::Impl {
     QmfSynthesis qmf_synthesis;
 };
 
-PublicFilterbank::PublicFilterbank(const Kernels& kernels, std::size_t channels)
-    : impl_(std::make_unique<Impl>(kernels, channels)) {}
+PublicFilterbank::PublicFilterbank(const PublicFilterbankTables& tables, std::size_t channels)
+    : impl_(std::make_unique<Impl>(tables, channels)) {}
 
 PublicFilterbank::~PublicFilterbank() = default;
 

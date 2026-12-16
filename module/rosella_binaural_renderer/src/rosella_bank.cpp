@@ -10,7 +10,7 @@ namespace {
 // Default 13-tap hybrid bank.
 class PublicBank final : public RosellaBank {
 public:
-    explicit PublicBank(std::size_t channels) : bank_(builtin_kernels(), channels) {}
+    explicit PublicBank(std::size_t channels) : bank_(public_filterbank_tables(), channels) {}
 
     void reset() override { bank_.reset(); }
 
