@@ -73,7 +73,7 @@ bool run(const std::string& path, std::uint64_t frames, joc::decoder::Decoder& d
 
 ## 现有入口怎样接入
 
-[CLI](../../../src/cli/joc_cli.cpp) 选择后端，[文件任务](../../../src/task/task.cpp) 管理输入、线程和有界队列。重建线程传递整帧 `ObjectAudioFrame`，扬声器渲染、Rosella 和对象音频导出直接读取对象 PCM 与公共场景。固定声道按节目标签设置，目标扬声器选择逻辑留在下游。
+[CLI](../../../core/cli/joc_cli.cpp) 选择后端，[文件任务](../../../core/task/task.cpp) 管理输入、线程和有界队列。重建线程传递整帧 `ObjectAudioFrame`，扬声器渲染、Rosella 和对象音频导出直接读取对象 PCM 与公共场景。固定声道按节目标签设置，目标扬声器选择逻辑留在下游。
 
 [文件任务的只读接口](../src/metadata.h)与重建会话独立。`inspect_metadata` 读取一个同步帧，报告载荷数、对象数、`clipgain` 和 OAMD 对象数。无配对载荷时返回空摘要，多个候选无法唯一选择时返回错误。为兼容现有诊断输出，`--metadata-only` 仍使用 ID11 单块、最多 16 槽的视图。`probe_trim` 和实际重建使用完整多块视图，前者在没有可用 Trim 时返回空值。`describe_bed` 根据节目声明报告布局名称和除 LFE 外的声道数。
 

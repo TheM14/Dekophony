@@ -12,7 +12,7 @@
 > [!IMPORTANT]
 > **本导出器将 ADM BWF 和 DAMF 固定写为 48 kHz、24 位有符号整数 PCM。** 这一位深和采样率符合 [Dolby Atmos 音乐交付指南第 7 页](https://www.dolby.com/siteassets/dolby-creator-lab/dolby-atmos-music-accelerator/dolby-atmos-music-delivery-playbook-1.pdf#page=7)对 ADM BWF 的要求。
 >
-> 导出器先扫描整段 LFE 和 15 个对象的采样峰值。**仅当最大绝对值超过 1 时，才对全部轨道统一衰减至峰值 −0.1 dBFS**，保持各轨的相对电平和节目动态。峰值等于或低于 1 时保持原电平。随后[量化为 24 位](../../src/foundation/pcm24.h)，向零截断，不加抖动。
+> 导出器先扫描整段 LFE 和 15 个对象的采样峰值。**仅当最大绝对值超过 1 时，才对全部轨道统一衰减至峰值 −0.1 dBFS**，保持各轨的相对电平和节目动态。峰值等于或低于 1 时保持原电平。随后[量化为 24 位](../../core/foundation/pcm24.h)，向零截断，不加抖动。
 >
 > CLI 会在触发保护时报告输入峰值和衰减量。使用 `--keep-raw` 可另存衰减前的浮点音频。`--clip-action` 只控制直接渲染的 WAV。
 

@@ -59,7 +59,7 @@ Rosella 把频率划成若干带，对各带使用模型给定的复增益。方
 
 ### 2.1　位置与声明的对应
 
-按 [对象顺序](../../../docs/object-audio.md) 跳过 LFE 和 LFE2 的声明，剩余第 $c-1$ 项对应平面 $c$。只读实际存在的 PCM。纯 Bed 节目按[声道位置表](../../../src/foundation/bed_channels.h)取固定坐标。动态对象的每个有效块给出整数 $q_x,q_y,q_z$。禁用高度时取 $q_z^+=0$，否则取 $q_z^+=\max(q_z,0)$。设 $\operatorname{rne}$ 为就近取整，恰在中点时取偶数。对合法输入，当前实现把水平坐标还原到 62 个间隔，高度还原到 15 个间隔，
+按 [对象顺序](../../../docs/object-audio.md) 跳过 LFE 和 LFE2 的声明，剩余第 $c-1$ 项对应平面 $c$。只读实际存在的 PCM。纯 Bed 节目按[声道位置表](../../../core/foundation/bed_channels.h)取固定坐标。动态对象的每个有效块给出整数 $q_x,q_y,q_z$。禁用高度时取 $q_z^+=0$，否则取 $q_z^+=\max(q_z,0)$。设 $\operatorname{rne}$ 为就近取整，恰在中点时取偶数。对合法输入，当前实现把水平坐标还原到 62 个间隔，高度还原到 15 个间隔，
 
 $$
 X=2\frac{\operatorname{rne}(62q_x/32767)}{62}-1,\qquad

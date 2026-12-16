@@ -29,7 +29,7 @@ function(joc_use_eac3_reader target)
 endfunction()
 
 function(joc_use_utf8_paths target)
-    joc_use_shared_object(${target} joc_fs_utf8 src/foundation/fs_utf8.cpp)
+    joc_use_shared_object(${target} joc_fs_utf8 core/foundation/fs_utf8.cpp)
     if(WIN32)
         target_link_libraries(${target} PRIVATE shell32)
     endif()
@@ -47,7 +47,7 @@ function(joc_component target)
     joc_native_settings(${target})
     target_include_directories(${target}
         PUBLIC "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../include"
-        PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../src")
+        PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../core")
     target_compile_features(${target} PUBLIC cxx_std_20)
     set_target_properties(${target} PROPERTIES POSITION_INDEPENDENT_CODE YES
         CXX_EXTENSIONS OFF CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)

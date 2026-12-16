@@ -86,28 +86,28 @@ add_subdirectory(module/rosella_binaural_renderer)
 add_subdirectory(module/atmos_master_exporter)
 
 set(JOC_INTERNAL_SOURCES
-    src/foundation/status.cpp
-    src/stream/stream.cpp
-    src/task/task.cpp
-    src/task/event_bus.cpp
-    src/task/wav_writer.cpp
+    core/foundation/status.cpp
+    core/stream/stream.cpp
+    core/task/task.cpp
+    core/task/event_bus.cpp
+    core/task/wav_writer.cpp
 )
 
 # The CLI assembles the C++ pipeline in-process. Keep C++ containers and
 # ownership on one side of the DLL boundary even with a static MSVC runtime.
 add_library(joc_core_impl STATIC ${JOC_INTERNAL_SOURCES})
-target_include_directories(joc_core_impl PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_include_directories(joc_core_impl PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
 target_link_libraries(joc_core_impl PUBLIC joc_rebuilder eac3_decoder multichannel_pcm
     speaker_renderer rosella_binaural_renderer atmos_master_exporter Threads::Threads)
 target_compile_definitions(joc_core_impl PUBLIC EJOC_STATIC)
 
 if(JOC_BUILD_TESTS OR JOC_BUILD_DEVTOOLS)
     # WAV input and resampling belong to the optional PCM tool.
-    add_library(joc_pcm_resampler OBJECT src/cli/multichannel/pcm_resampler.cpp)
+    add_library(joc_pcm_resampler OBJECT core/cli/multichannel/pcm_resampler.cpp)
     joc_component(joc_pcm_resampler)
     add_executable(joc_multichannel
-        src/cli/multichannel/joc_multichannel.cpp
-        src/cli/multichannel/wav_pcm.cpp
+        core/cli/multichannel/joc_multichannel.cpp
+        core/cli/multichannel/wav_pcm.cpp
         $<TARGET_OBJECTS:joc_pcm_resampler>)
     joc_component(joc_multichannel)
     target_link_libraries(joc_multichannel PRIVATE joc_core_impl)
@@ -117,9 +117,9 @@ if(JOC_BUILD_TESTS OR JOC_BUILD_DEVTOOLS)
 endif()
 
 add_library(joc_core SHARED
-    src/api/joc_api.cpp
-    src/api/joc_stream_api.cpp
-    src/api/joc_task_api.cpp
+    core/api/joc_api.cpp
+    core/api/joc_stream_api.cpp
+    core/api/joc_task_api.cpp
     $<TARGET_OBJECTS:joc_rebuilder_objects>
     $<TARGET_OBJECTS:joc_rebuilder_kernel>
     $<TARGET_OBJECTS:speaker_renderer_objects>
@@ -128,7 +128,7 @@ add_library(joc_core SHARED
 )
 target_include_directories(joc_core
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
-    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core"
 )
 target_include_directories(joc_core PRIVATE module/joc_rebuilder/include module/speaker/include)
 target_compile_definitions(joc_core PRIVATE JOC_BUILD_DLL)
@@ -145,13 +145,13 @@ set_target_properties(joc_core PROPERTIES
 foreach(target IN ITEMS joc_core_impl joc_core)
     target_include_directories(${target} PRIVATE module/eac3_decoder/src module/joc_rebuilder/src)
     joc_use_utf8_paths(${target})
-    joc_use_shared_object(${target} joc_mini_json src/foundation/mini_json.cpp)
-    joc_use_shared_object(${target} joc_sha256 src/foundation/sha256.cpp)
+    joc_use_shared_object(${target} joc_mini_json core/foundation/mini_json.cpp)
+    joc_use_shared_object(${target} joc_sha256 core/foundation/sha256.cpp)
 endforeach()
 
-add_executable(joc_cli src/cli/joc_cli.cpp)
+add_executable(joc_cli core/cli/joc_cli.cpp)
 target_link_libraries(joc_cli PRIVATE joc_core_impl joc_rebuilder speaker_renderer joc_core)
-target_include_directories(joc_cli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" module/eac3_decoder/src)
+target_include_directories(joc_cli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core" module/eac3_decoder/src)
 
 # The install tree keeps the CLI in bin/ with the shared library next to it in
 # lib/, while the packaged archive puts the CLI at its root with the same lib/
@@ -179,7 +179,7 @@ if(JOC_BUILD_TESTS)
     # library alone is not enough to link them.
     # Resolve the low-level C kernels from the static archives before the DLL import library.
     target_link_libraries(joc_tests PRIVATE joc_core_impl joc_rebuilder speaker_renderer joc_core)
-    target_include_directories(joc_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    target_include_directories(joc_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core"
         module/eac3_decoder/src
         module/joc_rebuilder/src
         module/speaker/src
@@ -197,11 +197,11 @@ endif()
 if(JOC_BUILD_DEVTOOLS)
     add_executable(joc_dump devtools/joc_dump/main.cpp)
     target_link_libraries(joc_dump PRIVATE joc_core joc_core_impl)
-    target_include_directories(joc_dump PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_include_directories(joc_dump PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
     # Rosella model probe: the C++ side of devtools/checks/check_rosella.py.
     add_executable(joc_rosella_probe devtools/rosella_probe/main.cpp)
     target_link_libraries(joc_rosella_probe PRIVATE joc_core_impl)
-    target_include_directories(joc_rosella_probe PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_include_directories(joc_rosella_probe PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
     # Probe for the streaming surface: the acceptance harness and the usage
     # example for joc_stream.h.  Not shipped: a player integrates the library.
     add_executable(joc_stream_probe devtools/joc_stream/main.cpp)

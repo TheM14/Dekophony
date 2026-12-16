@@ -40,7 +40,7 @@ The resulting binary runs on x86-64 CPUs with baseline SSE2 support.
 ### Paths and encoding
 
 Every path inside the library is **UTF-8**, converted only at the OS boundary
-(`src/foundation/fs_utf8.*`): on Windows through `std::filesystem::path` (UTF-16
+(`core/foundation/fs_utf8.*`): on Windows through `std::filesystem::path` (UTF-16
 inside) into `_wfopen`/`CreateProcessW`, and as plain bytes elsewhere. Command line
 arguments are re-parsed from `GetCommandLineW` + `CommandLineToArgvW` on Windows and
 the console code page is set to UTF-8, so non-ASCII paths (Japanese, Chinese, ...)
@@ -206,13 +206,15 @@ drains the binaural room tail.
 ```text
 include/     public C ABI: joc_core.h (engine/file task), joc_stream.h (streaming),
              eac3joc_core.h (low-level ABI 6)
-include/joc/ public C++20 interfaces and frame types
-src/         eac3_decoder, emdf, joc_rebuilder, multichannel_pcm, oamd,
-             speaker, rosella_binaural_renderer, atmos_master_exporter, foundation,
-             task, stream, api, cli
-tests/       unit tests (CTest, self-contained, no external data)
-docs/        mathematics, the binaural rendering flow and SIMD dispatch
+include/joc/ shared PCM, object audio, binaural interface and status types
+module/      eac3_decoder, emdf, oamd, joc_rebuilder, multichannel_pcm,
+             speaker, rosella_binaural_renderer, atmos_master_exporter
+core/        api, cli, task, stream and shared foundation code
+tests/       integration tests and public header checks
+docs/        object audio model and mathematical overview
 ```
+
+Each module owns its `README.md`, `CMakeLists.txt`, `include/`, `src/`, `docs/` and `tests/`. Link its CMake target for the include paths. For manual C++ builds use both `include/` and `module/<name>/include/`. See [EMDF](module/emdf/README.md) and [OAMD](module/oamd/README.md) for the standalone metadata parsers.
 
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the sources of the QMF, binaural and JOC Huffman tables.
 

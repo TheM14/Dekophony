@@ -34,7 +34,7 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DJOC_ENABLE_AVX2=OFF -D
 
 ### 路径与编码
 
-库内部所有路径都是 **UTF-8**，只在系统边界转换（`src/foundation/fs_utf8.*`）：Windows 上经
+库内部所有路径都是 **UTF-8**，只在系统边界转换（`core/foundation/fs_utf8.*`）：Windows 上经
 `std::filesystem::path`（内部 UTF-16）落到 `_wfopen`/`CreateProcessW`，其他平台直接是字节。
 命令行参数在 Windows 上由 `GetCommandLineW` + `CommandLineToArgvW` 重新解析，控制台设为
 UTF-8，因此日文/中文等非 ASCII 路径（含 ffmpeg 子进程与输出文件）都能正常工作；单元测试里有
@@ -171,14 +171,17 @@ joc_stream_destroy(stream);
 
 ```text
 include/     公共 C ABI：joc_core.h（引擎/文件任务）、joc_stream.h（流式）、eac3joc_core.h（低层 ABI 6）
-include/joc/ 公共 C++20 接口和帧类型
-src/         eac3_decoder、emdf、joc_rebuilder、multichannel_pcm、oamd、speaker、
-             rosella_binaural_renderer、atmos_master_exporter、foundation、task、stream、api、cli
-tests/       单元测试（CTest，自足，不需要外部素材）
-docs/        数学说明、双耳渲染流程与 SIMD 派发
+include/joc/ 共享 PCM、对象音频、双耳渲染契约和状态类型
+module/      eac3_decoder、emdf、oamd、joc_rebuilder、multichannel_pcm、
+             speaker、rosella_binaural_renderer、atmos_master_exporter
+core/        api、cli、task、stream 及共享的 foundation
+tests/       跨模块集成与公共头文件测试
+docs/        对象音频数据模型和跨模块数学概览
 ```
 
-`src/` 下的 QMF、双耳滤波器组和 JOC Huffman 表的来源记录见
+各组件的 `README.md`、`CMakeLists.txt`、`include/`、`src/`、`docs/` 和 `tests/` 一起维护。链接相应 CMake 目标即可获得头文件路径。手动编译 C++ 客户端时，需同时提供 `include/` 和所用组件的 `module/<组件>/include/`。可从 [EMDF](module/emdf/README.md) 与 [OAMD](module/oamd/README.md) 开始了解元数据解析。
+
+`module/` 下的 QMF、双耳滤波器组和 JOC Huffman 表的来源记录见
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ISF 压缩基系数与布局描述以查表方式提供：表数据写在生成头文件 `module/speaker/src/isf_tables.h` 中，

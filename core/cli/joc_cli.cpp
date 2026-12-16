@@ -676,7 +676,7 @@ int main(int argc, char** argv) {
                 result.output_sha256[0] != '\0' ? result.output_sha256 : "(skipped)");
     std::printf("  report        : %s\n", report_path.c_str());
     // Each stage time is measured where that stage actually runs, and the three
-    // stages now overlap (see the pipeline in src/task/task.cpp), so the stage
+    // stages now overlap (see the pipeline in core/task/task.cpp), so the stage
     // times deliberately do not add up to the wall-clock total.
     std::printf("  timings       : decode %.2fs, joc %.2fs, dsp %.2fs, write %.2fs"
                 " (stage times, concurrent), total %.2fs\n",

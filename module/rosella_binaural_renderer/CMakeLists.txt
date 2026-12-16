@@ -20,8 +20,8 @@ add_library(rosella_binaural_renderer STATIC
 )
 joc_module(rosella_binaural_renderer)
 joc_use_utf8_paths(rosella_binaural_renderer)
-joc_use_shared_object(rosella_binaural_renderer joc_mini_json src/foundation/mini_json.cpp)
-joc_use_shared_object(rosella_binaural_renderer joc_sha256 src/foundation/sha256.cpp)
+joc_use_shared_object(rosella_binaural_renderer joc_mini_json core/foundation/mini_json.cpp)
+joc_use_shared_object(rosella_binaural_renderer joc_sha256 core/foundation/sha256.cpp)
 
 if(JOC_BUILD_TESTS)
     add_executable(joc_rosella_filterbank_tests tests/test_rosella_filterbank.cpp)
