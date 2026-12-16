@@ -25,9 +25,6 @@ endfunction()
 
 function(dekophony_use_utf8_paths target)
     dekophony_use_shared_object(${target} dekophony_fs_utf8 core/foundation/fs_utf8.cpp)
-    if(WIN32)
-        target_link_libraries(${target} PRIVATE shell32)
-    endif()
 endfunction()
 
 # Export only the module's public headers. Its src/ stays private to the target.

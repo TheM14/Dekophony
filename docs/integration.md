@@ -34,6 +34,10 @@ endif()
 
 当前共享库为 `dekophony_core`。在应用的包含路径加入仓库的 `include/`，保留其子目录。安装规则只安装 CLI、共享库和平台需要的导入库。Windows 下编译时链接 `dekophony_core.lib`，运行时让应用找到 `dekophony_core.dll`。C++ 组件静态库使用上一节的构建方式。
 
+[主 CLI](../core/cli/dekophony.cpp) 与应用使用同一套文件任务和流式 C 接口。EXE 负责命令行、路径、WAV 读取、采样率转换及报告落盘。解码、对象重建、两种渲染、母版导出和 WAV 写入在共享库中完成。跨库传送的音频缓冲区归调用者所有，流句柄用 `dekophony_stream_destroy` 释放。C++ 容器和渲染实例始终由创建它们的一侧管理。
+
+请将 CLI 与同一构建的共享库配套部署。新版 CLI 需要完整报告回调以及用于 DAMF 路径检查、PCM 布局查询、WAV 写入的三个内部辅助入口。`dekophony_frontend_*` 仅供配套 CLI 使用。宿主应用请使用 `include/` 中的公共头文件。原有 ABI 8 宿主可继续使用已有函数和结构。
+
 **迁移现有宿主**　从高层 ABI 7 升级时，更新包含路径、类型名、常量与动态符号名，重新编译并链接 `dekophony_core`。文件任务和流接口使用 `dekophony_` 前缀，宏、枚举值和错误名称使用 `DEKOPHONY_` 前缀。错误编号和结构布局保持原值。动态加载库时还要更新文件名与符号查询字符串。低层 `ejoc_*` 函数名不变。
 
 1. 用 `dekophony_abi_version()` 核对 `DEKOPHONY_ABI_VERSION`（8）。文件配置使用 `DEKOPHONY_TASK_CONFIG_VERSION`（5）。[低层计算接口](../include/eac3joc_core.h)的 `EJOC_ABI_VERSION` 为 6，两套版本号各自独立。

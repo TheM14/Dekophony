@@ -16,6 +16,7 @@
 #include "adm_tracks.h"
 #include "cli/multichannel/pcm_resampler.h"
 #include "cli/multichannel/wav_pcm.h"
+#include "cli/platform.h"
 #include "eac3joc_core.h"
 #include "foundation/bit_reader.h"
 #include "foundation/fs_utf8.h"
@@ -3103,7 +3104,7 @@ void test_binaural_stream_reset(const char* model_path) {
 
 int main(int argc, char** argv) {
     if ((argc == 3 || argc == 4) && std::strcmp(argv[1], "--wav-cli") == 0) {
-        const auto args = dekophony::fs_utf8::command_line_arguments(argc, argv);
+        const auto args = dekophony::cli::command_line_arguments(argc, argv);
         test_wav_cli(args[2], argc == 4 ? args[3] : "");
         return g_failures == 0 ? 0 : 1;
     }

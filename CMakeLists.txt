@@ -95,11 +95,15 @@ set(DEKOPHONY_INTERNAL_SOURCES
 
 # Internal tests and local probes can call the C++ pipeline directly.
 # The installed CLI only uses the C boundary of dekophony_core.
-add_library(dekophony_core_impl STATIC ${DEKOPHONY_INTERNAL_SOURCES})
-target_include_directories(dekophony_core_impl PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
-target_link_libraries(dekophony_core_impl PUBLIC joc_rebuilder eac3_decoder multichannel_pcm
-    dolby_equal_power_speaker_renderer rosella_binaural_renderer atmos_master_exporter Threads::Threads)
-target_compile_definitions(dekophony_core_impl PUBLIC EJOC_STATIC)
+set(DEKOPHONY_CORE_TARGETS dekophony_core)
+if(DEKOPHONY_BUILD_TESTS OR DEKOPHONY_BUILD_DEVTOOLS)
+    add_library(dekophony_core_impl STATIC ${DEKOPHONY_INTERNAL_SOURCES})
+    target_include_directories(dekophony_core_impl PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
+    target_link_libraries(dekophony_core_impl PUBLIC joc_rebuilder eac3_decoder multichannel_pcm
+        dolby_equal_power_speaker_renderer rosella_binaural_renderer atmos_master_exporter Threads::Threads)
+    target_compile_definitions(dekophony_core_impl PUBLIC EJOC_STATIC)
+    list(APPEND DEKOPHONY_CORE_TARGETS dekophony_core_impl)
+endif()
 
 add_library(dekophony_core SHARED
     core/api/dekophony_api.cpp
@@ -130,24 +134,27 @@ set_target_properties(dekophony_core PROPERTIES
 )
 
 # File reports use these utilities independently of the chosen renderer.
-foreach(target IN ITEMS dekophony_core_impl dekophony_core)
+foreach(target IN LISTS DEKOPHONY_CORE_TARGETS)
     dekophony_use_utf8_paths(${target})
     dekophony_use_shared_object(${target} dekophony_mini_json core/foundation/mini_json.cpp)
     dekophony_use_shared_object(${target} dekophony_sha256 core/foundation/sha256.cpp)
 endforeach()
 
-# WAV input and resampling live at the CLI boundary, outside the audio components.
-add_library(dekophony_wav_io OBJECT
+# The executable and CLI tests share only frontend sources. All DSP and
+# final WAV packing stay behind the C entry points in the shared library.
+add_library(dekophony_cli_support OBJECT
+    core/cli/platform.cpp
     core/cli/multichannel/pcm_resampler.cpp
     core/cli/multichannel/wav_pcm.cpp)
-dekophony_component(dekophony_wav_io)
+dekophony_component(dekophony_cli_support)
+if(WIN32)
+    target_link_libraries(dekophony_cli_support INTERFACE shell32)
+endif()
 
 add_executable(dekophony
     core/cli/dekophony.cpp
-    core/cli/multichannel/render_wav.cpp
-    $<TARGET_OBJECTS:dekophony_wav_io>)
-target_link_libraries(dekophony PRIVATE dekophony_core)
-dekophony_use_utf8_paths(dekophony)
+    core/cli/multichannel/render_wav.cpp)
+target_link_libraries(dekophony PRIVATE dekophony_cli_support dekophony_core)
 target_include_directories(dekophony PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
 
 # The install tree keeps the CLI in bin/ with the shared library next to it in
@@ -170,12 +177,11 @@ if(DEKOPHONY_BUILD_TESTS)
         tests/support/io/inflate.cpp
         tests/support/io/npy.cpp
         tests/support/io/npy_writer.cpp
-        tests/support/io/zip_reader.cpp
-        $<TARGET_OBJECTS:dekophony_wav_io>)
+        tests/support/io/zip_reader.cpp)
     # The stream tests reach the core the shared library exports, so the static
     # library alone is not enough to link them.
     # Resolve the low-level C kernels from the static archives before the DLL import library.
-    target_link_libraries(dekophony_tests PRIVATE dekophony_core_impl joc_rebuilder
+    target_link_libraries(dekophony_tests PRIVATE dekophony_cli_support dekophony_core_impl joc_rebuilder
         dolby_equal_power_speaker_renderer dekophony_core)
     target_include_directories(dekophony_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core"
         module/eac3_decoder/src
@@ -215,7 +221,7 @@ if(DEKOPHONY_BUILD_DEVTOOLS)
     target_link_libraries(dekophony_stream_probe PRIVATE dekophony_core)
 endif()
 
-set(DEKOPHONY_NATIVE_TARGETS dekophony_core dekophony dekophony_core_impl)
+set(DEKOPHONY_NATIVE_TARGETS ${DEKOPHONY_CORE_TARGETS} dekophony)
 if(DEKOPHONY_BUILD_TESTS)
     list(APPEND DEKOPHONY_NATIVE_TARGETS dekophony_tests
          dekophony_headers_c dekophony_headers_cpp)

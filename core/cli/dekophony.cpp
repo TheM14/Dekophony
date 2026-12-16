@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "foundation/fs_utf8.h"
+#include "platform.h"
 #include "multichannel/render_wav.h"
 #include "dekophony_core.h"
 #include "api/frontend_io.h"
@@ -390,7 +391,7 @@ std::string resolve_output(const Options& options, const std::string& source,
 // The project directory the reference anchors its defaults at: the directory of
 // the running executable, never the working directory.
 std::string executable_dir(const std::string& argv0) {
-    const std::string own_path = fs_utf8::executable_path();
+    const std::string own_path = dekophony::cli::executable_path();
     if (!own_path.empty()) {
         const fs::path path = fs_utf8::to_path(own_path);
         if (path.has_parent_path()) {
@@ -508,8 +509,8 @@ void DEKOPHONY_CALL on_event(void* user, const dekophony_event* event) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    fs_utf8::configure_console();
-    const std::vector<std::string> arguments = fs_utf8::command_line_arguments(argc, argv);
+    dekophony::cli::configure_console();
+    const std::vector<std::string> arguments = dekophony::cli::command_line_arguments(argc, argv);
     Options options;
     try {
         parse_args(arguments, &options);
