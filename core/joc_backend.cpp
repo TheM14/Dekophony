@@ -45,7 +45,7 @@ Status Rebuilder::rebuild_view(const audio::CorePcmView& pcm, Output& output) {
     auto status = result(dekophony_joc_rebuild(session_.get(), &input, output.output_.get()));
     if (!status.ok()) { return status; }
     const auto* frame = output.frame();
-    if (!frame || !frame->pcm_planar || frame->object_count != DEKOPHONY_MAX_OBJECTS ||
+    if (dekophony_object_frame_validate(frame) != DEKOPHONY_OK || frame->object_count != DEKOPHONY_MAX_OBJECTS ||
         frame->frame_samples != DEKOPHONY_FRAME_SAMPLES ||
         frame->pcm_count != DEKOPHONY_OUTPUT_CHANNELS * DEKOPHONY_FRAME_SAMPLES ||
         frame->pts_samples != pcm.pts_samples) {

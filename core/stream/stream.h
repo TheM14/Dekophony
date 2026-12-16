@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "dekophony_multichannel_pcm.h"
-#include "dekophony/object_audio_abi.h"
+#include "dekophony_object_audio.h"
 #include "joc_backend.h"
 #include "foundation/status.h"
 #include "binaural_backend.h"
@@ -30,7 +30,7 @@ struct Config {
     std::uint32_t native_threads = 0;
     std::string personalized_headphone_path;
     std::string pcm_layout;
-    std::function<Status(const audio::ObjectAudioFrameView&)> object_sink;
+    std::function<Status(const dekophony_object_frame&)> object_sink;
     std::uint32_t rosella_filterbank = DEKOPHONY_ROSELLA_FILTERBANK_PUBLIC;
 };
 
@@ -69,7 +69,7 @@ public:
     Status push_eac3(const std::uint8_t* data, std::size_t size, std::size_t* consumed);
     Status push_core_pcm(const float* interleaved, std::size_t samples, std::uint32_t channels,
                          std::size_t* consumed);
-    Status push_object_frame(const audio::ObjectAudioFrameView& frame);
+    Status push_object_frame(const dekophony_object_frame& frame);
     Status push_objects16(const float* planar16, std::size_t samples, std::size_t* consumed);
     Status push_pcm_layout(const float* interleaved, std::size_t samples, std::uint32_t channels,
                            std::size_t* consumed);
@@ -93,7 +93,7 @@ private:
     // `drain_all` ignores kMaxRenderAheadSamples and renders every ready frame.
     Status process_ready_frames(bool drain_all);
     Status process_pcm_layout_frames(bool drain_all);
-    Status render_object_frame(audio::ObjectAudioFrameView frame);
+    Status render_object_frame(dekophony_object_frame frame);
     // Moves at most `limit` rendered stereo samples per channel out of the FIFO
     // into output_, oldest sample first.
     void release_binaural_output(std::size_t limit);
@@ -111,14 +111,12 @@ private:
     Info info_;
     std::unique_ptr<joc_backend::Rebuilder> rebuilder_;
     joc_backend::Output joc_frame_;
-    audio::ObjectAudioFrame object_frame_;
     std::uint32_t core_input_channels_ = 0;
     std::vector<float> pending_core_pcm_;
     std::size_t core_read_offset_ = 0;
     std::unique_ptr<dekophony_pcm_source, decltype(&dekophony_multichannel_pcm_destroy)>
         pcm_input_{nullptr, dekophony_multichannel_pcm_destroy};
     std::uint32_t pcm_channels_ = 0;
-    audio::abi::FrameReader frame_reader_;
     std::vector<float> pending_objects16_;
     std::size_t objects16_read_offset_ = 0;
     std::vector<float> padded_planes_;  // Scratch for short frames and fixed-width output.

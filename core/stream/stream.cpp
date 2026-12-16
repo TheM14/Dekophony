@@ -13,11 +13,12 @@ namespace {
 
 constexpr std::size_t kFrameSamples = DEKOPHONY_FRAME_SAMPLES;
 
-void pad_object_planes(const audio::ObjectAudioFrameView& frame, std::size_t planes,
+void pad_object_planes(const dekophony_object_frame& frame, std::size_t planes,
                        std::vector<float>& output) {
     output.assign(planes * kFrameSamples, 0.0f);
     for (std::size_t i = 0; i <= frame.object_count; ++i) {
-        std::copy_n(frame.plane(i), frame.frame_samples, output.data() + i * kFrameSamples);
+        std::copy_n(frame.pcm_planar + i * frame.frame_samples, frame.frame_samples,
+                    output.data() + i * kFrameSamples);
     }
 }
 
@@ -25,7 +26,6 @@ void pad_object_planes(const audio::ObjectAudioFrameView& frame, std::size_t pla
 
 void Stream::reset_state() {
     sink_failed_ = false;
-    object_frame_ = {};
     core_input_channels_ = 0;
     pending_core_pcm_.clear();
     core_read_offset_ = 0;
@@ -155,9 +155,13 @@ Status Stream::push_core_pcm(const float* interleaved, std::size_t samples, std:
     return process_ready_frames(false);
 }
 
-Status Stream::push_object_frame(const audio::ObjectAudioFrameView& frame) {
+Status Stream::push_object_frame(const dekophony_object_frame& frame) {
     if (config_.input != DEKOPHONY_STREAM_IN_OBJECT_FRAME || info_.ended) {
         return Status::fail(DEKOPHONY_ERR_STATE, stage::kRender, "stream is not accepting object frames");
+    }
+    const auto code = dekophony_object_frame_validate(&frame);
+    if (code != DEKOPHONY_OK) {
+        return Status::fail(static_cast<dekophony_error>(code), stage::kRender, "invalid or unsupported object frame");
     }
     if (frame.pts_samples != info_.samples_in) {
         return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kRender, "discontinuous object frame PTS");
@@ -247,18 +251,20 @@ Status Stream::process_pcm_layout_frames(bool drain_all) {
     }
     while (dekophony_multichannel_pcm_ready(pcm_input_.get())) {
         if (!drain_all && buffered_samples() >= kMaxRenderAheadSamples) { break; }
-        dekophony_object_frame input{};
-        const auto status = module_status(dekophony_multichannel_pcm_pull(pcm_input_.get(), &input),
+        dekophony_object_frame frame{};
+        const auto status = module_status(dekophony_multichannel_pcm_pull(pcm_input_.get(), &frame),
                                           dekophony_multichannel_pcm_last_error);
         if (!status.ok()) { return status; }
-        audio::ObjectAudioFrameView frame;
-        const auto code = frame_reader_.read(&input, frame);
-        if (code != DEKOPHONY_OK) { return Status::fail(code, stage::kMultichannelPcm, "invalid PCM frame"); }
+        const auto code = dekophony_object_frame_validate(&frame);
+        if (code != DEKOPHONY_OK) {
+            return Status::fail(static_cast<dekophony_error>(code), stage::kMultichannelPcm, "invalid PCM frame");
+        }
         const auto input_samples = frame.frame_samples;
         // Padding belongs to legacy stream output. Never modify the borrowed source.
         if ((speaker_ || headphones_) && input_samples < kFrameSamples) {
-            pad_object_planes(frame, frame.object_count + 1u, padded_planes_);
-            frame.pcm_planar = padded_planes_;
+            pad_object_planes(frame, static_cast<std::size_t>(frame.object_count) + 1, padded_planes_);
+            frame.pcm_planar = padded_planes_.data();
+            frame.pcm_count = padded_planes_.size();
             frame.frame_samples = DEKOPHONY_FRAME_SAMPLES;
         }
         const auto rendered = render_object_frame(frame);
@@ -277,15 +283,14 @@ Status Stream::process_objects16_frames(bool drain_all) {
         if (!drain_all && buffered_samples() >= kMaxRenderAheadSamples) {
             break;
         }
-        const auto first = pending_objects16_.begin() +
-                           static_cast<std::ptrdiff_t>(objects16_read_offset_);
-        object_frame_.pts_samples = info_.samples_in;
-        object_frame_.frame_samples = DEKOPHONY_FRAME_SAMPLES;
-        object_frame_.object_count = DEKOPHONY_OUTPUT_CHANNELS - 1;
-        object_frame_.metadata.reset();
-        object_frame_.pcm_planar.assign(first, first + static_cast<std::ptrdiff_t>(kFrameValues));
+        dekophony_object_frame frame;
+        dekophony_object_frame_init(&frame);
+        frame.pts_samples = info_.samples_in;
+        frame.object_count = DEKOPHONY_OUTPUT_CHANNELS - 1;
+        frame.pcm_planar = pending_objects16_.data() + objects16_read_offset_;
+        frame.pcm_count = kFrameValues;
         objects16_read_offset_ += kFrameValues;
-        const Status rendered = render_object_frame(object_frame_.view());
+        const Status rendered = render_object_frame(frame);
         if (!rendered.ok()) {
             return rendered;
         }
@@ -333,10 +338,7 @@ Status Stream::process_ready_frames(bool drain_all) {
         core_read_offset_ += values;
         compact_core_pcm();
 
-        audio::ObjectAudioFrameView frame;
-        const auto code = frame_reader_.read(joc_frame_.frame(), frame);
-        if (code != DEKOPHONY_OK) { return Status::fail(code, "joc", "invalid object frame"); }
-        const auto rendered = render_object_frame(frame);
+        const auto rendered = render_object_frame(*joc_frame_.frame());
         if (!rendered.ok()) { return rendered; }
         ++info_.frames_in;
         info_.samples_in += kFrameSamples;
@@ -361,9 +363,9 @@ void Stream::compact_core_pcm() {
     }
 }
 
-Status Stream::render_object_frame(audio::ObjectAudioFrameView frame) {
+Status Stream::render_object_frame(dekophony_object_frame frame) {
     if (speaker_) {
-        const auto rendered = speaker_->render_view(frame, rendered_pcm_);
+        const auto rendered = speaker_->render_frame(frame, rendered_pcm_);
         if (!rendered.ok()) { return rendered; }
         output_.reserve(output_.size() + rendered_pcm_.size());
         for (const double sample : rendered_pcm_) { output_.push_back(static_cast<float>(sample)); }
@@ -375,7 +377,7 @@ Status Stream::render_object_frame(audio::ObjectAudioFrameView frame) {
         if (config_.input != DEKOPHONY_STREAM_IN_OBJECT_FRAME || config_.object_delay_samples) {
             frame.object_delay_samples = config_.object_delay_samples;
         }
-        const auto status = headphones_->render(frame, stereo_);
+        const auto status = headphones_->render_frame(frame, stereo_);
         if (!status.ok()) { return status; }
         const auto pcm = stereo_.samples();
         if (!pcm.empty()) {
@@ -397,14 +399,14 @@ Status Stream::render_object_frame(audio::ObjectAudioFrameView frame) {
         info_.samples_out += frame.frame_samples;
         return Status::success();
     }
-    if (!frame.valid() || frame.object_count >= DEKOPHONY_OUTPUT_CHANNELS ||
+    if (frame.object_count >= DEKOPHONY_OUTPUT_CHANNELS ||
         frame.frame_samples > kFrameSamples) {
         return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kRender,
                             "object frame exceeds the fixed renderer input or is invalid");
     }
     // The raw C output retains its [16][1536] layout.
     if (frame.object_count + 1 == DEKOPHONY_OUTPUT_CHANNELS && frame.frame_samples == kFrameSamples) {
-        output_.insert(output_.end(), frame.pcm_planar.begin(), frame.pcm_planar.end());
+        output_.insert(output_.end(), frame.pcm_planar, frame.pcm_planar + frame.pcm_count);
     } else {
         pad_object_planes(frame, DEKOPHONY_OUTPUT_CHANNELS, padded_planes_);
         output_.insert(output_.end(), padded_planes_.begin(), padded_planes_.end());

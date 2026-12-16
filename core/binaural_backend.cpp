@@ -55,13 +55,6 @@ Status Renderer::open(const std::string& model_path, std::uint32_t profile,
     return status;
 }
 
-Status Renderer::render(const audio::ObjectAudioFrameView& frame, Output& output) {
-    dekophony_object_frame input{};
-    const auto code = writer_.write(frame, input);
-    if (code != DEKOPHONY_OK) { return Status::fail(code, stage::kRender, "invalid object frame"); }
-    return render_frame(input, output);
-}
-
 Status Renderer::render_frame(const dekophony_object_frame& frame, Output& output) {
     if (!output.prepare()) { return no_buffer(); }
     return from_renderer(dekophony_rosella_render(renderer_.get(), &frame, output.pcm_.get()));

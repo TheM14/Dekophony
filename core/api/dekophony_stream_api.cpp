@@ -5,14 +5,12 @@
 #include <string>
 
 #include "foundation/status.h"
-#include "dekophony/object_audio_abi.h"
 #include "dekophony_core.h"
 #include "dekophony_stream.h"
 #include "stream/stream.h"
 
 struct dekophony_stream {
     dekophony::stream::Stream instance;
-    std::unique_ptr<dekophony::audio::abi::FrameReader> reader;
 };
 
 namespace {
@@ -67,13 +65,7 @@ dekophony_error create_stream(const dekophony_stream_config* config, dekophony_s
     auto options = to_config(*config);
     if (callback) {
         if (config->output != DEKOPHONY_STREAM_OUT_OBJECT_FRAME) { return DEKOPHONY_ERR_INVALID_CONFIG; }
-        auto writer = std::make_shared<dekophony::audio::abi::FrameWriter>();
-        options.object_sink = [writer, callback, context](const dekophony::audio::ObjectAudioFrameView& view) {
-            dekophony_object_frame frame{};
-            const auto code = writer->write(view, frame);
-            if (code != DEKOPHONY_OK) {
-                return dekophony::Status::fail(code, dekophony::stage::kOutput, "cannot expose object frame");
-            }
+        options.object_sink = [callback, context](const dekophony_object_frame& frame) {
             const auto accepted = callback(context, &frame);
             if (accepted == DEKOPHONY_OK) { return dekophony::Status::success(); }
             const auto error = accepted > 0 && accepted <= DEKOPHONY_ERR_INTERNAL
@@ -83,9 +75,6 @@ dekophony_error create_stream(const dekophony_stream_config* config, dekophony_s
     }
     const auto status = stream->instance.create(options);
     if (!status.ok()) { return finish_stream(status); }
-    if (config->input == DEKOPHONY_STREAM_IN_OBJECT_FRAME) {
-        stream->reader = std::make_unique<dekophony::audio::abi::FrameReader>();
-    }
     *out = stream.release();
     return DEKOPHONY_OK;
 } catch (const std::bad_alloc&) { return DEKOPHONY_ERR_OUT_OF_MEMORY; }
@@ -110,14 +99,7 @@ dekophony_error DEKOPHONY_CALL dekophony_stream_create_object_source(
 dekophony_error DEKOPHONY_CALL dekophony_stream_push_object_frame(
     dekophony_stream* stream, const dekophony_object_frame* frame) try {
     if (!stream || !frame) { return DEKOPHONY_ERR_INVALID_ARGUMENT; }
-    if (!stream->reader) { return DEKOPHONY_ERR_STATE; }
-    dekophony::audio::ObjectAudioFrameView view;
-    const auto code = stream->reader->read(frame, view);
-    if (code != DEKOPHONY_OK) {
-        return finish_stream(dekophony::Status::fail(code, dekophony::stage::kRender,
-                                                     "invalid or unsupported object frame"));
-    }
-    return finish_stream(stream->instance.push_object_frame(view));
+    return finish_stream(stream->instance.push_object_frame(*frame));
 } catch (const std::bad_alloc&) { return DEKOPHONY_ERR_OUT_OF_MEMORY; }
   catch (...) { return DEKOPHONY_ERR_INTERNAL; }
 
