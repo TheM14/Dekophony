@@ -206,13 +206,16 @@ drains the binaural room tail.
 ```text
 include/     public C ABI: joc_core.h (engine/file task), joc_stream.h (streaming),
              eac3joc_core.h (low-level ABI 6)
-include/joc/ shared PCM, object audio, binaural interface and status types
+include/joc/ shared PCM, object audio, speaker and binaural interfaces, status types
 module/      eac3_decoder, emdf, oamd, joc_rebuilder, multichannel_pcm,
-             speaker, rosella_binaural_renderer, atmos_master_exporter
+             dolby_equal_power_speaker_renderer, rosella_binaural_renderer,
+             atmos_master_exporter
 core/        api, cli, task, stream and shared foundation code
 tests/       integration tests and public header checks
 docs/        object audio model and mathematical overview
 ```
+
+The [module guide](module/README.md) groups components by object audio generation, speaker rendering, binaural rendering and object audio export. Components can use their own names and share the object frame contract.
 
 Each module owns its `README.md`, `CMakeLists.txt`, `include/`, `src/`, `docs/` and `tests/`. Link its CMake target for the include paths. For manual C++ builds use both `include/` and `module/<name>/include/`. See [EMDF](module/emdf/README.md) and [OAMD](module/oamd/README.md) for the standalone metadata parsers.
 

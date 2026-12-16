@@ -1,0 +1,24 @@
+# 模块与扩展
+
+组件在 `module/` 下平铺。目录名、CMake 目标名和 C++ 类名由实现者选择。空间音频生成端与三个输出端通过内存中的 [`joc::audio::ObjectAudioFrame`](../docs/object-audio.md) 交换对象波形、场景和采样时间。
+
+## 四类能力
+
+| 职责 | 当前实现 | 数据流与接口 |
+| --- | --- | --- |
+| 空间音频生成 | [JOC Rebuilder](joc_rebuilder/README.md)、[Multichannel PCM Source](multichannel_pcm/README.md) | 前者用基础 PCM 和码流元数据重建对象，后者把多声道 PCM 映射到固定位置。两者都输出对象帧。 |
+| 扬声器渲染输出 | [Dolby Equal-Power Speaker Renderer](dolby_equal_power_speaker_renderer/README.md) | [`joc::speaker::Renderer`](../include/joc/speaker_renderer.h) 接收对象帧，按目标布局输出等长、交错排列的多声道 PCM。 |
+| 双耳渲染输出 | [Rosella Binaural Renderer](rosella_binaural_renderer/README.md) | [`joc::binaural::Renderer`](../include/joc/binaural_renderer.h) 接收对象帧，输出左右声道 PCM。允许内部缓冲，节目结束时调用 `finish` 排空。 |
+| 空间音频导出 | [Dolby Atmos Master Exporter](atmos_master_exporter/README.md) | [`MasterExporter`](atmos_master_exporter/include/joc/atmos_master_exporter.h) 直接读取对象帧，将对象波形和空间元数据写入 ADM BWF 或 DAMF。 |
+
+生成后的对象帧可以分别送往三个输出端。例如，将多声道 PCM 转成带固定位置的对象后，可以直接送入 Rosella，也可以送入扬声器渲染器。各输出端的输入限制由具体实现说明。当前母版导出器要求 15 个对象槽和 1 路 LFE，普通多声道音源生成的对象数通常不同。
+
+[E-AC-3 Decoder](eac3_decoder/README.md)、[EMDF](emdf/README.md) 和 [OAMD](oamd/README.md) 为当前 JOC 生成链路提供基础 PCM 解码、容器解析与场景解析能力，三者均可独立构建。新音源可直接构造对象帧，无需生成 Dolby 码流或调用这些解析器。
+
+## 接入自己的实现
+
+- **生成或导出**时，两端以[对象帧](../include/joc/object_audio.h)为共同约定。新音源负责填充 PCM 平面、时间戳和场景，新导出器负责把它们映射到目标文件。输入读取、输出格式和生命周期由各自组件定义。
+- **扬声器或双耳渲染器**实现相应的公共 C++ 接口。例如，名为 `studio::MonitorMix` 的类可以实现 `joc::speaker::Renderer`，自行定义布局和声像算法。`open` 接收布局名和可选设置，`layout` 与 `output_channels` 描述输出，`render` 处理连续对象帧，`reset` 从节目起点重新开始。双耳实现另有延迟、缓冲和排空约定。
+- **构建与选择**由调用方控制。可以直接链接实现，也可将其接入[文件任务](../core/task/task.cpp)和[流处理](../core/stream/stream.cpp)。项目在编译时组装组件，扬声器实现的实例创建与布局校验集中在[后端选择](../core/speaker_backend.h)。增加新目录后需要配置构建目标与调用处，目录名不会触发自动加载。
+
+每个组件在自身目录维护 `README.md`、`CMakeLists.txt`、`include/`、`src/`、`docs/` 和 `tests/`。跨组件调用使用公共头文件。实现专用的滤波器、系数表和 SIMD 代码由对应组件维护。

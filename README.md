@@ -1,6 +1,6 @@
 # JustOneCacophony — C++ Core
 
-[English](README.en.md) · [数学说明](docs/math.md) · [Dolby Atmos Master Exporter](module/atmos_master_exporter/README.md) · [Rosella Binaural Renderer](module/rosella_binaural_renderer/docs/binaural.md) · [SIMD 派发](module/rosella_binaural_renderer/docs/simd.md)
+[English](README.en.md) · [模块与扩展](module/README.md) · [数学说明](docs/math.md) · [Dolby Atmos Master Exporter](module/atmos_master_exporter/README.md) · [Rosella Binaural Renderer](module/rosella_binaural_renderer/docs/binaural.md) · [SIMD 派发](module/rosella_binaural_renderer/docs/simd.md)
 
 JustOneCacophony 的 C++ 实现：E-AC-3 JOC 码流解析、对象重建与渲染的执行内核。它从 E-AC-3
 同步帧中提取 EMDF、ID14 JOC 参数与 ID11 OAMD 元数据，结合 FFmpeg 解码出的核心 PCM（N=5 或 7）
@@ -171,9 +171,10 @@ joc_stream_destroy(stream);
 
 ```text
 include/     公共 C ABI：joc_core.h（引擎/文件任务）、joc_stream.h（流式）、eac3joc_core.h（低层 ABI 6）
-include/joc/ 共享 PCM、对象音频、双耳渲染契约和状态类型
+include/joc/ 共享 PCM、对象音频、扬声器与双耳渲染契约和状态类型
 module/      eac3_decoder、emdf、oamd、joc_rebuilder、multichannel_pcm、
-             speaker、rosella_binaural_renderer、atmos_master_exporter
+             dolby_equal_power_speaker_renderer、rosella_binaural_renderer、
+             atmos_master_exporter
 core/        api、cli、task、stream 及共享的 foundation
 tests/       跨模块集成与公共头文件测试
 docs/        对象音频数据模型和跨模块数学概览
