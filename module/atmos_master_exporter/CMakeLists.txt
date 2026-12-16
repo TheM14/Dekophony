@@ -17,6 +17,7 @@ add_library(atmos_master_exporter STATIC
 )
 dekophony_module(atmos_master_exporter)
 dekophony_use_utf8_paths(atmos_master_exporter)
+dekophony_shared_module(dekophony_atmos_master atmos_master_exporter src/master_api.cpp)
 
 if(DEKOPHONY_BUILD_TESTS)
     add_executable(dekophony_export_tests tests/test_master_export.cpp)

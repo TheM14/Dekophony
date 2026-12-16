@@ -15,7 +15,7 @@ class DamfWriter {
 public:
     ~DamfWriter();
     Status open(const std::string& path, const BedLayout& bed);
-    void submit_metadata(const audio::ObjectAudioFrame& frame) { metadata_.submit(frame); }
+    void submit_metadata(const audio::ObjectAudioFrameView& frame) { metadata_.submit(frame); }
     Status finalize(const Options& options, MasterPcmSpool& pcm_spool, Statistics& stats);
 
 private:

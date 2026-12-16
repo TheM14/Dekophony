@@ -45,10 +45,6 @@ Status write_error(const fs::path& path) {
 
 }  // namespace
 
-std::string damf_manifest_path(const std::string& path) {
-    return path.ends_with(".atmos") ? path : path + ".atmos";
-}
-
 bool is_damf_member(const std::string& manifest, const std::string& path) {
     if (path.empty()) { return false; }
     std::error_code ec;

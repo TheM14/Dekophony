@@ -88,7 +88,7 @@ bool DamfMetadata::State::operator==(const State& other) const {
            elevation == other.elevation && bypass == other.bypass;
 }
 
-void DamfMetadata::submit(const audio::ObjectAudioFrame& frame) {
+void DamfMetadata::submit(const audio::ObjectAudioFrameView& frame) {
     if (!frame.metadata) { return; }
     const auto& scene = *frame.metadata;
     const auto indices = audio::object_indices(scene);

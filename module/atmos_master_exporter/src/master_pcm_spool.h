@@ -17,7 +17,7 @@ enum class ByteOrder { Little, Big };
 class MasterPcmSpool {
 public:
     Status open(const std::string& output_path);
-    Status append(const audio::ObjectAudioFrame& frame, Statistics& stats);
+    Status append(const audio::ObjectAudioFrameView& frame, Statistics& stats);
     Status write_pcm24(const BedLayout& bed, ByteOrder order, Statistics& stats,
                        const std::function<Status(std::string_view)>& sink);
 

@@ -40,7 +40,9 @@ struct Statistics {
 std::vector<Status> validation_errors(const Options& options);
 
 // UTF-8 paths. Use these helpers to avoid overwriting DAMF sidecars with reports.
-std::string damf_manifest_path(const std::string& path);
+inline std::string damf_manifest_path(const std::string& path) {
+    return path.ends_with(".atmos") ? path : path + ".atmos";
+}
 bool is_damf_member(const std::string& manifest, const std::string& path);
 
 // One open master at a time. Feed contiguous 48 kHz frames starting at PTS 0,
@@ -56,6 +58,7 @@ public:
 
     Status open(const std::string& path, const Options& options = {});
     Status write(const audio::ObjectAudioFrame& frame);
+    Status write_view(const audio::ObjectAudioFrameView& frame);
     Status finalize();
     void abort();
     const Statistics& stats() const { return stats_; }

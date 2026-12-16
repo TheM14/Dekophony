@@ -81,6 +81,10 @@ Status MasterExporter::open(const std::string& path, const Options& options) {
 }
 
 Status MasterExporter::write(const audio::ObjectAudioFrame& frame) {
+    return write_view(frame.view());
+}
+
+Status MasterExporter::write_view(const audio::ObjectAudioFrameView& frame) {
     if (!state_ || frame.pts_samples != stats_.samples) {
         return Status::fail(DEKOPHONY_ERR_STATE, stage::kOutput, "master closed or non-contiguous PCM");
     }

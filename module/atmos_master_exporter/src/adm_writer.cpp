@@ -96,7 +96,7 @@ Status AdmBwfWriter::write_chunk(const char id[4], const std::string& body) {
     return Status::success();
 }
 
-void AdmBwfWriter::submit_metadata(const audio::ObjectAudioFrame& frame) {
+void AdmBwfWriter::submit_metadata(const audio::ObjectAudioFrameView& frame) {
     // A standalone caller can supply the same programme trim via the scene.
     if (frames_scanned_ < 64) {
         ++frames_scanned_;

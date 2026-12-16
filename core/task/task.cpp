@@ -20,7 +20,7 @@
 #include <utility>
 #include <vector>
 
-#include "dekophony/atmos_master_exporter.h"
+#include "atmos_backend.h"
 #include "dekophony/eac3_reader.h"
 #include "dekophony/eac3_file_input.h"
 #include "foundation/mini_json.h"
@@ -707,17 +707,17 @@ Status validate(const dekophony_task_config& raw, std::vector<dekophony_validati
              "binaural_tail_threshold must be a finite non-negative value");
     }
     if (is_master(cfg.operation)) {
-        for (const auto& issue : atmos::validation_errors(cfg.master_options)) {
+        for (const auto& issue : atmos_backend::validation_errors(cfg.master_options)) {
             const char* field = issue.stage() == "binaural_mode" ? "adm_binaural_mode" : issue.stage().c_str();
             fail(issue.code(), field, issue.message());
         }
         if (cfg.operation == DEKOPHONY_OP_DAMF) {
-            if (atmos::is_damf_member(cfg.output_path, cfg.metadata_json_path)) {
+            if (atmos_backend::is_damf_member(cfg.output_path, cfg.metadata_json_path)) {
                 fail(DEKOPHONY_ERR_INVALID_CONFIG, "metadata_json_path",
                      "--metadata-json would overwrite part of the DAMF master");
             }
-            if (atmos::is_damf_member(cfg.output_path, cfg.input_path) ||
-                (raw.bed_path && atmos::is_damf_member(cfg.output_path, raw.bed_path))) {
+            if (atmos_backend::is_damf_member(cfg.output_path, cfg.input_path) ||
+                (raw.bed_path && atmos_backend::is_damf_member(cfg.output_path, raw.bed_path))) {
                 fail(DEKOPHONY_ERR_INVALID_CONFIG, "output_path", "DAMF would overwrite an input file");
             }
         }
@@ -928,7 +928,7 @@ Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, d
                      headphones->stats().latency_samples));
     }
 
-    atmos::MasterExporter exporter;
+    atmos_backend::Exporter exporter;
     const bool master = is_master(cfg.operation);
     if (master) {
         auto options = cfg.master_options;

@@ -6,7 +6,7 @@
 #include <limits>
 #include <string>
 
-#include "dekophony/atmos_master_exporter.h"
+#include "atmos_backend.h"
 #include "dekophony/multichannel_pcm.h"
 #include "foundation/status.h"
 #include "task/wav_writer.h"
@@ -32,7 +32,7 @@ dekophony_error DEKOPHONY_CALL dekophony_frontend_damf_path(
     if (!requested || !manifest) { return invalid("missing DAMF path"); }
     const auto path = dekophony::atmos::damf_manifest_path(requested);
     if (capacity <= path.size()) { return invalid("insufficient DAMF path buffer"); }
-    if (report && dekophony::atmos::is_damf_member(path, report)) {
+    if (report && dekophony::atmos_backend::is_damf_member(path, report)) {
         return invalid("--report-json would overwrite part of the DAMF master");
     }
     std::memcpy(manifest, path.c_str(), path.size() + 1u);

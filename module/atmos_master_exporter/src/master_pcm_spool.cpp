@@ -27,7 +27,7 @@ Status MasterPcmSpool::open(const std::string& output_path) {
     return Status::success();
 }
 
-Status MasterPcmSpool::append(const audio::ObjectAudioFrame& frame, Statistics& stats) {
+Status MasterPcmSpool::append(const audio::ObjectAudioFrameView& frame, Statistics& stats) {
     if (!frame.valid() || frame.object_count != kObjectCount) {
         return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOutput,
                             "master export expects LFE and 15 object planes at 48 kHz");

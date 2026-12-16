@@ -247,7 +247,7 @@ void TrajectoryBuilder::read_fixed_bed(const audio::ProgramState& program) {
     }
 }
 
-void TrajectoryBuilder::submit_frame(const audio::ObjectAudioFrame& frame) {
+void TrajectoryBuilder::submit_frame(const audio::ObjectAudioFrameView& frame) {
     std::int64_t event_sample = static_cast<std::int64_t>(frame.pts_samples) + frame.object_delay_samples;
     std::int64_t ramp_samples = 0;
     const auto* scene = frame.metadata ? &*frame.metadata : nullptr;

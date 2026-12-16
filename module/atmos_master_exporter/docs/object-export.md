@@ -207,3 +207,9 @@ DBMD 每轨提示编码为 Off 0、Near 1、Far 2、Mid 3、未指定 4。例如
 - AtmosInfo 1.1 识别全部四种 DAMF，Dolby Atmos Conversion Tool 2.1.2 均可转为 ADM BWF。0.1 在这两个读取器上可用，往返核对也保留了 LFE 与 15 个对象。没有公开规范依据可据此保证所有 Renderer 和 DAW 都接受 0.1。若工作站需要常规 Bed，可显式选择 5.1，再按其要求选择更大布局。
 - 三种 ADM BWF 可由同一转换工具转为 DAMF。工具对原项目及本版本都会报节目名和 DBMD 校验问题，AtmosInfo 严格检查拒绝直接导入项目生成的 ADM。更改 Bed 未消除这些限制。
 - 导出器支持 UTF-8 路径。上述两个 Dolby 命令行工具在测试中都未能直接打开中文路径下的主清单。使用这些版本时，建议为主清单和配套文件统一采用全 ASCII 路径。
+
+## 共享库 C ABI v1
+
+包含 [dekophony_atmos_master.h](../include/dekophony_atmos_master.h)，调用 `dekophony_atmos_master_config_init` 设置缺省值。`format` 取 0 导出 ADM BWF，取 1 导出 DAMF。`bed_layout` 留空指针时按格式选默认值。验证函数 `dekophony_atmos_master_validate` 从索引 0 开始逐项返回问题，`issue_count` 给出问题总数。打开时同样检查参数。
+
+用 `dekophony_atmos_master_open(path, &config, &master)` 创建会话。逐帧调用 `dekophony_atmos_master_write(master, &frame)`，仅在调用期间借用[对象帧](../../../docs/object-audio-abi.md)，仍要求 15 个对象槽和 LFE。最后调用 `dekophony_atmos_master_finalize`，通过 `dekophony_atmos_master_get_stats` 取得布局、轨数、峰值、衰减和事件统计。布局名由会话持有，继续写入、完成或销毁前应复制。无论成功或失败均用 `dekophony_atmos_master_destroy` 释放，未完成时取消输出。失败后可在同一线程下一次状态调用前复制 `dekophony_atmos_master_last_error(&stage)`。
