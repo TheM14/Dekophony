@@ -98,7 +98,7 @@ set(JOC_INTERNAL_SOURCES
 add_library(joc_core_impl STATIC ${JOC_INTERNAL_SOURCES})
 target_include_directories(joc_core_impl PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
 target_link_libraries(joc_core_impl PUBLIC joc_rebuilder eac3_decoder multichannel_pcm
-    speaker_renderer rosella_binaural_renderer atmos_master_exporter Threads::Threads)
+    dolby_equal_power_speaker_renderer rosella_binaural_renderer atmos_master_exporter Threads::Threads)
 target_compile_definitions(joc_core_impl PUBLIC EJOC_STATIC)
 
 if(JOC_BUILD_TESTS OR JOC_BUILD_DEVTOOLS)
@@ -122,15 +122,17 @@ add_library(joc_core SHARED
     core/api/joc_task_api.cpp
     $<TARGET_OBJECTS:joc_rebuilder_objects>
     $<TARGET_OBJECTS:joc_rebuilder_kernel>
-    $<TARGET_OBJECTS:speaker_renderer_objects>
-    $<TARGET_OBJECTS:speaker_renderer_kernel>
+    $<TARGET_OBJECTS:dolby_equal_power_objects>
+    $<TARGET_OBJECTS:dolby_equal_power_kernel>
     ${JOC_INTERNAL_SOURCES}
 )
 target_include_directories(joc_core
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core"
 )
-target_include_directories(joc_core PRIVATE module/joc_rebuilder/include module/dolby_equal_power_speaker_renderer/include)
+target_include_directories(joc_core PRIVATE
+    module/joc_rebuilder/include
+    module/dolby_equal_power_speaker_renderer/include)
 target_compile_definitions(joc_core PRIVATE JOC_BUILD_DLL)
 target_link_libraries(joc_core PRIVATE Threads::Threads eac3_decoder emdf_parser oamd_parser multichannel_pcm
     rosella_binaural_renderer atmos_master_exporter)
@@ -149,7 +151,8 @@ foreach(target IN ITEMS joc_core_impl joc_core)
 endforeach()
 
 add_executable(joc_cli core/cli/joc_cli.cpp)
-target_link_libraries(joc_cli PRIVATE joc_core_impl joc_rebuilder speaker_renderer joc_core)
+target_link_libraries(joc_cli PRIVATE joc_core_impl joc_rebuilder
+    dolby_equal_power_speaker_renderer joc_core)
 target_include_directories(joc_cli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
 
 # The install tree keeps the CLI in bin/ with the shared library next to it in
@@ -177,7 +180,8 @@ if(JOC_BUILD_TESTS)
     # The stream tests reach the core the shared library exports, so the static
     # library alone is not enough to link them.
     # Resolve the low-level C kernels from the static archives before the DLL import library.
-    target_link_libraries(joc_tests PRIVATE joc_core_impl joc_rebuilder speaker_renderer joc_core)
+    target_link_libraries(joc_tests PRIVATE joc_core_impl joc_rebuilder
+        dolby_equal_power_speaker_renderer joc_core)
     target_include_directories(joc_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core"
         module/eac3_decoder/src
         module/joc_rebuilder/src

@@ -18,7 +18,7 @@ ctest --test-dir build/dolby-equal-power -C Release --output-on-failure
 
 ## 最小调用
 
-链接 CMake 目标 `speaker_renderer`。下面在前方左端放一个单位增益的点对象，向它送入一个幅度为 0.25 的脉冲。第一对输出采样应为左 0.25、右 0。
+链接 CMake 目标 `dolby_equal_power_speaker_renderer`。下面在前方左端放一个单位增益的点对象，向它送入一个幅度为 0.25 的脉冲。第一对输出采样应为左 0.25、右 0。
 
 ```cpp
 #include "joc/speaker_renderer.h"
