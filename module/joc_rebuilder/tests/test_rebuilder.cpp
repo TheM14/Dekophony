@@ -1,4 +1,5 @@
 #include "joc/rebuilder.h"
+#include "joc/metadata_inspection.h"
 
 #include <algorithm>
 #include <array>
@@ -21,6 +22,12 @@ constexpr std::uint8_t no_metadata[] = {0x0b, 0x77, 0, 3, 0x3f, 0x80, 0, 0};
 
 int main() {
     using namespace joc::audio;
+    // File diagnostics keep the single-block view. Reconstruction accepts both blocks.
+    std::optional<joc::rebuild::MetadataSummary> summary{std::in_place};
+    CHECK(joc::rebuild::inspect_metadata(no_metadata, 0, summary).ok() && !summary);
+    CHECK(!joc::rebuild::inspect_metadata(frame, 1, summary).ok() && !summary);
+    CHECK(!joc::rebuild::probe_trim(no_metadata));
+
     joc::rebuild::Rebuilder builder;
     CHECK(!builder.push_metadata(frame).ok());
     CHECK(builder.open().ok());

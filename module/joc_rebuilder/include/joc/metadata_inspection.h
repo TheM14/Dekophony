@@ -11,6 +11,7 @@ namespace joc::rebuild {
 
 // Read-only diagnostics for the file frontend. Each input is one syncframe.
 // An absent ID11/ID14 pair yields an empty result. Ambiguity is an error.
+// inspect_metadata uses the single-block ID11 view. Reconstruction supports multiple blocks.
 struct MetadataSummary {
     std::uint32_t payload_count;
     std::uint32_t object_count;

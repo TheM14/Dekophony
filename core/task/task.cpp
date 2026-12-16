@@ -33,7 +33,7 @@
 #include "foundation/sha256.h"
 #include "joc/rosella_binaural.h"
 #include "wav_writer.h"
-#include "metadata.h"
+#include "joc/metadata_inspection.h"
 #include "joc/rebuilder.h"
 #include "joc/speaker_renderer.h"
 #include "event_bus.h"

@@ -29,5 +29,5 @@ bool rebuild_one(std::span<const std::uint8_t> bytes,
 
 - [重建内核](src/reconstruction_kernel.cpp)通过[帧适配层](src/kernel_adapter.cpp)接收矩阵和 PCM。底层 C 接口沿用 `ejoc_renderer_*` 名称。
 - [对象重建数学](docs/joc-rebuilder-math.md)从码流时间基准出发，按信号流程推导增益、QMF 分析、相移、参数带分配、矩阵插值与合成。第 9.3 节用两帧输入核对对象和 LFE 输出。
-- [接口与连续调用](docs/joc-rebuilder.md)说明如何分块喂入、对齐帧和处理错误。文件前端通过[只读元数据接口](src/metadata.h)获取诊断摘要、节目 Trim 和 Bed 描述，无需先解码 PCM。
+- [接口与连续调用](docs/joc-rebuilder.md)说明如何分块喂入、对齐帧和处理错误。文件前端通过[只读元数据接口](include/joc/metadata_inspection.h)获取诊断摘要、节目 Trim 和 Bed 描述，无需先解码 PCM。
 - [独立测试](tests/test_rebuilder.cpp)自行构造输入。自编上游只需提供[相同格式的 PCM](../eac3_decoder/docs/eac3-decoder.md) 和对应码流。自编重建器可直接产生 `ObjectAudioFrame`，在组装层替换本组件。

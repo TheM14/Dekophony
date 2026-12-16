@@ -17,7 +17,7 @@ endif()
 # These objects are the same for static users and for the legacy C ABI.
 add_library(joc_rebuilder_objects OBJECT
     src/rebuilder.cpp
-    src/metadata.cpp
+    src/metadata_inspection.cpp
     src/kernel_adapter.cpp
     src/bitstream/bed_layout.cpp
     src/bitstream/joc_container.cpp

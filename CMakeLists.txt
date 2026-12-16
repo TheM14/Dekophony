@@ -131,6 +131,8 @@ target_include_directories(joc_core
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core"
 )
 target_include_directories(joc_core PRIVATE module/joc_rebuilder/include module/speaker/include)
+# The legacy bitstream C API still calls the low-level parser directly.
+target_include_directories(joc_core PRIVATE module/joc_rebuilder/src)
 target_compile_definitions(joc_core PRIVATE JOC_BUILD_DLL)
 target_link_libraries(joc_core PRIVATE Threads::Threads eac3_decoder emdf_parser oamd_parser multichannel_pcm
     rosella_binaural_renderer atmos_master_exporter)
@@ -143,7 +145,6 @@ set_target_properties(joc_core PROPERTIES
 
 # File reports use these utilities independently of the chosen renderer.
 foreach(target IN ITEMS joc_core_impl joc_core)
-    target_include_directories(${target} PRIVATE module/joc_rebuilder/src)
     joc_use_utf8_paths(${target})
     joc_use_shared_object(${target} joc_mini_json core/foundation/mini_json.cpp)
     joc_use_shared_object(${target} joc_sha256 core/foundation/sha256.cpp)
