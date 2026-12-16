@@ -25,8 +25,8 @@
 //
 // MSVC has no function-level ISA attribute, so each ISA lives in its own
 // translation unit compiled with its own /arch (or -m) flag and the dispatcher
-// picks one at run time: CPUID + XGETBV on x86-64, the architectural AArch64
-// baseline (NEON/ASIMD needs no probing) elsewhere.
+// resolves each kernel at runtime. cpu_probe.cpp checks CPU and OS support
+// on x86 and consults AT_HWCAP on Linux AArch64.
 //
 // The ISA units are linked into the same binaries as the baseline code, so they
 // must stay free of objects with dynamic initialisation: a global constructor

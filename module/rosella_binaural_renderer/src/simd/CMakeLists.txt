@@ -18,13 +18,9 @@ option(JOC_ENABLE_AVX512 "Build the runtime-dispatched AVX-512 kernels" ON)
 # first used.  Only a `kernels_intrin_*.cpp` unit ever gets a wider flag, so a
 # baseline unit cannot inherit one by accident.
 #
-# The x86-64 baseline is SSE2 and there is no SSE2 unit on purpose: a 128-bit
-# SSE2 register is the register a scalar double already occupies, so SSE2 cannot
-# widen double-precision arithmetic and hand-written SSE2 would only add moves.
-# 32-bit x86 does take the AVX2 unit: AVX2 is not an x86-64-only ISA, and it is
-# the only vector path such a build can have.
-# AArch64 needs no probe either; ASIMD is architectural, and the NEON unit is
-# how a vector path gets selected there.
+# x86-64 exposes the SSE2 baseline through the scalar kernel table.
+# AVX2 can also be built on 32-bit x86. AArch64 builds include the NEON unit.
+# See cpu_probe.cpp for platform checks and dispatch.cpp for per-kernel fallback.
 # ---------------------------------------------------------------------------
 set(JOC_SIMD_SOURCES
     cpu_probe.cpp

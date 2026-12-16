@@ -1,6 +1,6 @@
 # SIMD 与运行时派发
 
-[English](simd.en.md) · [返回 README](../../../README.md)
+[English](simd.en.md) · [Rosella](../README.md) · [返回 README](../../../README.md)
 
 Rosella 的 Public 滤波器组使用向量化的 QMF 分析、合成与低频混合子带计算。房间卷积使用 FFT 和复数乘法。运行时按 CPU 能力为各个内核选择实现，保持输出逐字节一致。
 
@@ -52,22 +52,13 @@ module/rosella_binaural_renderer/src/simd/
    只改变 double **存放顺序**的布局改造（基函数表转秩小序、抽头表按项序、蝶形因子表
    按级连续化、ROOM 谱平面改频带主序）是允许的。
 
-## 运行时怎么选
+## 运行时选择
 
-`dispatch.cpp` 先解析 `JOC_SIMD`（强制一个本机不支持的层会打印诊断并回退，而不是假装
-选中然后崩），再走阶梯 `avx512 → avx2 → sse2 → neon`，每个 kernel 单独挑"已编进本
-二进制 **且** 本机可跑"的最宽实现，挑不到就落到标量参考实现。所以 AVX-512 单元在
-不支持它的 CPU 上只是不被选中，不影响启动。
+[派发器](../src/simd/dispatch.cpp)首次使用时读取 `JOC_SIMD`。自动模式在当前构建与主机均支持的档位中按 `avx512 → avx2 → sse2 → neon → scalar` 选择。显式指定可用档位设置了上限，每个内核仍可回退到较低档位。未知、未编译或本机不可用的选项会打印诊断并恢复自动选择。更改设置后要启动新进程。
 
-x86 的探测要 CPUID 与 XGETBV **同时**成立：CPUID 说明硅片有这个能力，XCR0 说明操作
-系统会保存对应寄存器状态，缺一个就不能用（否则上下文切换会踩坏别的线程）。AArch64
-不需要探测，ASIMD 是架构基线。
+[平台探测](../src/simd/cpu_probe.cpp)在 x86 上检查处理器能力和操作系统对向量状态的支持。Linux AArch64 通过 `getauxval(AT_HWCAP)` 检查 ASIMD，其他 AArch64 构建按可用处理。x86-64 的 `sse2` 档位复用 `kernels_scalar.cpp` 的函数表。日志中的档位名表示派发选择，项目没有单独的 SSE2 实现文件。
 
-`sse2` 是一个有意保留的档位但**没有单独的单元**：128 位 SSE2 寄存器就是标量 double
-已经在用的寄存器，SSE2 加宽不了双精度运算，手写只会多出搬运指令，所以它选中的是基线
-单元。
-
-## 效果
+## 历史测量
 
 30 s 参考用例，同一二进制只切 `JOC_SIMD`（DSP 阶段 `t_render_dsp`）：
 
@@ -81,9 +72,11 @@ x86 的探测要 CPUID 与 XGETBV **同时**成立：CPUID 说明硅片有这个
 ## 验证
 
 ```powershell
-$env:JOC_SIMD_LOG='1'                                # 本机每个 kernel 实际选中的 ISA
-$env:JOC_SIMD='scalar'                               # 强制参考路径：哈希必须一动不动
-ctest --test-dir build -C Release -R rosella --output-on-failure
+$env:JOC_SIMD_LOG='1'
+$env:JOC_SIMD='scalar'
+ctest --test-dir build -C Release -R rosella -V
+$env:JOC_SIMD='auto'
+ctest --test-dir build -C Release -R rosella -V
 ```
 
 ## 加一个新的 ISA

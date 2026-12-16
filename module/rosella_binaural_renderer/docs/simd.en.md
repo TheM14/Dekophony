@@ -1,6 +1,6 @@
 # SIMD and runtime dispatch
 
-[中文](simd.md) · [Back to README](../../../README.en.md)
+[中文](simd.md) · [Rosella](../README.md) · [Back to README](../../../README.en.md)
 
 The Rosella Public filterbank uses dispatched QMF analysis, synthesis and low-band hybrid kernels. Room convolution uses FFT and complex multiplication. Each kernel selects a supported instruction set at runtime while preserving byte-identical output.
 
@@ -61,26 +61,13 @@ when the layout changes.
    only reorder stored doubles (rank-minor basis tables, term-ordered tap tables,
    stage-contiguous twiddle tables, band-major ROOM planes) are allowed.
 
-## How the choice is made
+## Runtime selection
 
-`dispatch.cpp` parses `JOC_SIMD` first (forcing a tier this build or this machine
-does not have prints a diagnostic and falls back, rather than pretending and
-crashing), then walks `avx512 → avx2 → sse2 → neon` and picks, per kernel, the
-widest implementation that is both compiled into this binary **and** runnable
-here, falling back to the scalar reference. An AVX-512 unit therefore costs
-nothing on a CPU without AVX-512; it is simply never selected.
+The [dispatcher](../src/simd/dispatch.cpp) reads `JOC_SIMD` on first use. Automatic selection checks `avx512 → avx2 → sse2 → neon → scalar` against the build and the host. A supported explicit choice sets a ceiling. Each kernel can fall back to a lower tier. Unknown, uncompiled or unavailable settings produce a diagnostic and select automatic dispatch. Start a new process to change settings.
 
-On x86 the probe requires CPUID *and* XGETBV to agree: CPUID says the silicon can
-do it, XCR0 says the OS saves the registers it needs. Either one alone is not
-enough — using AVX without OS state support corrupts other threads across a
-context switch. AArch64 needs no probe; ASIMD is the architectural baseline.
+The [platform probe](../src/simd/cpu_probe.cpp) checks CPU and OS support on x86. Linux AArch64 checks ASIMD with `getauxval(AT_HWCAP)`. Other AArch64 builds assume it is available. On x86-64 the `sse2` tier returns the reference function table from `kernels_scalar.cpp`. A dispatch log identifies the tier even when it shares that implementation.
 
-`sse2` is a selectable tier with **no unit of its own**, on purpose: a 128-bit SSE2
-register is the register a scalar double already occupies, SSE2 cannot widen
-double-precision arithmetic, and hand-written SSE2 would only add moves. The tier
-resolves to the baseline unit.
-
-## Effect
+## Historical measurements
 
 30-second reference cases, one binary with only `JOC_SIMD` switched (DSP stage,
 `t_render_dsp`):
@@ -95,9 +82,11 @@ The original measurements showed speedups of 5.89× for the synthesis basis, 4.5
 ## Verifying a change
 
 ```powershell
-$env:JOC_SIMD_LOG='1'                                # per-kernel ISA on this machine
-$env:JOC_SIMD='scalar'                               # force the reference: hashes must not move
-ctest --test-dir build -C Release -R rosella --output-on-failure
+$env:JOC_SIMD_LOG='1'
+$env:JOC_SIMD='scalar'
+ctest --test-dir build -C Release -R rosella -V
+$env:JOC_SIMD='auto'
+ctest --test-dir build -C Release -R rosella -V
 ```
 
 ## Adding an ISA

@@ -81,10 +81,7 @@ int isa_rank(Isa isa) noexcept {
 bool isa_compiled(Isa isa) noexcept {
     switch (isa) {
         case Isa::scalar: return true;
-        // The x86-64 baseline *is* SSE2: the baseline units are compiled for it
-        // and there is no separate unit, because a 128-bit SSE2 register is
-        // exactly the register a scalar double already uses -- SSE2 cannot widen
-        // a double-precision operation, so "sse2" selects the reference kernels.
+        // The x86-64 SSE2 tier shares the reference table in kernels_of().
         case Isa::sse2: return JOC_SIMD_HAVE_SSE2 != 0;
         case Isa::avx2: return JOC_SIMD_HAVE_AVX2 != 0;
         case Isa::avx512: return JOC_SIMD_HAVE_AVX512 != 0;
