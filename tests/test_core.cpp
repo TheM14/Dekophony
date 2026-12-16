@@ -34,7 +34,7 @@
 #include "eac3_decoder/process.h"
 #include "task/wav_writer.h"
 #include "support/io/zip_reader.h"
-#include "oamd/oamd_parser.h"
+#include "oamd_parser.h"
 #include "speaker/speaker_layout_lookup.h"
 #include "speaker/speaker_trim.h"
 #include "stream/stream.h"

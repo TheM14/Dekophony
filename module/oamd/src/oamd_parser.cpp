@@ -1,4 +1,4 @@
-#include "oamd/oamd_parser.h"
+#include "oamd_parser.h"
 
 #include <array>
 #include <cmath>

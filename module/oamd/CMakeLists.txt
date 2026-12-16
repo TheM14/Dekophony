@@ -7,14 +7,13 @@ endif()
 include(../../cmake/JocNative.cmake)
 
 # The standalone parser and the self-contained Rebuilder archive share one compilation.
-add_library(oamd_parser_objects OBJECT oamd_parser.cpp)
-joc_component(oamd_parser_objects)
+add_library(oamd_parser_objects OBJECT src/oamd_parser.cpp)
+joc_module(oamd_parser_objects)
 add_library(oamd_parser STATIC $<TARGET_OBJECTS:oamd_parser_objects>)
-joc_component(oamd_parser)
-target_include_directories(oamd_parser PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+joc_module(oamd_parser)
 
 if(JOC_BUILD_TESTS)
-    add_executable(joc_oamd_metadata_tests ../../tests/test_oamd_metadata.cpp)
+    add_executable(joc_oamd_metadata_tests tests/test_oamd_metadata.cpp)
     joc_native_settings(joc_oamd_metadata_tests)
     target_link_libraries(joc_oamd_metadata_tests PRIVATE oamd_parser)
     add_test(NAME oamd_metadata COMMAND joc_oamd_metadata_tests)

@@ -32,4 +32,4 @@ bool extract(const std::uint8_t* data, std::size_t size, std::size_t start_bit,
 - 当前接受 `version = 0`、`key_id = 0` 的容器，载荷容量沿用 [`JOC_MAX_EMDF_PAYLOADS`](../../include/joc_core.h) 的 16 项上限。没有 JOC 重建器或音频解码器的链接依赖。
 - `parse_at` 和 `extract_payload_bytes` 返回 [`Status`](../../include/joc/status.h)，可检查错误码、阶段和消息。`find` 未找到指定 ID 时返回空指针。
 
-[接口说明](docs/emdf-parser.md)列出解析顺序和字段单位。[公共头文件](include/emdf_parser.h)与[独立测试](tests/test_emdf_parser.cpp)给出各入口的用法。提取 ID11 后可直接传给 [OAMD Parser](../../src/oamd/README.md)。
+[接口说明](docs/emdf-parser.md)列出解析顺序和字段单位。[公共头文件](include/emdf_parser.h)与[独立测试](tests/test_emdf_parser.cpp)给出各入口的用法。提取 ID11 后可直接传给 [OAMD Parser](../oamd/README.md)。

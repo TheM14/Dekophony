@@ -10,7 +10,7 @@ if(NOT TARGET emdf_parser)
     add_subdirectory(../../module/emdf emdf)
 endif()
 if(NOT TARGET oamd_parser)
-    add_subdirectory(../oamd oamd)
+    add_subdirectory(../../module/oamd oamd)
 endif()
 
 # These objects are the same for static users and for the legacy C ABI.
@@ -23,7 +23,7 @@ add_library(joc_rebuilder_objects OBJECT
     bitstream/joc_parser.cpp
 )
 joc_component(joc_rebuilder_objects)
-target_link_libraries(joc_rebuilder_objects PRIVATE emdf_parser)
+target_link_libraries(joc_rebuilder_objects PRIVATE emdf_parser oamd_parser)
 target_compile_definitions(joc_rebuilder_objects PRIVATE EJOC_STATIC)
 
 # Only the kernel needs two compilations. The original shared ABI exports

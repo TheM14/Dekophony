@@ -10,7 +10,7 @@
 #include "joc_core.h"
 #include "emdf_parser.h"
 #include "foundation/status.h"
-#include "oamd/oamd_parser.h"
+#include "oamd_parser.h"
 
 namespace joc::joc {
 

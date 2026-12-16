@@ -814,7 +814,7 @@ ISF 基矩阵 $U$ 的每行把一路基信号分配给计算布局上的扬声�
 矩阵系数与布局描述通过查表获得，表数据写在编译进源码的
 `src/speaker/isf_tables.h` 中，运行时不读取数据文件。
 
-gain、size、priority、位置、divergence 与差分/细化值由 `src/oamd/oamd_parser.*`
+gain、size、priority、位置、divergence 与差分/细化值由 `module/oamd/src/oamd_parser.cpp`
 按公式或固定常量计算，size 扩散核由 `src/speaker/oamd_math.*` 从区域几何生成
 （分组等功率声像 + S448 权重 + 幂和）。bed 标签、路由和参考位置由
 `src/speaker/bed_routing.*` 从 `src/speaker/speaker_layouts.h` 的布局表

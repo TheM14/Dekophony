@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-#include "oamd/oamd_parser.h"
+#include "oamd_parser.h"
 
 namespace joc::joc {
 

@@ -1033,7 +1033,7 @@ $$
 | 端到端输出一致性 | 复算第 9.3 节的双帧算例，按第 8.4 节核对槽内 64 个位置的脉冲响应 | 第 9.3 节在 $n=2881$ 处的 LFE 和对象实测值，以及[脉冲测试](../tests/test_rebuilder.cpp)验证的 1217 点主峰延迟 |
 | 前级时间偏移 | 第 11.2 节、附录 C 的已知位置脉冲 | 对比编码前信号、解码后的载体和重建后的对象 |
 
-各步骤对应的源码实现为：[组帧与会话](../src/joc_rebuilder/rebuilder.cpp)、[ID14 解析](../src/joc_rebuilder/bitstream/joc_parser.cpp)、[重建内核](../src/joc_rebuilder/eac3joc_core.cpp) 与 [ID11 解析](../src/oamd/oamd_parser.cpp)。文中公式按精确实数与复数书写，实际输出仍受表值精度、浮点舍入与求和顺序影响；单位通路验证不覆盖所有时变矩阵；与基线输出逐位一致只能证明对应输入下的行为得以保留，不能据此推断标准的全部设计意图。
+各步骤对应的源码实现为：[组帧与会话](../src/joc_rebuilder/rebuilder.cpp)、[ID14 解析](../src/joc_rebuilder/bitstream/joc_parser.cpp)、[重建内核](../src/joc_rebuilder/eac3joc_core.cpp) 与 [ID11 解析](../module/oamd/src/oamd_parser.cpp)。文中公式按精确实数与复数书写，实际输出仍受表值精度、浮点舍入与求和顺序影响；单位通路验证不覆盖所有时变矩阵；与基线输出逐位一致只能证明对应输入下的行为得以保留，不能据此推断标准的全部设计意图。
 
 ---
 

@@ -78,7 +78,7 @@ endif()
 set(JOC_BUILD_SHARED_KERNEL ON)
 add_subdirectory(src/eac3_decoder)
 add_subdirectory(module/emdf)
-add_subdirectory(src/oamd)
+add_subdirectory(module/oamd)
 add_subdirectory(src/joc_rebuilder)
 add_subdirectory(src/multichannel_pcm)
 add_subdirectory(src/speaker)
@@ -178,7 +178,7 @@ if(JOC_BUILD_TESTS)
     # Resolve the low-level C kernels from the static archives before the DLL import library.
     target_link_libraries(joc_tests PRIVATE joc_core_impl joc_rebuilder speaker_renderer joc_core)
     target_include_directories(joc_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
-        module/emdf/include)
+        module/emdf/include module/oamd/include)
     add_test(NAME core COMMAND joc_tests)
     # The public headers must stay valid C and C++: these targets exist to prove it.
     add_library(joc_headers_c OBJECT tests/test_headers.c)

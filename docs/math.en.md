@@ -857,7 +857,7 @@ lookup tables stored in the compiled-in `src/speaker/isf_tables.h`; nothing read
 data file at run time.
 
 Gain, size, priority, position, divergence, delta and refinement values are
-computed in code (`src/oamd/oamd_parser.*`) from formulas or fixed constants; the
+computed in code (`module/oamd/src/oamd_parser.cpp`) from formulas or fixed constants; the
 size kernel (`src/speaker/oamd_math.*`) is generated at runtime from region geometry
 with grouped equal-power panning, the S448 weight and a power sum. Bed labels,
 routing and reference positions are derived from the speaker layout tables
