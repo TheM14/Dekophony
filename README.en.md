@@ -1,336 +1,109 @@
-# JustOneCacophony — C++ Core
+# Dekophony
 
-[中文](README.md) · [Mathematics](docs/math.en.md) · [Dolby Atmos Master Exporter](module/atmos_master_exporter/README.md) · [Rosella Binaural Renderer](module/rosella_binaural_renderer/docs/binaural.en.md) · [SIMD dispatch](module/rosella_binaural_renderer/docs/simd.en.md)
+[简体中文](README.md) · [Modules](module/README.md) · [Application integration](docs/integration.md) · [Object audio](docs/object-audio.md) · [Signal chain and mathematics](docs/math.en.md)
 
-The C++ implementation of JustOneCacophony: an execution core for E-AC-3 JOC
-bitstream parsing, object reconstruction and rendering. It extracts EMDF, ID14 JOC
-parameters and ID11 OAMD metadata from E-AC-3 syncframes, combines them with the
-core 5.1 or 7.1 PCM decoded by FFmpeg to rebuild the LFE and 15 object signals, and writes
-ADM BWF, DAMF, a WAV for a chosen speaker layout, or a binaural WAV using Rosella
-with a user-supplied `.personalized_headphone` model.
+Dekophony is an open-source C++20 framework for decoding and rendering object audio. It reconstructs object waveforms and spatial metadata from **E-AC-3 JOC**. You can render the scene to loudspeakers or headphones, or export an **ADM BWF** or **DAMF** master. Both renderers can also play a multichannel PCM mix by placing each channel at a fixed position.
 
-This is research code, not a complete, standard-conformant or production JOC
-decoder. It covers the bitstream forms it implements and reports an explicit error
-on unknown variants instead of pretending everything is in harmony.
+Modules exchange audio, scene data and sample positions in memory through [`ObjectAudioFrame`](include/joc/object_audio.h). Use the command line to process a file, or link individual components into an application and supply your own sources or renderers.
 
-## Building
+> The current build uses `joc_cli`, `joc_core` and the `joc::` namespace. The help text still identifies the program as JustOneCacophony. The commands and API names below match this build.
 
-```powershell
+## Build and run
+
+You need CMake 3.20 or later, C and C++20 compilers and a standard library with `std::barrier`. Run these commands from the repository root with Ninja available. On Windows you can use Visual Studio 2022's x64 Developer PowerShell.
+
+```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build
+cmake --build build --parallel
 ctest --test-dir build --output-on-failure
+./build/joc_cli --help
 ```
 
-Only MSVC (VS 2022, static CRT) is validated locally; Linux and macOS are built and
-unit-tested by `.github/workflows/ci.yml`. Floating-point behaviour is part of the
-byte-exact acceptance, so fast-math is never enabled: `/fp:precise` on MSVC,
-`-fno-fast-math` elsewhere.
+On Windows, the explicit executable path is `.\build\joc_cli.exe`. With a multi-configuration generator such as Visual Studio, add `--config Release` to the build and `-C Release` to CTest. Look for executables under `build/Release/`. The [CI workflow](.github/workflows/ci.yml) covers Windows, Linux and macOS.
 
-The heaviest binaural loops are **runtime-dispatched**: one binary carries several
-ISA variants and picks the widest one at startup from CPUID/XGETBV, with the output
-byte-identical either way (see [SIMD dispatch](module/rosella_binaural_renderer/docs/simd.en.md)). `JOC_ENABLE_AVX2` /
-`JOC_ENABLE_AVX512` are both ON by default. To build only the baseline kernels, run
+- **E-AC-3 decoding** requires FFmpeg. The [E-AC-3 Decoder](module/eac3_decoder/README.md) wraps the FFmpeg command line. An in-house core decoder has yet to be implemented. The CLI checks `--ffmpeg PATH`, then the `FFMPEG` environment variable, then `ffmpeg` on `PATH`. Container input uses the first audio track.
+- **Binaural rendering** requires a `.personalized_headphone` file. Rosella reads direction-dependent responses, distance parameters and the room model from this file. Other output modes work without it.
+- Run `cmake --install build --config Release --prefix stage` to install the CLI and shared library. Use headers from [`include/`](include/) in the source tree. To skip tests and their utilities, configure with `-DJOC_BUILD_TESTS=OFF`.
+- **Optional tests** exercise decoding when CMake finds FFmpeg. You can specify the executable with `-DJOC_TEST_FFMPEG:FILEPATH=...`. Set `-DJOC_TEST_ROSELLA_MODEL:FILEPATH=...` to a model file to enable the binaural rendering and stream reset tests.
 
-```powershell
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DJOC_ENABLE_AVX2=OFF -DJOC_ENABLE_AVX512=OFF
+## Process a track
+
+The examples assume the first audio track in `input.m4a` contains E-AC-3 JOC. Each command selects a single output. Substitute your model path in the headphone example.
+
+```sh
+./build/joc_cli input.m4a -o song.adm.wav
+./build/joc_cli input.m4a --damf --bed-layout 5.1 -o song.atmos
+./build/joc_cli input.m4a --speaker-layout 7.1.2 -o speakers.wav
+./build/joc_cli input.m4a --binaural --personalized-headphone "listener.personalized_headphone" -o headphones.wav
 ```
 
-The resulting binary runs on x86-64 CPUs with baseline SSE2 support.
+| Output | Selection | What you get |
+|---|---|---|
+| ADM BWF | Default | One WAV. The default 5.1 bed plus 15 objects gives 21 tracks. |
+| DAMF | `--damf` | Three files with the same base name and extensions `.atmos`, `.atmos.audio` and `.atmos.metadata`. The default 0.1 bed gives 16 tracks. The 5.1 example above gives 21. |
+| Speaker WAV | `--speaker-layout` | One of 12 layouts from 2.0 to 9.1.6. See the [layout and channel order table](module/dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer.md). |
+| Headphone WAV | `--binaural` | Stereo at 48 kHz. Defaults to Mid distance and the Public filter bank. Without an explicit path, the CLI looks for `HRTF/binaural.personalized_headphone` next to the executable. |
 
-### Paths and encoding
+Without `-o`, the CLI writes to an `output/` directory next to the executable. The file task writes a JSON report to `<output>.report.json` by default. Use `--report-json PATH` to choose a different location. Paths use UTF-8.
 
-Every path inside the library is **UTF-8**, converted only at the OS boundary
-(`core/foundation/fs_utf8.*`): on Windows through `std::filesystem::path` (UTF-16
-inside) into `_wfopen`/`CreateProcessW`, and as plain bytes elsewhere. Command line
-arguments are re-parsed from `GetCommandLineW` + `CommandLineToArgvW` on Windows and
-the console code page is set to UTF-8, so non-ASCII paths (Japanese, Chinese, ...)
-work for the input, the ffmpeg child process and the output files alike; a
-non-ASCII path regression case runs in `ctest`.
+### Master beds, levels and compatibility
 
-## Artifacts
+A bed is a set of tracks with fixed speaker labels. The JOC full-band signals occupy object tracks. Only the low-frequency effects (LFE) channel carries audio in the bed. The exporter writes silence to the other bed channels. Both formats accept `--bed-layout 5.1`, `7.1` and `7.1.2`. DAMF also accepts `0.1`. Changing the bed changes the track mapping and associated metadata. Objects and non-LFE bed channels default to Mid for binaural playback. LFE stays Off. DAMF encodes Mid as `undefined`, leaving the actual default to the receiving application.
 
-| Artifact | Purpose |
+**Both master formats use 48 kHz, 24-bit integer PCM.** The exporter scans the whole program. If any sample exceeds 1 in absolute value, it attenuates all tracks by the same amount to reach a sample peak of −0.1 dBFS before quantization. The CLI reports the reduction and the JSON field `master_attenuation_db` records its positive magnitude. Quantization truncates toward zero without dither. Allow about 184 MB per minute for temporary storage in the output directory, in addition to the final files.
+
+Support for a 0.1 bed varies across applications. Select 5.1 explicitly if the receiving application expects a conventional bed. Some strict readers also flag ADM program names or DBMD. The [master export guide](module/atmos_master_exporter/docs/object-export.md) covers track numbering, metadata preservation and tested readers.
+
+### Rendering, diagnostics and external PCM
+
+- Speaker and headphone WAVs default to `float32`. Select `--speaker-format int24` or `--binaural-format int24` for integer output. On overload, `--clip-action` defaults to `ask`. For unattended runs choose `float32` to switch formats, `abort` to stop, or `continue` to allow clipping. The multichannel WAV channel mask is zero. Assign channels in layout order.
+- `--duration 30` processes about 30 seconds from the start, rounding up to whole frames. `--gain-db -3` adjusts the reconstructed audio level. `--dry-run` validates the configuration. See `--help` for all options.
+- `--bed PATH` supplies [decoded core PCM](module/eac3_decoder/docs/eac3-decoder.md) aligned to the input JOC stream. You still supply that stream. `--bed-layout` selects the master bed. `--keep-raw` saves 16 interleaved float32 channels before master attenuation, starting with LFE followed by objects 1 through 15.
+- For an existing 2.0, 5.1 or 7.1 mix, use the [Multichannel PCM Source](module/multichannel_pcm/README.md) with either renderer. Test builds include `joc_multichannel` for converting a multichannel WAV to a headphone WAV.
+
+```sh
+./build/joc_cli input.eac3 --metadata-only --print-metadata summary --report-json inspection.json
+./build/joc_cli input.eac3 --bed core.f32le --duration 30 --speaker-layout 5.1 -o preview.wav
+./build/joc_multichannel mix.wav --layout 5.1 --model "listener.personalized_headphone" -o mix-headphones.wav
+```
+
+The diagnostic metadata view is limited to one position block and up to 16 slots. Reconstruction handles multiple position blocks. See the [JOC interface](module/joc_rebuilder/docs/joc-rebuilder.md) for diagnostic limits, damaged frames and consistency checks.
+
+## How the modules connect
+
+```mermaid
+flowchart TB
+    stream["E-AC-3 JOC"] --> decoder["E-AC-3 Decoder"]
+    decoder -->|CorePcmFrame| joc["JOC Rebuilder"]
+    stream -->|"Syncframes with EMDF"| joc
+    pcm["2.0 / 5.1 / 7.1 PCM"] --> fixed["Multichannel PCM Source"]
+    joc --> frame["ObjectAudioFrame"]
+    fixed --> frame
+    frame --> speaker["Dolby Equal-Power Speaker Renderer"]
+    frame --> rosella["Rosella Binaural Renderer"]
+    frame -->|"15 object slots + LFE"| exporter["Dolby Atmos Master Exporter"]
+    speaker --> channels["Multichannel PCM"]
+    rosella --> stereo["Stereo PCM"]
+    exporter --> master["ADM BWF / DAMF"]
+```
+
+| Role | Components and further reading |
 |---|---|
-| `joc_core.dll` | The engine: bitstream parsing, JOC/OAMD, DSP, speaker and binaural rendering, ADM BWF, DAMF and WAV writing, file task, streaming surface |
-| `joc_cli.exe` | Command line frontend for file tasks |
-| `include/joc_core.h` | Engine, telemetry and file-task interface (pure C) |
-| `include/joc_stream.h` | Embedder-facing streaming push/pull interface (pure C, self-contained) |
+| Generate object audio | [JOC Rebuilder](module/joc_rebuilder/README.md) · [Reconstruction equations](module/joc_rebuilder/docs/joc-rebuilder-math.en.md) · [Multichannel PCM Source](module/multichannel_pcm/README.md) · [Channel mapping](module/multichannel_pcm/docs/multichannel-pcm-math.md) |
+| Render to speakers | [Dolby Equal-Power Speaker Renderer](module/dolby_equal_power_speaker_renderer/README.md) · [Panning, calibration and downmix](module/dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer-math.en.md) |
+| Render to headphones | [Rosella Binaural Renderer](module/rosella_binaural_renderer/README.md) · [Binaural signal path](module/rosella_binaural_renderer/docs/binaural.en.md) · [Spherical harmonics and room convolution](module/rosella_binaural_renderer/docs/rosella-binaural-math.md) · [SIMD](module/rosella_binaural_renderer/docs/simd.en.md) |
+| Export object audio | [Dolby Atmos Master Exporter](module/atmos_master_exporter/README.md) · [ADM and DAMF mapping](module/atmos_master_exporter/docs/object-export.md) |
 
-## Command line
+The same JOC stream feeds two paths. The decoder supplies core PCM. The rebuilder reads complete syncframes and extracts ID14 matrix parameters and ID11 scene data from EMDF, matching them to the PCM by sample time. An ordinary PCM mix takes the separate fixed-position path.
 
-Pass the input as a positional argument. **ADM BWF defaults to a 5.1 bed** (21 tracks).
-`--damf` defaults to an LFE-only 0.1 bed (16 tracks). Both formats accept `--bed-layout`
-with 5.1, 7.1 or 7.1.2. Use `--speaker-layout` or `--binaural` to render a WAV directly.
-Without `-o`, files go to `output/` beside the executable. See the [export guide](module/atmos_master_exporter/docs/object-export.md)
-for channel order and compatibility tests.
+The [E-AC-3 Decoder](module/eac3_decoder/README.md), [EMDF](module/emdf/README.md) and [OAMD](module/oamd/README.md) components support JOC reconstruction. Each builds independently. Implementations live side by side in `module/`. Their interfaces define their role.
 
-**The exporter always writes ADM BWF and DAMF as 48 kHz, 24-bit integer PCM.**
-The exporter scans the LFE and all objects over the entire programme. If any sample
-exceeds 1 in absolute value, it attenuates all tracks equally to bring the peak to
-**−0.1 dBFS**. Otherwise, it leaves levels unchanged. It then quantizes to 24 bits
-by truncating toward zero without dither. The CLI and JSON report show any attenuation in dB.
+## Integrate or replace a component
 
-Allow about 184 MB per minute of temporary space in the output directory.
-Use `--keep-raw` to save a separate copy of the `float32` audio before attenuation.
-`--clip-action` applies only to directly rendered WAV files.
+- **Sources and exporters** share the [object frame contract](docs/object-audio.md). A source supplies contiguous timestamps, planar PCM and a scene. An exporter maps them into a target format. The current master exporter expects 15 full-band slots plus LFE. Both renderers can consume the smaller frames produced by a conventional multichannel source.
+- **Custom renderers** implement [`joc::speaker::Renderer`](include/joc/speaker_renderer.h) or [`joc::binaural::Renderer`](include/joc/binaural_renderer.h). A replacement core decoder implements [`joc::decoder::Decoder`](module/eac3_decoder/include/joc/eac3_decoder.h). Choose your own component name and select the implementation in the calling application. See [module integration](module/README.md).
+- **Host applications** can run file tasks through [`joc_core.h`](include/joc_core.h) or push compressed data and matched PCM and pull audio through [`joc_stream.h`](include/joc_stream.h). Use the C++ interfaces for access to the full scene. The [integration guide](docs/integration.md) includes CMake and C examples.
 
-```powershell
-# Export ADM BWF by default
-joc_cli input.m4a
-#   -> output/input.adm.wav
+## License and references
 
-joc_cli input.m4a --bed-layout 7.1.2 -o out/adm.wav  # original 25 tracks
-joc_cli input.m4a --damf                             # output/input.atmos and two sidecars
-joc_cli input.m4a --damf --bed-layout 5.1 -o out/mix.atmos
-
-# Speaker layout
-joc_cli input.m4a --speaker-layout 5.1           # -> output/<name>.5.1.wav
-joc_cli input.m4a --speaker-layout 7.1.4 --speaker-output out/714.wav --speaker-format int24
-
-# Binaural (defaults to <exe>/HRTF/binaural.personalized_headphone)
-joc_cli input.m4a --binaural
-joc_cli input.m4a --binaural --personalized-headphone HRTF/listener.personalized_headphone
-#   -> output/<name>.binaural.wav
-joc_cli input.m4a --binaural --personalized-headphone --rosella-filterbank 2   # captured bank
-
-# Other common switches
-joc_cli input.m4a --duration 30 --gain-db -3 --trajectory-mode dense64
-joc_cli input.eac3 --metadata-only --print-metadata summary   # parse and print metadata only
-```
-
-`--speaker-format` / `--binaural-format` default to `float32`; an `int24` request that
-would clip follows `--clip-action` (default `ask`; a non-interactive terminal must
-pass `continue`, `float32` or `abort`). `--duration` is in **seconds**, and
-`--object-delay-samples`, `--speaker-metadata-offset`, `--binaural-tail-seconds` and
-`--binaural-tail-threshold` (1e-8, the binaural tail trim) keep the reference
-defaults. A run always writes `<output>.report.json` (`--report-json` overrides it).
-
-`--rosella-filterbank 1|2` picks the filterbank of the Rosella `.personalized_headphone`
-path: `1` (default) is the public 13-tap / 6-slot bank, `2` is the captured 11-tap /
-3-slot bank. Their latencies are 961 and 448 samples, and each keeps its own
-coefficients, history and flush capacity. See
-[Rosella filterbank](module/rosella_binaural_renderer/docs/rosella_filterbank.en.md).
-
-**Differences from the reference:** `--backend python` and the metadata sidecars
-(`--metadata-dir`, `--metadata-cache`, `--metadata-backend sidecar`) are unavailable
-in this build and fail immediately with an explanation instead of being ignored.
-This build adds `--bed` (pre-decoded
-6- or 8-channel interleaved float32 PCM, which skips ffmpeg decoding), `--work-dir`,
-`--report-json`, `--dry-run`, `--quiet` and `--rosella-filterbank`.
-
-## Speaker layouts and channel order
-
-`--speaker-layout` accepts the twelve layouts below, and the PCM/WAV channel order is the order in
-the table:
-
-| Layout | Channel order |
-|---|---|
-| 2.0 | L, R |
-| 3.1 | L, R, C, LFE |
-| 4.0 | L, R, Lrs, Rrs |
-| 5.1 | L, R, C, LFE, Ls, Rs |
-| 6.0 | L, R, Ls, Rs, Lrs, Rrs |
-| 7.1 | L, R, C, LFE, Lrs, Rrs, Ls, Rs |
-| 5.1.2 | L, R, C, LFE, Ls, Rs, Ltm, Rtm |
-| 5.1.4 | L, R, C, LFE, Ls, Rs, Ltf, Rtf, Ltr, Rtr |
-| 7.1.2 | L, R, C, LFE, Lrs, Rrs, Ls, Rs, Ltm, Rtm |
-| 7.1.4 | L, R, C, LFE, Lrs, Rrs, Ls, Rs, Ltf, Rtf, Ltr, Rtr |
-| 9.1.4 | L, R, C, LFE, Lrs, Rrs, Ls, Rs, Ltf, Rtf, Ltr, Rtr, Lw, Rw |
-| 9.1.6 | L, R, C, LFE, Lrs, Rrs, Ls, Rs, Ltf, Rtf, Ltr, Rtr, Ltm, Rtm, Lw, Rw |
-
-`4.0` is the project's Quad layout (L R Lrs Rrs). The table follows the interleaved
-PCM returned by the [Dolby Equal-Power Speaker Renderer](module/dolby_equal_power_speaker_renderer/README.md). On 7.1 and 9.1 layouts,
-rear surrounds precede side surrounds. Query `layout()->channels` when routing the output.
-
-Multichannel WAV files use `WAVE_FORMAT_EXTENSIBLE` with `dwChannelMask = 0`: the file declares no
-Windows speaker positions, and the PCM channel order is exactly the table above, never rearranged
-into mask-bit order. Players, ASIO, DAWs and other devices have to map the channel numbers
-themselves; this project guarantees the content and numbering of each PCM channel, not that a
-downstream player recognises Dolby speaker positions on its own.
-
-`--speaker-layout` accepts only the twelve names in the table; anything else fails as an unknown
-layout.
-
-Speaker rendering reads warp, trim and front/back balance from the programme. For 4.0,
-5.1, 5.1.2 and 5.1.4, warp 0 pans directly and warp 1 stretches the floor coordinate
-to $Y'=\min(2Y,1)$ before panning. Warp 2 and warp 3 keep the original Y and pan into
-separate side and rear pairs. Warp 2 uses PLIIx to mix each rear into both surrounds.
-Warp 3 uses Standard (Lo/Ro) to mix each rear into the surround on the same side.
-Calibration follows the final layout. The renderer handles per-block gain, inactivity,
-zones, elevation, size, snap, divergence, ISF and bed distribution. See the
-[speaker guide](module/dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer-math.md) for the equations and timing.
-
-The speaker and binaural renderers consume the supplied object planes and schedule each position block at its own time and ramp duration. The current JOC rebuilder produces one LFE and fifteen full-range object planes. ADM reads the first position block of each update. DAMF writes events
-for successive blocks. Both export the same 15 full-range object slots.
-
-## Library integration
-
-The [E-AC-3 Decoder](module/eac3_decoder/README.md) and [JOC Rebuilder](module/joc_rebuilder/README.md) can be built independently with C++20. The current decoder wraps the FFmpeg command line. The rebuilder accepts in-memory PCM and returns [object audio frames](docs/object-audio.md). The [reconstruction guide](module/joc_rebuilder/docs/joc-rebuilder-math.md) explains the math in Chinese.
-
-The standalone [Rosella Binaural Renderer](module/rosella_binaural_renderer/README.md) accepts the same object frames and returns interleaved stereo. See the [interface](module/rosella_binaural_renderer/docs/rosella-binaural.md) and [mathematics](module/rosella_binaural_renderer/docs/rosella-binaural-math.md) in Chinese.
-
-The standalone [Multichannel PCM Source](module/multichannel_pcm/README.md) maps 2.0, 5.1 and 7.1 PCM to the same object audio frames. Each full-range channel becomes a fixed-position object. LFE stays on its own plane. Select `JOC_STREAM_IN_PCM_LAYOUT` for speaker or binaural rendering through the C streaming API. See the [layout and buffering rules](module/multichannel_pcm/docs/multichannel-pcm.md).
-
-The engine and the file task are exposed by `joc_core.h`: `joc_task_validate` /
-`joc_task_execute` run a file task and report state events through a callback, and
-version 5 of the task configuration adds `bed_layout`. ABI 7 still reads version 4
-configurations. For DAMF, the byte count and SHA-256 in `joc_task_result` refer to the
-`.atmos` manifest.
-
-Players and decoder components use `joc_stream.h`: the caller pushes E-AC-3 bytes
-and the matching core PCM (or already-rebuilt objects16) at its own pace and pulls
-rendered PCM. Both inputs may be chunked and must end at the same sample. If only the
-surround phase flag changes midstream, streaming follows the current frame while
-file tasks retain the initial flag.
-
-```c
-joc_stream_config config = {0};
-config.struct_size = sizeof(config);
-config.input = JOC_STREAM_IN_EAC3;      /* or JOC_STREAM_IN_PCM_OBJECTS16 */
-config.output = JOC_STREAM_OUT_SPEAKER; /* or BINAURAL / PCM_OBJECTS16 */
-config.speaker_layout_name = "5.1";
-joc_stream* stream = NULL;
-joc_stream_create(&config, &stream);
-/* loop: joc_stream_push(...) / joc_stream_pull(...) */
-joc_stream_flush(stream);
-joc_stream_destroy(stream);
-```
-
-Contract: state is instance-private, so streams coexist; push and pull on one
-instance must come from the same thread; rendering is stateful, so **this version
-offers no seek** - repositioning means decoding from the start of the stream. Rosella buffers audio in batches and compensates for 961 or 448 samples of filterbank delay. `joc_stream_flush`
-drains the binaural room tail.
-
-## Layout
-
-```text
-include/     public C ABI: joc_core.h (engine/file task), joc_stream.h (streaming),
-             eac3joc_core.h (low-level ABI 6)
-include/joc/ shared PCM, object audio, speaker and binaural interfaces, status types
-module/      eac3_decoder, emdf, oamd, joc_rebuilder, multichannel_pcm,
-             dolby_equal_power_speaker_renderer, rosella_binaural_renderer,
-             atmos_master_exporter
-core/        api, cli, task, stream and shared foundation code
-tests/       integration tests and public header checks
-docs/        object audio model and mathematical overview
-```
-
-The [module guide](module/README.md) groups components by object audio generation, speaker rendering, binaural rendering and object audio export. Components can use their own names and share the object frame contract.
-
-Each module owns its `README.md`, `CMakeLists.txt`, `include/`, `src/`, `docs/` and `tests/`. Link its CMake target for the include paths. For manual C++ builds use both `include/` and `module/<name>/include/`. See [EMDF](module/emdf/README.md) and [OAMD](module/oamd/README.md) for the standalone metadata parsers.
-
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the sources of the QMF, binaural and JOC Huffman tables.
-
-The ISF compressed base coefficients and layout descriptors are obtained from
-lookup tables stored in the generated header (`module/dolby_equal_power_speaker_renderer/src/isf_tables.h`), which is
-compiled into the binary with the code, so nothing reads a data file at run
-time. Gain, size, priority, position, divergence, delta and refinement values are
-computed in code, while the size kernel is generated from the speaker layout
-region geometry and bed routing is derived from those layouts.
-
-## Mathematical implementation
-
-The main documented stages are:
-
-- dense JOC differential reconstruction and dequantization;
-- parameter-band mapping to 64 QMF subbands;
-- cross-frame parameter interpolation (hard cut when no previous state exists, zero-matrix publishing after an object disappears);
-- the frame-level JOC state machine (normal, hold, hard cut, core passthrough);
-- analysis/inverse QMF, surround delay, and FIR state;
-- the 1217-sample LFE delay with its sample-wise clipgain ramp;
-- OAMD Q15 coordinate conversion;
-- equal-power panning over target-layout regions;
-- OAMD metadata application (per-block gain and inactive, zone/elevation, size kernel, snap, divergence, position refinement, priority size budget, ISF matrices, bed distribution);
-- layout-dependent position compensation and sample-wise gain ramps;
-- float32 and PCM24 output quantization;
-- Rosella binaural rendering with two filterbanks, three distance profiles and dedicated LFE processing.
-
-See the [mathematical notes](docs/math.en.md) for the equations used by the decoding
-and rendering process.
-
-## Compatibility note
-
-### How `joc_clipgain` is applied
-
-The implementation reads a 3-bit `x` and a 5-bit `y` and computes the frame target
-`g = 2^(x-4)·(1 + y/32)`, ranging from 0.0625 to 15.75. The first frame after a reset uses
-its target immediately. Later frames ramp from the previous target over the first 256 samples.
-Each carrier and the LFE receive this gain sample by sample at the input, before any alignment
-delay or QMF analysis. The LFE path then delays the signal by 1217 samples. Normal output is
-clamped after synthesis or LFE delay, then scaled by the user gain. A varying gain cannot be
-moved past the filters. [Sections 3 and 9 of the reconstruction guide](module/joc_rebuilder/docs/joc-rebuilder-math.md)
-compare the implementation with the printed specification and trace a two-frame example.
-
-`object_delay_samples` defaults to **1473** for OAMD event alignment. This accounts for a 256-sample initial offset when retained in the core PCM, plus 1217 samples of reconstruction delay. See [section 11.2 of the reconstruction guide](module/joc_rebuilder/docs/joc-rebuilder-math.md).
-
-### `joc_dmx_config_idx` 0..4
-
-All five configurations are covered: $N = 5, 7, 7, 5, 7$ with the phase switch
-$\sigma(k) = (k \in \lbrace 3, 4 \rbrace)$ gating the Ls/Rs $-j$ rotation and the band-0 21-tap FIR together.
-A 7-channel configuration needs an **8-channel** bed, mapped by channel code:
-
-| $k$ | extra pair | decoder 8-channel order | JOC input (bed index) |
-|---|---|---|---|
-| 1 | Lb/Rb | FL FR FC LFE **BL BR** SL SR | 0 1 2 6 7 4 5 |
-| 2 / 4 | Tfl/Tfr | FL FR FC LFE SL SR TFL TFR | 0 1 2 4 5 6 7 |
-
-ffmpeg gets `-ac 6` only for the $N=5$ configurations; $N=7$ keeps the decoder's own layout
-(`-ac 6` downmixes 5.1.2/7.1 into 5.1 and `-ac 8` remaps 5.1.2 into 7.1; both lose information).
-
-**Cross-layer consistency** (section 11.2): the substreams' full-band channel count must equal $N$,
-a non-zero `joc_ext_config_idx` is an unmapped variant, and a declared object count above 15 is
-clamped to 15 and recorded as a diagnostic - those change the DSP input, so a mismatch is refused.
-The extra pair's **identity** never reaches the DSP (section 10.1): when the dependent-substream
-`chanmap` disagrees with $k$, the mismatch is recorded as a diagnostic and the frame still
-renders, with the bed mapping following the channel codes the `chanmap` declares. The bed
-layout the OAMD declares may hold more channels than the core substream codes (a 9.1.6 bed
-with a 5.1 core, for example): only a core channel missing from that layout counts as a
-mismatch. When one audio frame holds several EMDF containers carrying ID11/ID14, they
-are scored by the association rule of section 8.2 and its Table 56: a container whose OAMD and JOC
-payloads share a group id and whose ID14 parses completely wins, then one whose ID14 merely parses;
-only a unique best score is used and the others are recorded as a diagnostic
-(`emdf/extra_container_ignored`). The extra pair's 10-slot ADM skeleton placement ($k = 1 \to 6/7$,
-$k \in \lbrace 2, 4 \rbrace \to 8/9$) is recorded, but bed channels are not output channels under the current
-contract.
-
-### Frame status and the JOC decode state machine
-
-Every frame carries a status; a non-zero status is reported as a diagnostic. A non-zero status
-makes the frame invalid for rendering, so the renderer holds the previous matrices or passes the
-core PCM through instead of decoding that frame's matrix: 2 unsupported downmix configuration,
-3 object count clamped to 15, 4 unknown parameter-band index, 5 invalid `offset_ts`, 6 trailing
-data after byte padding, and 7 an ID14 payload that ends inside `joc_data`. A file task refuses a
-`joc_dmx_config_idx` outside 0..4 earlier, in the metadata scan, as an unsupported variant.
-Status 3 still yields the clamped object list for diagnostics, status 2 and 4 stop the parse at
-the failing header field, and status 7 keeps the complete header, clipgain, sequence counter and
-object parameters, with only the object matrices missing.
-
-Status 7 is classified only when the EMDF container itself is complete: a container length past
-the syncframe, or a payload too short for the 12-bit `joc_header`, stays a transport error, and
-the file task and stream API additionally require the container's ID11 payload to parse. A
-complete container whose payload ends inside `joc_data` takes the invalid-frame path (the
-previous matrices are held), so decoding continues instead of stopping; the stream statistics
-count those frames in `truncated_joc_frames`, and `joc_check_id14_padding` still reports
-`JOC_ERR_BITSTREAM_TRUNCATED` for them.
-
-Rendering then runs a per-frame state machine: normal, hold, hard cut, and core passthrough. An
-unusable-JOC frame that arrives during normal rendering enters hold, where the previous frame-end
-matrices keep being published; six consecutive unusable frames move the internal hold state on but
-stay in hold, and a valid frame resynchronises the sequence number. A sequence number of 0 after
-the renderer left its initial state, a sequence mismatch, or a change of the declared core channel
-count is a hard cut: every object matrix is zeroed and each object's previous state becomes
-the zero matrix, while a core channel count change also clears the LFE delay ring but keeps
-the clipgain ramp state. Before the first valid frame the renderer passes the core PCM
-through.
-
-Before the first valid frame, missing JOC metadata gives delayed core passthrough.
-Slots 0..7 carry LFE, L, R, C, Ls, Rs and the extra pair with a 1217-sample
-delay. Unused slots are silent. After reconstruction starts, missing metadata
-holds the previous frame-end matrices and applies them to new audio. A stream
-without any valid JOC cannot establish a layout. Truncated payloads are counted
-separately in `truncated_joc_frames`. See the [reconstruction guide](module/joc_rebuilder/docs/joc-rebuilder-math.md).
-
-## License
-
-MIT, see [LICENSE](LICENSE). Third-party provenance and patent boundaries are in
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Dekophony uses the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for resources and data tables. The [Python reference](docs/archive/python-reference.md) is archived for historical research.
