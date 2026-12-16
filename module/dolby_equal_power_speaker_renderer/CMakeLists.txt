@@ -17,7 +17,7 @@ add_library(dolby_equal_power_objects OBJECT
 dekophony_module(dolby_equal_power_objects)
 target_compile_definitions(dolby_equal_power_objects PRIVATE EJOC_STATIC)
 
-# Only the kernel also exports the legacy ejoc_speaker_* C functions in joc_core.
+# Only the kernel also exports the legacy ejoc_speaker_* C functions in dekophony_core.
 add_library(dolby_equal_power_speaker_renderer STATIC
     src/speaker_kernel.cpp
     $<TARGET_OBJECTS:dolby_equal_power_objects>)
@@ -27,7 +27,7 @@ target_compile_definitions(dolby_equal_power_speaker_renderer PRIVATE EJOC_STATI
 if(DEKOPHONY_BUILD_SHARED_KERNEL)
     add_library(dolby_equal_power_kernel OBJECT src/speaker_kernel.cpp)
     dekophony_module(dolby_equal_power_kernel)
-    target_compile_definitions(dolby_equal_power_kernel PRIVATE JOC_BUILD_DLL)
+    target_compile_definitions(dolby_equal_power_kernel PRIVATE DEKOPHONY_BUILD_DLL)
 endif()
 
 if(DEKOPHONY_BUILD_TESTS)

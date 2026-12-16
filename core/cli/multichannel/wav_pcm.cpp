@@ -71,19 +71,19 @@ float sample_to_float(const std::uint8_t* data, std::uint16_t format, std::uint1
 
 Status read_wav_file(const std::string& path, WavAudio* out) {
     if (out == nullptr) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kFoundation,
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kFoundation,
                             "WAV output pointer is null");
     }
     std::ifstream stream(path, std::ios::binary);
     if (!stream) {
-        return Status::fail(JOC_ERR_IO, stage::kFoundation,
+        return Status::fail(DEKOPHONY_ERR_IO, stage::kFoundation,
                             "cannot open WAV file: " + path);
     }
     std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(stream)),
                                     std::istreambuf_iterator<char>());
     if (bytes.size() < 12u || fourcc(bytes.data()) != "RIFF" ||
         fourcc(bytes.data() + 8) != "WAVE") {
-        return Status::fail(JOC_ERR_INPUT_FORMAT, stage::kFoundation,
+        return Status::fail(DEKOPHONY_ERR_INPUT_FORMAT, stage::kFoundation,
                             "not a RIFF/WAVE file: " + path);
     }
 
@@ -103,7 +103,7 @@ Status read_wav_file(const std::string& path, WavAudio* out) {
         const std::uint32_t size = read_u32(bytes.data() + offset + 4);
         const std::size_t payload = offset + 8u;
         if (payload + size > bytes.size()) {
-            return Status::fail(JOC_ERR_INPUT_FORMAT, stage::kFoundation,
+            return Status::fail(DEKOPHONY_ERR_INPUT_FORMAT, stage::kFoundation,
                                 "truncated WAV chunk: " + id);
         }
         if (id == "fmt " && size >= 16u) {
@@ -126,23 +126,23 @@ Status read_wav_file(const std::string& path, WavAudio* out) {
     }
 
     if (!have_format || !have_data || channels == 0 || sample_rate == 0) {
-        return Status::fail(JOC_ERR_INPUT_FORMAT, stage::kFoundation,
+        return Status::fail(DEKOPHONY_ERR_INPUT_FORMAT, stage::kFoundation,
                             "WAV file has no usable fmt/data chunk: " + path);
     }
     if (format != 1u && format != 3u) {
-        return Status::fail(JOC_ERR_INPUT_FORMAT, stage::kFoundation,
+        return Status::fail(DEKOPHONY_ERR_INPUT_FORMAT, stage::kFoundation,
                             "unsupported WAV sample format");
     }
     const std::uint16_t bytes_per_sample = static_cast<std::uint16_t>(bits / 8u);
     if (bytes_per_sample == 0u) {
-        return Status::fail(JOC_ERR_INPUT_FORMAT, stage::kFoundation,
+        return Status::fail(DEKOPHONY_ERR_INPUT_FORMAT, stage::kFoundation,
                             "unsupported WAV bit depth");
     }
     if (block_align == 0u) {
         block_align = static_cast<std::uint16_t>(channels * bytes_per_sample);
     }
     if (block_align < channels * bytes_per_sample) {
-        return Status::fail(JOC_ERR_INPUT_FORMAT, stage::kFoundation,
+        return Status::fail(DEKOPHONY_ERR_INPUT_FORMAT, stage::kFoundation,
                             "invalid WAV block alignment");
     }
     const std::size_t frames = data_size / block_align;
@@ -162,12 +162,12 @@ Status read_wav_file(const std::string& path, WavAudio* out) {
 Status write_wav_float32(const std::string& path, std::uint32_t sample_rate,
                          std::uint16_t channels, const float* interleaved, std::size_t frames) {
     if (channels == 0u || sample_rate == 0u || interleaved == nullptr) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOutput,
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOutput,
                             "WAV writer needs channels, a sample rate and samples");
     }
     if (frames > (std::numeric_limits<std::uint32_t>::max() - 36u) /
                      (channels * sizeof(float))) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOutput,
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOutput,
                             "WAV output is too large for RIFF");
     }
     const std::uint32_t data_bytes =
@@ -190,7 +190,7 @@ Status write_wav_float32(const std::string& path, std::uint32_t sample_rate,
 
     std::ofstream stream(path, std::ios::binary);
     if (!stream) {
-        return Status::fail(JOC_ERR_IO, stage::kOutput,
+        return Status::fail(DEKOPHONY_ERR_IO, stage::kOutput,
                             "cannot open WAV output: " + path);
     }
     stream.write(reinterpret_cast<const char*>(header.data()),
@@ -198,7 +198,7 @@ Status write_wav_float32(const std::string& path, std::uint32_t sample_rate,
     stream.write(reinterpret_cast<const char*>(interleaved),
                  static_cast<std::streamsize>(data_bytes));
     if (!stream) {
-        return Status::fail(JOC_ERR_IO, stage::kOutput,
+        return Status::fail(DEKOPHONY_ERR_IO, stage::kOutput,
                             "cannot write WAV output: " + path);
     }
     return Status::success();

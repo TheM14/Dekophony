@@ -130,7 +130,7 @@ void FrameReader::compact() {
     consumed_ = 0;
 }
 
-void FrameReader::fail(joc_error code, std::string message) {
+void FrameReader::fail(dekophony_error code, std::string message) {
     failed_ = true;
     error_ = code;
     message_ = std::move(message);
@@ -150,7 +150,7 @@ FrameReader::Next FrameReader::next(Frame* out) {
     // resynchronised on the next 0x0B77.
     if (available < kHeaderBytes) {
         if (finished_) {
-            fail(JOC_ERR_EAC3_SYNCFRAME, "syncframe header truncated at end of input");
+            fail(DEKOPHONY_ERR_EAC3_SYNCFRAME, "syncframe header truncated at end of input");
             return Next::Fail;
         }
         return Next::End;
@@ -161,7 +161,7 @@ FrameReader::Next FrameReader::next(Frame* out) {
         if (available < kHeaderBytesAc3 && !finished_) {
             return Next::End;
         }
-        fail(JOC_ERR_EAC3_SYNCFRAME,
+        fail(DEKOPHONY_ERR_EAC3_SYNCFRAME,
              "invalid syncframe header (silent resynchronisation is not allowed)");
         return Next::Fail;
     }
@@ -170,7 +170,7 @@ FrameReader::Next FrameReader::next(Frame* out) {
         if (!finished_) {
             return Next::End;
         }
-        fail(JOC_ERR_BITSTREAM_TRUNCATED,
+        fail(DEKOPHONY_ERR_BITSTREAM_TRUNCATED,
              "last syncframe extends past end of input (declared " +
                  std::to_string(frame.size) + " bytes, remaining " +
                  std::to_string(available) + ")");
@@ -197,21 +197,21 @@ FrameReader::Next FrameReader::next(Frame* out) {
     return Next::Ok;
 }
 
-joc_error FrameReader::frame_bytes(const std::uint8_t* data, std::size_t size, std::size_t offset,
+dekophony_error FrameReader::frame_bytes(const std::uint8_t* data, std::size_t size, std::size_t offset,
                                    std::size_t* out_frame_bytes) {
     if (data == nullptr || out_frame_bytes == nullptr) {
-        return JOC_ERR_INVALID_ARGUMENT;
+        return DEKOPHONY_ERR_INVALID_ARGUMENT;
     }
     Frame frame;
     if (!parse_syncframe_header(data, size, offset, &frame)) {
-        return offset + kHeaderBytes > size ? JOC_ERR_EAC3_SYNCFRAME
-                                            : JOC_ERR_EAC3_SYNCFRAME;
+        return offset + kHeaderBytes > size ? DEKOPHONY_ERR_EAC3_SYNCFRAME
+                                            : DEKOPHONY_ERR_EAC3_SYNCFRAME;
     }
     if (offset + frame.size > size) {
-        return JOC_ERR_BITSTREAM_TRUNCATED;
+        return DEKOPHONY_ERR_BITSTREAM_TRUNCATED;
     }
     *out_frame_bytes = frame.size;
-    return JOC_OK;
+    return DEKOPHONY_OK;
 }
 
 }  // namespace dekophony::eac3

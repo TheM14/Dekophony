@@ -40,7 +40,7 @@ joc_cli input.m4a --damf --bed-layout 7.1 -o song.71.atmos
 | `Options` 字段 | 取值与默认行为 |
 |---|---|
 | `format` | 默认 `Format::AdmBwf`。选择 `Format::Damf` 写出三文件母版。 |
-| `bed_layout` | 省略时采用第 1 节的格式默认值。显式空字符串或不支持的布局返回 `JOC_ERR_LAYOUT_UNSUPPORTED`。 |
+| `bed_layout` | 省略时采用第 1 节的格式默认值。显式空字符串或不支持的布局返回 `DEKOPHONY_ERR_LAYOUT_UNSUPPORTED`。 |
 | `binaural_mode` | `BinauralMode::Mid` 为默认值。另可指定 `Off`、`Near`、`Far`、`Unspecified`。LFE 固定为 Off。 |
 | `trajectory_mode` | 默认 `TrajectoryMode::Compact`。`Dense64` 仅用于 ADM。DAMF 按第 5 节独立生成事件。 |
 | `adm_trim` | 可选的节目级 `audio::ProgramTrim`。ADM 优先采用显式值，否则取提交的前 64 帧中第一次出现的 trim。DAMF 不接受此选项，按场景更新对象的 trim 旁路标志。 |
@@ -50,38 +50,38 @@ joc_cli input.m4a --damf --bed-layout 7.1 -o song.71.atmos
 1. `validation_errors(options)` 不访问文件。返回的每个 `Status` 用 `stage()` 指明无效字段，空列表表示选项可用。`open(path, options)` 也会校验并返回首个错误，成功后保存配置副本。`stats().bed_layout` 和 `stats().tracks` 给出实际布局和轨数。
 2. `write(const audio::ObjectAudioFrame&)` 每次同步借用[一帧](../../../include/dekophony/object_audio.h)。要求 48 kHz、15 个对象和一路 LFE，帧满足 `valid()`，PCM 值均为有限数。时间戳从 0 开始，等于已接收的每轨采样数 `stats().samples`。帧长由 `frame_samples` 指定，支持不同长度的连续帧。省略 `metadata` 时沿用上一状态。具有零项声明的 `Scene` 仍是显式快照，不能当作无更新。函数返回后可立即复用输入内存。
 3. 至少写一帧后调用 `finalize()`。此时全局峰值已知，导出器统一调整电平、量化并完成文件。成功后 `stats().transitions` 表示 ADM 对象块总数或 DAMF 对象事件总数，均不含 Bed。完成或取消后可用 `open` 开始下一份母版。
-4. 帧结构错误或 PCM 中含 NaN、无穷大时返回 `JOC_ERR_INVALID_ARGUMENT`。未打开、重复打开、时间戳不连续或空母版收尾返回 `JOC_ERR_STATE`。这两类错误不消耗帧，也不更新峰值。写入 I/O 失败、已接收音频后的收尾失败或显式 `abort()` 都会关闭本次写入。析构也会清理未完成的输出。检查 `Status::code()`、`stage()` 和 `message()` 获取原因。
+4. 帧结构错误或 PCM 中含 NaN、无穷大时返回 `DEKOPHONY_ERR_INVALID_ARGUMENT`。未打开、重复打开、时间戳不连续或空母版收尾返回 `DEKOPHONY_ERR_STATE`。这两类错误不消耗帧，也不更新峰值。写入 I/O 失败、已接收音频后的收尾失败或显式 `abort()` 都会关闭本次写入。析构也会清理未完成的输出。检查 `Status::code()`、`stage()` 和 `message()` 获取原因。
 
 ADM 打开时会直接创建或截断目标 WAV，取消时删除未完成的 WAV，无法恢复同名旧文件。DAMF 的发布与回滚规则见第 4 节。`damf_manifest_path(path)` 补全清单后缀，`is_damf_member(manifest, path)` 用于检查其他输出是否占用清单或配套文件的路径。
 
 ### C 文件任务
 
-[公共头文件](../../../include/joc_core.h)中 `joc_task_config` 版本为 5，库 ABI 为 7。以下函数使用默认 FFmpeg 后端，处理裸流或容器输入。传入的路径按 UTF-8 编码，字符串必须在同步调用结束前保持有效。
+[公共头文件](../../../include/dekophony_core.h)中 `dekophony_task_config` 版本为 5，库 ABI 为 8。以下函数使用默认 FFmpeg 后端，处理裸流或容器输入。传入的路径按 UTF-8 编码，字符串必须在同步调用结束前保持有效。
 
 ```c
-#include "joc_core.h"
+#include "dekophony_core.h"
 
-joc_error export_master(const char *input, const char *output, int damf,
-                        const char *bed, joc_task_result *result) {
-    joc_task_config cfg = {0};
+dekophony_error export_master(const char *input, const char *output, int damf,
+                        const char *bed, dekophony_task_result *result) {
+    dekophony_task_config cfg = {0};
     cfg.struct_size = sizeof cfg;
-    cfg.struct_version = JOC_TASK_CONFIG_VERSION;
+    cfg.struct_version = DEKOPHONY_TASK_CONFIG_VERSION;
     cfg.input_path = input;
     cfg.output_path = output;
-    cfg.operation = damf ? JOC_OP_DAMF : JOC_OP_ADM_BWF;
+    cfg.operation = damf ? DEKOPHONY_OP_DAMF : DEKOPHONY_OP_ADM_BWF;
     cfg.bed_layout = bed;
-    cfg.adm_binaural_mode = JOC_BINAURAL_MID;
-    return joc_task_execute(&cfg, NULL, result);
+    cfg.adm_binaural_mode = DEKOPHONY_BINAURAL_MID;
+    return dekophony_task_execute(&cfg, NULL, result);
 }
 ```
 
-`bed_layout == NULL` 按格式选择默认值。非空指针必须指向表中可用的布局名。可先用 `joc_task_validate` 取得具体的字段错误。旧版 v4 结构以其原始大小传入时，库仅读取已存在的字段，布局视为未指定。依赖原来 25 轨输出的程序应升级到 v5 并显式设置 `"7.1.2"`。
+`bed_layout == NULL` 按格式选择默认值。非空指针必须指向表中可用的布局名。可先用 `dekophony_task_validate` 取得具体的字段错误。旧版 v4 结构以其原始大小传入时，库仅读取已存在的字段，布局视为未指定。依赖原来 25 轨输出的程序应升级到 v5 并显式设置 `"7.1.2"`。
 
 `adm_binaural_mode` 为两种母版指定双耳播放提示。CLI 的 `--binaural-mode` 默认为 Mid，也可选择 Off、Near 或 Far。所有对象和非 LFE 的 Bed 轨共用该设置，LFE 固定为 Off。静音轨也预先写入提示，方便在工作站中补录或替换音频。该设置不会改变 PCM。
 
-使用 C 接口时，若要复现 CLI 默认值，请像上例一样显式传入 `JOC_BINAURAL_MID`。v5 的零值表示 Off，v4 仍将零值按 Mid 处理。
+使用 C 接口时，若要复现 CLI 默认值，请像上例一样显式传入 `DEKOPHONY_BINAURAL_MID`。v5 的零值表示 Off，v4 仍将零值按 Mid 处理。
 
-`joc_task_result.output_samples` 是每轨采样数，`output_format_actual` 为 `JOC_FORMAT_PCM24`。字节数及 SHA-256 针对主文件，ADM 是整个 WAV，DAMF 仅是清单。核对 DAMF 音频或事件时分别比较两个配套文件。
+`dekophony_task_result.output_samples` 是每轨采样数，`output_format_actual` 为 `DEKOPHONY_FORMAT_PCM24`。字节数及 SHA-256 针对主文件，ADM 是整个 WAV，DAMF 仅是清单。核对 DAMF 音频或事件时分别比较两个配套文件。
 
 ### 文件任务与独立调用如何共用同一入口
 
@@ -120,7 +120,7 @@ $$
 | 最终衰减量 $A$，未触发时为 0 dB | `attenuation_db` | `master_attenuation_db` |
 | 衰减后、量化前的线性采样峰值 | `output_peak` | `output_peak` |
 
-触发衰减时，CLI 在 `--quiet` 下也会显示一次提示。C 文件任务通过 `JOC_EV_WARNING` 事件提供输入峰值与衰减量。`joc_task_result` 和对应的 C 版 JSON 沿用原有字段，`output_peak` 为衰减后峰值，`output_over_unity_values` 为 0。
+触发衰减时，CLI 在 `--quiet` 下也会显示一次提示。C 文件任务通过 `DEKOPHONY_EV_WARNING` 事件提供输入峰值与衰减量。`dekophony_task_result` 和对应的 C 版 JSON 沿用原有字段，`output_peak` 为衰减后峰值，`output_over_unity_values` 为 0。
 
 这一步保持轨道间的相对电平、时间对齐和空间元数据。峰值检测只覆盖写入各轨的离散样本。采样间真峰值、按对象元数据施加增益后的电平，以及多轨渲染叠加产生的峰值，需在相应的播放或渲染环节另行测量。
 

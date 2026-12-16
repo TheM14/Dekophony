@@ -67,7 +67,7 @@ void points_to_blocks(const std::vector<Point>& points, std::int64_t total_sampl
 
 Status non_monotonic(const char* name, const char* message, int object_index, std::int64_t sample,
                      std::int64_t previous_sample) {
-    return Status::fail(JOC_ERR_OAMD_UNSUPPORTED_VARIANT, stage::kOamd,
+    return Status::fail(DEKOPHONY_ERR_OAMD_UNSUPPORTED_VARIANT, stage::kOamd,
                         std::string(name) + ": " + message + " (object " +
                             std::to_string(object_index) + ", sample " + std::to_string(sample) +
                             ", previous " + std::to_string(previous_sample) + ")");

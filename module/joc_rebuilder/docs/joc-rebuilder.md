@@ -14,8 +14,8 @@
 2. `push_metadata(std::span<const std::uint8_t>)` 可以任意分块，调用结束后输入内存即可复用。同步帧的键是编码类型、子流类型和子流编号。遇到本组重复的键时，上一组结束，重复的那一帧属于下一组。本文把这样的一组音频数据称为一个音频帧。
 3. `layout()` 在首个可用的完整 JOC 组到达之前返回 `CoreLayout::Unknown`。仅此后才可据它启动文件解码器。开头截断的 ID14 即使带有配置号也不能决定布局。数量矛盾、不可映射或会话中途改变布局会报错。额外一对声道的身份冲突会计数，按实际声道映射工作。
 4. `ready()` 为真时，为队首组准备**下一帧** PCM。`rebuild(const CorePcmFrame&, ObjectAudioFrame&)` 先核对 48 kHz、布局、大小和 `pts_samples == stats().frames * 1536`。错误的 PCM 可更正后重试，队首和 DSP 历史不前移。成功后再消费下一帧。
-5. 输入结束调用 `finish_metadata()`，使最后一个没有后继同步帧的组也能入队，再循环读取直到 `ready()` 为假。重复结束安全，结束后不可追加。它只封闭元数据流，不会额外合成一帧。空输入不产生帧。有组却始终无完整 JOC 时返回 `JOC_ERR_EMDF_TRANSPORT`。最终应核对实际产出数和输入长度。
-6. 解析、跨层检查和内核处理失败后检查 `Status`，重新 `open` 才能恢复。未打开或没有就绪组时调用 `rebuild` 返回 `JOC_ERR_STATE`。析构释放内核和队列。
+5. 输入结束调用 `finish_metadata()`，使最后一个没有后继同步帧的组也能入队，再循环读取直到 `ready()` 为假。重复结束安全，结束后不可追加。它只封闭元数据流，不会额外合成一帧。空输入不产生帧。有组却始终无完整 JOC 时返回 `DEKOPHONY_ERR_EMDF_TRANSPORT`。最终应核对实际产出数和输入长度。
+6. 解析、跨层检查和内核处理失败后检查 `Status`，重新 `open` 才能恢复。未打开或没有就绪组时调用 `rebuild` 返回 `DEKOPHONY_ERR_STATE`。析构释放内核和队列。
 
 推入整个长节目会积累尚未配对的元数据。连续使用时应一边推入一边消费。组件不保存整条 PCM。若 PCM 先到，先在调用方暂存。已有 C 流式入口的缓冲和渲染上限由 `Stream` 管理。
 
@@ -35,21 +35,21 @@
 
 1. ID14 解析失败或帧状态为 2、4、7 时得 0 分。
 2. 其余可解析候选得 1 分。若 ID11、ID14 都显式给出组号且两者相同，再加 1 分。
-3. 只有唯一且大于零的最高分可以胜出，其他候选计入额外容器诊断。无法唯一选择时返回 `JOC_ERR_EMDF_TRANSPORT`。选择成功后仍需检查帧状态和 ID11 场景。
+3. 只有唯一且大于零的最高分可以胜出，其他候选计入额外容器诊断。无法唯一选择时返回 `DEKOPHONY_ERR_EMDF_TRANSPORT`。选择成功后仍需检查帧状态和 ID11 场景。
 
-区分 [C 入口](../../../include/joc_core.h)返回的 `joc_error`、输出参数的 `joc_frame_params::status` 和[重建状态机](joc-rebuilder-math.md)的内部状态。三者的数字不能互换。下表采用 `status` 的编号。
+区分 [C 入口](../../../include/dekophony_core.h)返回的 `dekophony_error`、输出参数的 `dekophony_frame_params::status` 和[重建状态机](joc-rebuilder-math.md)的内部状态。三者的数字不能互换。下表采用 `status` 的编号。
 
 | 值 | 解析结果与处置 |
 |---|---|
 | 0 | ID14 通过帧检查。确定布局前仍要核对当前子流和元数据的声明。 |
-| 2 | 下混配置超出 0 至 4。单独解析 ID14 可读取该状态，解析重建容器时返回 `JOC_ERR_JOC_UNSUPPORTED_VARIANT`。 |
+| 2 | 下混配置超出 0 至 4。单独解析 ID14 可读取该状态，解析重建容器时返回 `DEKOPHONY_ERR_JOC_UNSUPPORTED_VARIANT`。 |
 | 3 | 声明超过 15 个对象槽，限制诊断列表的长度。声明 16 个也会触发。 |
 | 4 | 未知参数带索引。 |
 | 5 | 阶跃时槽超出 0 至 23 或未严格递增。 |
 | 6 | 数据对齐后存在多余整字节。 |
 | 7 | 已读到完整的固定字段，随后读取对象参数或矩阵数据时提前结束。只可信任已完整读取的字段。 |
 
-固定字段共 30 位，含 12 位 `joc_header`、8 位 `clipgain` 和 10 位帧序号。固定字段不完整时返回 `JOC_ERR_BITSTREAM_TRUNCATED`。状态 7 可计入 `truncated_joc_frames` 并继续重建，单独调用 `joc_check_id14_padding` 则报告截断。状态 3 至 7 不能作为新的矩阵目标，初始直通和已建立历史后的保持策略见数学说明第 10 节。
+固定字段共 30 位，含 12 位 `joc_header`、8 位 `clipgain` 和 10 位帧序号。固定字段不完整时返回 `DEKOPHONY_ERR_BITSTREAM_TRUNCATED`。状态 7 可计入 `truncated_joc_frames` 并继续重建，单独调用 `dekophony_check_id14_padding` 则报告截断。状态 3 至 7 不能作为新的矩阵目标，初始直通和已建立历史后的保持策略见数学说明第 10 节。
 
 [跨层检查](../src/bitstream/joc_parser.cpp)拒绝无法映射的非零扩展配置和改变载体维数的矛盾。附加对的身份与 `chanmap` 不符时记录诊断，按可用的实际声道映射取样。OAMD Bed 可以比核心子流覆盖更多位置。完整 Bed 缺少应有的核心位置时记录 `bed_mask_mismatch_frames`。这些输入检查与母版输出的 Bed 布局彼此独立。
 
@@ -101,8 +101,8 @@ bool run(const std::string& path, std::uint64_t frames, dekophony::decoder::Deco
 
 [文件任务的只读接口](../include/dekophony/metadata_inspection.h)与重建会话独立。`inspect_metadata` 读取一个同步帧，报告载荷数、对象数、`clipgain` 和 OAMD 对象数。无配对载荷时返回空摘要，多个候选无法唯一选择时返回错误。为兼容现有诊断输出，`inspect_metadata` 和 `--metadata-only` 仍使用 ID11 单块、最多 16 槽的视图。多位置块输入会返回错误，不能据此判定 `Rebuilder` 不支持该帧。`probe_trim` 和实际重建使用完整多块视图，前者在没有可用 Trim 时返回空值。`describe_bed` 根据节目声明报告布局名称和除 LFE 外的声道数。
 
-[C 码流验证接口](../../../include/joc_core.h)通过[三个解析函数](../include/dekophony/bitstream_api.h)读取 ID14、解析单个同步帧或检查填充位。该入口供参数检查使用，内部符号跟踪和声道规划留在模块内。取得连续的对象音频帧请使用 `Rebuilder`。
+[C 码流验证接口](../../../include/dekophony_core.h)通过[三个解析函数](../include/dekophony/bitstream_api.h)读取 ID14、解析单个同步帧或检查填充位。该入口供参数检查使用，内部符号跟踪和声道规划留在模块内。取得连续的对象音频帧请使用 `Rebuilder`。
 
-[C 流式入口](../../../include/joc_stream.h) 的 `JOC_STREAM_IN_EAC3` 接受裸流字节，`JOC_STREAM_IN_CORE_PCM` 接受同一顺序的交错 PCM。允许跨多次调用拼齐一帧，声道数 0 沿用六声道缺省，采样率 0 沿用 48 kHz 缺省。显式给错采样率或在结束时两路长度不等会报错。`JOC_STREAM_OUT_PCM_OBJECTS16` 仍只输出平面音频。需要完整场景时使用上面的 C++ 接口。多声道 PCM 则由[独立音源](../../multichannel_pcm/docs/multichannel-pcm.md)产生对象帧。
+[C 流式入口](../../../include/dekophony_stream.h) 的 `DEKOPHONY_STREAM_IN_EAC3` 接受裸流字节，`DEKOPHONY_STREAM_IN_CORE_PCM` 接受同一顺序的交错 PCM。允许跨多次调用拼齐一帧，声道数 0 沿用六声道缺省，采样率 0 沿用 48 kHz 缺省。显式给错采样率或在结束时两路长度不等会报错。`DEKOPHONY_STREAM_OUT_PCM_OBJECTS16` 仍只输出平面音频。需要完整场景时使用上面的 C++ 接口。多声道 PCM 则由[独立音源](../../multichannel_pcm/docs/multichannel-pcm.md)产生对象帧。
 
 要更换重建器，在前端组装处改用能产生同一 `ObjectAudioFrame` 的实现。当前 JOC 重建器每帧输出 1536 点、15 个对象槽。其他音源可按[对象音频约定](../../../docs/object-audio.md)提供实际对象数。无需在渲染器内识别解码后端。

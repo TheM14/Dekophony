@@ -142,12 +142,12 @@ std::string build_chna(const BedLayout& bed) {
 Status build_dbmd(const BedLayout& bed, BinauralMode mode, std::string* out,
                   const audio::ProgramTrim* trim) {
     if (out == nullptr) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOutput, "null output");
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOutput, "null output");
     }
     const auto track_count = bed.tracks();
     const std::uint32_t mode_value = static_cast<std::uint32_t>(mode);
     if (mode_value > 4u) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOutput,
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOutput,
                             "invalid JOC binaural render mode");
     }
     out->clear();
@@ -229,7 +229,7 @@ Status build_dbmd(const BedLayout& bed, BinauralMode mode, std::string* out,
     for (std::uint32_t i = 0; i < track_count; ++i) {
         const std::size_t index = track_modes + i;
         if (index >= segment10.size()) {
-            return Status::fail(JOC_ERR_INTERNAL, stage::kOutput, "dbmd track slot out of range");
+            return Status::fail(DEKOPHONY_ERR_INTERNAL, stage::kOutput, "dbmd track slot out of range");
         }
         segment10[index] = static_cast<char>((static_cast<unsigned char>(segment10[index]) & 0xF8u) |
                                              static_cast<std::uint32_t>(bed.binaural_mode(i, mode)));

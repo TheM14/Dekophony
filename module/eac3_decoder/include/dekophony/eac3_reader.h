@@ -59,21 +59,21 @@ public:
     // Frame::data borrows the input buffer until the next push or destruction.
     Next next(Frame* out);
 
-    joc_error error() const { return error_; }
+    dekophony_error error() const { return error_; }
     const std::string& error_message() const { return message_; }
 
     std::size_t frames_emitted() const { return frames_emitted_; }
     std::size_t stream_offset() const { return stream_offset_; }
 
     // Return the declared length only if the entire syncframe is available.
-    static joc_error frame_bytes(const std::uint8_t* data, std::size_t size, std::size_t offset,
+    static dekophony_error frame_bytes(const std::uint8_t* data, std::size_t size, std::size_t offset,
                                  std::size_t* out_frame_bytes);
 
     static constexpr std::uint16_t kSyncword = 0x0B77;
 
 private:
     void compact();
-    void fail(joc_error code, std::string message);
+    void fail(dekophony_error code, std::string message);
 
     std::vector<std::array<std::uint8_t, 3>> substreams_;
     std::uint64_t audio_frame_index_ = 0;
@@ -82,7 +82,7 @@ private:
     std::size_t base_offset_ = 0;
     bool finished_ = false;
     bool failed_ = false;
-    joc_error error_ = JOC_OK;
+    dekophony_error error_ = DEKOPHONY_OK;
     std::string message_;
     std::size_t frames_emitted_ = 0;
     std::size_t stream_offset_ = 0;

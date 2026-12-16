@@ -19,7 +19,7 @@ namespace {
 // The model's fixed-point lane scale: every stored value is a Q15 integer.
 constexpr float kQ15 = 1.0f / 32768.0f;
 
-Status model_fail(joc_error code, const std::string& message) {
+Status model_fail(dekophony_error code, const std::string& message) {
     return Status::fail(code, stage::kRender, message);
 }
 
@@ -118,10 +118,10 @@ struct RpHeader {
 
 Status inspect_rp(const std::vector<std::int32_t>& lanes, RpHeader* out) {
     if (lanes.size() < 5u) {
-        return model_fail(JOC_ERR_HRTF_FORMAT, "Rosella rp must contain whole int32 lanes");
+        return model_fail(DEKOPHONY_ERR_HRTF_FORMAT, "Rosella rp must contain whole int32 lanes");
     }
     if (low16(lanes[0]) != 0x7072u) {
-        return model_fail(JOC_ERR_HRTF_FORMAT, "bad Rosella rp magic");
+        return model_fail(DEKOPHONY_ERR_HRTF_FORMAT, "bad Rosella rp magic");
     }
     out->stored_checksum = low16(lanes[1]);
     out->table_a_present = low16(lanes[2]) != 0u;
@@ -131,7 +131,7 @@ Status inspect_rp(const std::vector<std::int32_t>& lanes, RpHeader* out) {
                                     (out->table_b_present ? 3u : 0u) +
                                     (out->table_c_present ? 1u : 0u);
     if (lanes.size() < header_size) {
-        return model_fail(JOC_ERR_HRTF_FORMAT, "truncated Rosella rp header");
+        return model_fail(DEKOPHONY_ERR_HRTF_FORMAT, "truncated Rosella rp header");
     }
     std::size_t index = 5u;
     if (out->table_a_present) {
@@ -144,7 +144,7 @@ Status inspect_rp(const std::vector<std::int32_t>& lanes, RpHeader* out) {
     }
     if (out->table_b_present) {
         if (!out->table_a_present) {
-            return model_fail(JOC_ERR_HRTF_FORMAT,
+            return model_fail(DEKOPHONY_ERR_HRTF_FORMAT,
                               "Rosella rp table B cannot be present without table A");
         }
         out->table_b_dimension = low16(lanes[index]);
@@ -166,11 +166,11 @@ Status inspect_rp(const std::vector<std::int32_t>& lanes, RpHeader* out) {
                               : 0) +
         11 + (out->table_c_present ? (314 * out->table_c_dimension + 1) : 0);
     if (payload_words < 0) {
-        return model_fail(JOC_ERR_HRTF_FORMAT, "malformed Rosella rp header");
+        return model_fail(DEKOPHONY_ERR_HRTF_FORMAT, "malformed Rosella rp header");
     }
     out->active_lanes = static_cast<std::size_t>(2 + payload_words);
     if (lanes.size() < out->active_lanes) {
-        return model_fail(JOC_ERR_HRTF_FORMAT, "Rosella rp is truncated");
+        return model_fail(DEKOPHONY_ERR_HRTF_FORMAT, "Rosella rp is truncated");
     }
     std::uint32_t computed = 0xA569u;
     for (std::size_t lane = 2u; lane < out->active_lanes; ++lane) {
@@ -233,50 +233,50 @@ std::string RosellaModel::summary() const {
 
 Status load_personalized_headphone(const std::string& path, RosellaModel* out) {
     if (out == nullptr) {
-        return model_fail(JOC_ERR_INVALID_ARGUMENT, "null Rosella model destination");
+        return model_fail(DEKOPHONY_ERR_INVALID_ARGUMENT, "null Rosella model destination");
     }
     if (!fs_utf8::exists(path)) {
-        return model_fail(JOC_ERR_HRTF_NOT_FOUND, "personalized headphone model not found: " + path);
+        return model_fail(DEKOPHONY_ERR_HRTF_NOT_FOUND, "personalized headphone model not found: " + path);
     }
     std::ifstream stream = fs_utf8::open_input(path);
     if (!stream.good()) {
-        return model_fail(JOC_ERR_IO, "cannot open " + path);
+        return model_fail(DEKOPHONY_ERR_IO, "cannot open " + path);
     }
     std::string text((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
     if (text.empty()) {
-        return model_fail(JOC_ERR_HRTF_FORMAT, "empty personalized headphone model: " + path);
+        return model_fail(DEKOPHONY_ERR_HRTF_FORMAT, "empty personalized headphone model: " + path);
     }
     // The checksum is taken over the coefficient lanes, exactly as upstream hashes
     // the int32 image of the array.
     const std::size_t first = text.find_first_not_of(" \t\r\n");
     if (first == std::string::npos || text[first] != '{') {
-        return model_fail(JOC_ERR_NOT_SUPPORTED,
+        return model_fail(DEKOPHONY_ERR_NOT_SUPPORTED,
                           "raw rp models are not supported; use a .personalized_headphone JSON");
     }
     std::vector<json::Member> root;
     std::string error;
     if (!json::parse_object(text, &root, &error)) {
-        return model_fail(JOC_ERR_HRTF_FORMAT, "invalid personalized headphone JSON: " + error);
+        return model_fail(DEKOPHONY_ERR_HRTF_FORMAT, "invalid personalized headphone JSON: " + error);
     }
     const json::Member* personalized = json::find(root, "personalized_hrtf");
     if (personalized == nullptr) {
-        return model_fail(JOC_ERR_HRTF_FORMAT, "personalized_hrtf is missing");
+        return model_fail(DEKOPHONY_ERR_HRTF_FORMAT, "personalized_hrtf is missing");
     }
     std::vector<json::Member> inner;
     if (!json::parse_object(personalized->raw, &inner, &error)) {
-        return model_fail(JOC_ERR_HRTF_FORMAT, "invalid personalized_hrtf object: " + error);
+        return model_fail(DEKOPHONY_ERR_HRTF_FORMAT, "invalid personalized_hrtf object: " + error);
     }
     const json::Member* virtualizer = json::find(inner, "virtualizer_parameters");
     if (virtualizer == nullptr) {
-        return model_fail(JOC_ERR_HRTF_FORMAT, "virtualizer_parameters is missing");
+        return model_fail(DEKOPHONY_ERR_HRTF_FORMAT, "virtualizer_parameters is missing");
     }
     std::vector<json::Member> parameters;
     if (!json::parse_object(virtualizer->raw, &parameters, &error)) {
-        return model_fail(JOC_ERR_HRTF_FORMAT, "invalid virtualizer_parameters: " + error);
+        return model_fail(DEKOPHONY_ERR_HRTF_FORMAT, "invalid virtualizer_parameters: " + error);
     }
     const json::Member* coefficient_member = json::find(parameters, "rosella_coefficients");
     if (coefficient_member == nullptr) {
-        return model_fail(JOC_ERR_HRTF_FORMAT, "rosella_coefficients is missing");
+        return model_fail(DEKOPHONY_ERR_HRTF_FORMAT, "rosella_coefficients is missing");
     }
     RosellaModel model;
     model.source_path = path;
@@ -308,7 +308,7 @@ Status load_personalized_headphone(const std::string& path, RosellaModel* out) {
     }
     std::vector<std::int32_t> lanes;
     if (!parse_int_array(coefficient_member->raw, &lanes, &error)) {
-        return model_fail(JOC_ERR_HRTF_FORMAT, error);
+        return model_fail(DEKOPHONY_ERR_HRTF_FORMAT, error);
     }
     {
         crypto::Sha256 hash;
@@ -322,19 +322,19 @@ Status load_personalized_headphone(const std::string& path, RosellaModel* out) {
         return status;
     }
     if (!header.checksum_valid || header.active_lanes != lanes.size()) {
-        return model_fail(JOC_ERR_HRTF_FORMAT,
+        return model_fail(DEKOPHONY_ERR_HRTF_FORMAT,
                           "invalid or non-active Rosella rp coefficient sequence");
     }
     if (!header.table_a_present || !header.table_b_present || header.table_c_present) {
-        return model_fail(JOC_ERR_NOT_SUPPORTED,
+        return model_fail(DEKOPHONY_ERR_NOT_SUPPORTED,
                           "the renderer requires table A+B and no table C");
     }
     if (header.table_a_dimension != 64 || header.table_a_option != 3) {
-        return model_fail(JOC_ERR_NOT_SUPPORTED,
+        return model_fail(DEKOPHONY_ERR_NOT_SUPPORTED,
                           "the renderer requires the observed 64-channel HQMF layout");
     }
     if (header.table_b_dimension != 20 || header.table_b_groups != 36) {
-        return model_fail(JOC_ERR_NOT_SUPPORTED,
+        return model_fail(DEKOPHONY_ERR_NOT_SUPPORTED,
                           "the renderer requires 20 hybrid groups and 36 direction terms");
     }
 
@@ -402,7 +402,7 @@ Status load_personalized_headphone(const std::string& path, RosellaModel* out) {
         model.table_a_integer > capacity ||
         std::any_of(model.table_a_extra_indices.begin(), model.table_a_extra_indices.end(),
                     [capacity](int delay) { return delay > capacity; })) {
-        return model_fail(JOC_ERR_HRTF_FORMAT, "invalid Rosella room delay");
+        return model_fail(DEKOPHONY_ERR_HRTF_FORMAT, "invalid Rosella room delay");
     }
     model.table_a_extra_fields_padded.assign(static_cast<std::size_t>(extra) * 160u, 0.0f);
     std::vector<float> unpacked;
@@ -423,7 +423,7 @@ Status load_personalized_headphone(const std::string& path, RosellaModel* out) {
     }
     const std::size_t table_b_start = position;
     if (table_b_start != 13u + 1821u + static_cast<std::size_t>(171 * extra)) {
-        return model_fail(JOC_ERR_HRTF_FORMAT, "Rosella table-A parser lost its place");
+        return model_fail(DEKOPHONY_ERR_HRTF_FORMAT, "Rosella table-A parser lost its place");
     }
 
     model.sample_rate = 2 * low16(values[position]);
@@ -480,7 +480,7 @@ Status load_personalized_headphone(const std::string& path, RosellaModel* out) {
     }
     position += 20u;
     if (active_hybrid != header.table_b_extra) {
-        return model_fail(JOC_ERR_HRTF_FORMAT, "hybrid value count does not match the header");
+        return model_fail(DEKOPHONY_ERR_HRTF_FORMAT, "hybrid value count does not match the header");
     }
     model.hybrid_values.resize(static_cast<std::size_t>(active_hybrid));
     for (int index = 0; index < active_hybrid; ++index) {
@@ -499,7 +499,7 @@ Status load_personalized_headphone(const std::string& path, RosellaModel* out) {
                                                  380 * header.table_b_groups +
                                                  header.table_b_extra + 79);
     if (position != expected_tail) {
-        return model_fail(JOC_ERR_HRTF_FORMAT, "Rosella table-B parser lost its place");
+        return model_fail(DEKOPHONY_ERR_HRTF_FORMAT, "Rosella table-B parser lost its place");
     }
 
     model.header_float_scalars[0] = q15(values[position]);
@@ -537,10 +537,10 @@ Status load_personalized_headphone(const std::string& path, RosellaModel* out) {
     }
     position += 3u;
     if (position != total) {
-        return model_fail(JOC_ERR_HRTF_FORMAT, "unparsed Rosella coefficient lanes");
+        return model_fail(DEKOPHONY_ERR_HRTF_FORMAT, "unparsed Rosella coefficient lanes");
     }
     if (model.sample_rate != 48000) {
-        return model_fail(JOC_ERR_HRTF_FORMAT,
+        return model_fail(DEKOPHONY_ERR_HRTF_FORMAT,
                           "Rosella model sample rate must be 48000, got " +
                               std::to_string(model.sample_rate));
     }

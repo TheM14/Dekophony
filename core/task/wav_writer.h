@@ -7,7 +7,7 @@
 #include <string>
 
 #include "foundation/status.h"
-#include "joc_core.h"
+#include "dekophony_core.h"
 
 namespace dekophony::io {
 

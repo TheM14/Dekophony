@@ -57,7 +57,7 @@ std::string fmt(const char* format, ...) {
 }
 
 bool is_master(std::uint32_t operation) {
-    return operation == JOC_OP_ADM_BWF || operation == JOC_OP_DAMF;
+    return operation == DEKOPHONY_OP_ADM_BWF || operation == DEKOPHONY_OP_DAMF;
 }
 
 struct Settings {
@@ -66,16 +66,16 @@ struct Settings {
     std::string layout;
     atmos::Options master_options;
     std::string personalized_headphone_path;
-    std::uint32_t rosella_filterbank = JOC_ROSELLA_FILTERBANK_PUBLIC;
-    std::uint32_t operation = JOC_OP_ADM_BWF;
-    std::uint32_t output_format = JOC_FORMAT_FLOAT32;
+    std::uint32_t rosella_filterbank = DEKOPHONY_ROSELLA_FILTERBANK_PUBLIC;
+    std::uint32_t operation = DEKOPHONY_OP_ADM_BWF;
+    std::uint32_t output_format = DEKOPHONY_FORMAT_FLOAT32;
     std::uint32_t object_delay_samples = 1473;
     std::uint32_t speaker_metadata_offset = 1473;
-    std::uint32_t binaural_mode = JOC_BINAURAL_MID;
+    std::uint32_t binaural_mode = DEKOPHONY_BINAURAL_MID;
     std::uint32_t progress_interval = 1000;
     std::uint32_t native_threads = 0;
     std::uint32_t flags = 0;
-    std::uint32_t clip_action = JOC_CLIP_ASK;
+    std::uint32_t clip_action = DEKOPHONY_CLIP_ASK;
     std::uint32_t print_metadata = 0;
     std::string metadata_json_path;
     bool metadata_only = false;
@@ -85,14 +85,14 @@ struct Settings {
     double drc_scale = 0.0;
     std::int32_t target_level = 0;
     std::uint64_t duration_frames = 0;
-    const joc_cancel_token* cancel = nullptr;
+    const dekophony_cancel_token* cancel = nullptr;
 };
 
-Settings normalise(const joc_task_config& raw) {
+Settings normalise(const dekophony_task_config& raw) {
     Settings cfg;
     if (raw.input_path != nullptr) { cfg.input_path = raw.input_path; }
     if (raw.output_path != nullptr) { cfg.output_path = raw.output_path; }
-    if (raw.operation == JOC_OP_DAMF && !cfg.output_path.empty()) {
+    if (raw.operation == DEKOPHONY_OP_DAMF && !cfg.output_path.empty()) {
         cfg.output_path = atmos::damf_manifest_path(cfg.output_path);
     }
     if (raw.speaker_layout_name != nullptr) { cfg.layout = raw.speaker_layout_name; }
@@ -103,13 +103,13 @@ Settings normalise(const joc_task_config& raw) {
     // documented "unset" spelling of the public bank.
     cfg.rosella_filterbank = raw.rosella_filterbank;
     cfg.operation = raw.operation;
-    cfg.master_options.format = cfg.operation == JOC_OP_DAMF ? atmos::Format::Damf : atmos::Format::AdmBwf;
+    cfg.master_options.format = cfg.operation == DEKOPHONY_OP_DAMF ? atmos::Format::Damf : atmos::Format::AdmBwf;
     if (raw.bed_layout) { cfg.master_options.bed_layout = raw.bed_layout; }
     cfg.output_format = raw.output_format;
     cfg.flags = raw.flags;
     cfg.clip_action = raw.clip_action;
     cfg.print_metadata = raw.print_metadata;
-    cfg.metadata_only = (raw.flags & JOC_TASK_F_METADATA_ONLY) != 0u;
+    cfg.metadata_only = (raw.flags & DEKOPHONY_TASK_F_METADATA_ONLY) != 0u;
     if (raw.metadata_json_path != nullptr) { cfg.metadata_json_path = raw.metadata_json_path; }
     cfg.gain_db = raw.gain_db;
     cfg.drc_scale = raw.eac3_drc_scale;
@@ -125,7 +125,7 @@ Settings normalise(const joc_task_config& raw) {
     if (raw.binaural_tail_seconds > 0.0) { cfg.tail_seconds = raw.binaural_tail_seconds; }
     if (raw.binaural_tail_threshold > 0.0) { cfg.tail_threshold = raw.binaural_tail_threshold; }
     if (raw.native_threads != 0u) { cfg.native_threads = raw.native_threads; }
-    cfg.binaural_mode = raw.binaural_mode != 0u ? raw.binaural_mode : JOC_BINAURAL_MID;
+    cfg.binaural_mode = raw.binaural_mode != 0u ? raw.binaural_mode : DEKOPHONY_BINAURAL_MID;
     // Version 4 treated zero as an unset field. Version 5 can explicitly
     // request "off" for either master (the CLI still supplies "mid" by default).
     if (raw.struct_version >= 5u || raw.adm_binaural_mode != 0u) {
@@ -135,12 +135,12 @@ Settings normalise(const joc_task_config& raw) {
     return cfg;
 }
 
-void add_issue(std::vector<joc_validation_issue>* issues, joc_error code, std::uint32_t severity,
+void add_issue(std::vector<dekophony_validation_issue>* issues, dekophony_error code, std::uint32_t severity,
                const char* field, const std::string& message) {
     if (issues == nullptr) {
         return;
     }
-    joc_validation_issue issue{};
+    dekophony_validation_issue issue{};
     issue.code = code;
     issue.severity = severity;
     std::snprintf(issue.field, sizeof(issue.field), "%s", field);
@@ -149,7 +149,7 @@ void add_issue(std::vector<joc_validation_issue>* issues, joc_error code, std::u
 }
 
 bool cancelled(const Settings& cfg) {
-    return cfg.cancel != nullptr && joc_cancel_token_is_requested(cfg.cancel) != 0;
+    return cfg.cancel != nullptr && dekophony_cancel_token_is_requested(cfg.cancel) != 0;
 }
 
 bool stdin_is_interactive() {
@@ -192,7 +192,7 @@ public:
         }
         file_ = fs_utf8::fopen_spool(path);
         if (file_ == nullptr) {
-            return Status::fail(JOC_ERR_OUTPUT_OPEN, stage::kOutput, "cannot open " + path);
+            return Status::fail(DEKOPHONY_ERR_OUTPUT_OPEN, stage::kOutput, "cannot open " + path);
         }
         return Status::success();
     }
@@ -207,7 +207,7 @@ public:
         // The declared budget is a hard stop: a renderer that overproduces must fail
         // here, not after writing an unbounded spool.
         if (limit_frames_ != 0u && position_ + frames > limit_frames_) {
-            return Status::fail(JOC_ERR_RENDER_FAILED, stage::kOutput,
+            return Status::fail(DEKOPHONY_ERR_RENDER_FAILED, stage::kOutput,
                                 "binaural output exceeded its declared budget: " +
                                     std::to_string(position_ + frames) + " > " +
                                     std::to_string(limit_frames_) + " samples");
@@ -230,7 +230,7 @@ public:
         }
         const std::size_t count = frames * channels_;
         if (std::fwrite(interleaved, sizeof(float), count, file_) != count) {
-            return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "cannot write the PCM spool");
+            return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "cannot write the PCM spool");
         }
         position_ += frames;
         return Status::success();
@@ -250,11 +250,11 @@ public:
     Status copy_to(io::WavWriter* writer, std::uint64_t keep,
                    const std::function<void(std::uint64_t, std::uint64_t)>& report = {}) {
         if (file_ == nullptr) {
-            return Status::fail(JOC_ERR_STATE, stage::kOutput, "the PCM spool is closed");
+            return Status::fail(DEKOPHONY_ERR_STATE, stage::kOutput, "the PCM spool is closed");
         }
         std::fflush(file_);
         if (std::fseek(file_, 0, SEEK_SET) != 0) {
-            return Status::fail(JOC_ERR_IO, stage::kOutput, "cannot rewind the PCM spool");
+            return Status::fail(DEKOPHONY_ERR_IO, stage::kOutput, "cannot rewind the PCM spool");
         }
         constexpr std::size_t kBlockFrames = 4096;
         std::vector<float> block(kBlockFrames * channels_);
@@ -265,7 +265,7 @@ public:
                 static_cast<std::size_t>(std::min<std::uint64_t>(remaining, kBlockFrames));
             const std::size_t count = frames * channels_;
             if (std::fread(block.data(), sizeof(float), count, file_) != count) {
-                return Status::fail(JOC_ERR_IO, stage::kOutput, "cannot read the PCM spool");
+                return Status::fail(DEKOPHONY_ERR_IO, stage::kOutput, "cannot read the PCM spool");
             }
             for (std::size_t index = 0; index < count; ++index) {
                 converted[index] = static_cast<double>(block[index]);
@@ -312,7 +312,7 @@ private:
 Status select_wav_format(const Settings& cfg, telemetry::EventBus* bus, double peak,
                          std::uint64_t over_unity_frames, std::uint32_t* actual) {
     *actual = cfg.output_format;
-    if (cfg.output_format != JOC_FORMAT_PCM24 || over_unity_frames == 0u) {
+    if (cfg.output_format != DEKOPHONY_FORMAT_PCM24 || over_unity_frames == 0u) {
         return Status::success();
     }
     const std::string notice =
@@ -321,9 +321,9 @@ Status select_wav_format(const Settings& cfg, telemetry::EventBus* bus, double p
     std::fprintf(stderr, "%s\n", notice.c_str());
     bus->warning(notice);
     std::uint32_t action = cfg.clip_action;
-    if (action == JOC_CLIP_ASK) {
+    if (action == DEKOPHONY_CLIP_ASK) {
         if (!stdin_is_interactive()) {
-            return Status::fail(JOC_ERR_OUTPUT_CLIP_ABORT, stage::kOutput,
+            return Status::fail(DEKOPHONY_ERR_OUTPUT_CLIP_ABORT, stage::kOutput,
                                 "检测到 int24 削波，但当前不是交互终端；请使用 "
                                 "--clip-action continue、--clip-action float32 或 "
                                 "--clip-action abort");
@@ -333,7 +333,7 @@ Status select_wav_format(const Settings& cfg, telemetry::EventBus* bus, double p
             std::fflush(stderr);
             char line[64] = {0};
             if (std::fgets(line, sizeof(line), stdin) == nullptr) {
-                return Status::fail(JOC_ERR_OUTPUT_CLIP_ABORT, stage::kOutput,
+                return Status::fail(DEKOPHONY_ERR_OUTPUT_CLIP_ABORT, stage::kOutput,
                                     "用户因 int24 削波取消输出");
             }
             std::string answer(line);
@@ -345,37 +345,37 @@ Status select_wav_format(const Settings& cfg, telemetry::EventBus* bus, double p
                 character = static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
             }
             if (answer.empty() || answer == "f" || answer == "float" || answer == "float32") {
-                action = JOC_CLIP_FLOAT32;
+                action = DEKOPHONY_CLIP_FLOAT32;
                 break;
             }
             if (answer == "i" || answer == "int" || answer == "int24" || answer == "c" ||
                 answer == "continue") {
-                action = JOC_CLIP_CONTINUE;
+                action = DEKOPHONY_CLIP_CONTINUE;
                 break;
             }
             if (answer == "a" || answer == "abort" || answer == "q" || answer == "quit" ||
                 answer == "n" || answer == "no") {
-                action = JOC_CLIP_ABORT;
+                action = DEKOPHONY_CLIP_ABORT;
                 break;
             }
             std::fputs("请输入 i、f 或 a。\n", stderr);
         }
     }
-    if (action == JOC_CLIP_CONTINUE) {
+    if (action == DEKOPHONY_CLIP_CONTINUE) {
         std::fputs("[clip] 将继续写 int24，超范围值会截断到 [-1,1]。\n", stdout);
-        *actual = JOC_FORMAT_PCM24;
+        *actual = DEKOPHONY_FORMAT_PCM24;
         return Status::success();
     }
-    if (action == JOC_CLIP_FLOAT32) {
+    if (action == DEKOPHONY_CLIP_FLOAT32) {
         std::fputs("[clip] 已切换为 float32 WAV，不执行截断。\n", stdout);
-        *actual = JOC_FORMAT_FLOAT32;
+        *actual = DEKOPHONY_FORMAT_FLOAT32;
         return Status::success();
     }
-    if (action == JOC_CLIP_ABORT) {
-        return Status::fail(JOC_ERR_OUTPUT_CLIP_ABORT, stage::kOutput,
+    if (action == DEKOPHONY_CLIP_ABORT) {
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_CLIP_ABORT, stage::kOutput,
                             "用户因 int24 削波取消输出");
     }
-    return Status::fail(JOC_ERR_INVALID_CONFIG, stage::kOutput, "unknown clip action");
+    return Status::fail(DEKOPHONY_ERR_INVALID_CONFIG, stage::kOutput, "unknown clip action");
 }
 
 // Parses the bitstream without decoding or rendering: --metadata-only and the
@@ -447,12 +447,12 @@ Status report_metadata(const Settings& cfg, telemetry::EventBus* bus, const std:
         });
         std::ofstream output = fs_utf8::open_output(cfg.metadata_json_path);
         if (!output) {
-            return Status::fail(JOC_ERR_OUTPUT_OPEN, stage::kOutput,
+            return Status::fail(DEKOPHONY_ERR_OUTPUT_OPEN, stage::kOutput,
                                 "cannot write " + cfg.metadata_json_path);
         }
         output << document << "\n";
     }
-    bus->emit(JOC_EV_METADATA_INDEXED, JOC_STAGE_METADATA, JOC_LOG_INFO,
+    bus->emit(DEKOPHONY_EV_METADATA_INDEXED, DEKOPHONY_STAGE_METADATA, DEKOPHONY_LOG_INFO,
               fmt("metadata: %llu frames, oamd payloads %llu",
                   static_cast<unsigned long long>(frames),
                   static_cast<unsigned long long>(oamd_payloads)));
@@ -467,12 +467,12 @@ Status read_metadata(std::ifstream& input, rebuild::Rebuilder& rebuilder) {
     while (!rebuilder.ready()) {
         input.read(reinterpret_cast<char*>(chunk), sizeof(chunk));
         if (input.bad()) {
-            return Status::fail(JOC_ERR_INPUT_FORMAT, "input", "cannot read metadata stream");
+            return Status::fail(DEKOPHONY_ERR_INPUT_FORMAT, "input", "cannot read metadata stream");
         }
         if (!input.gcount()) {
             const auto status = rebuilder.finish_metadata();
             if (!status.ok() || rebuilder.ready()) { return status; }
-            return Status::fail(JOC_ERR_INPUT_FORMAT, "input", "metadata ended before core PCM");
+            return Status::fail(DEKOPHONY_ERR_INPUT_FORMAT, "input", "metadata ended before core PCM");
         }
         const auto status = rebuilder.push_metadata({chunk, static_cast<std::size_t>(input.gcount())});
         if (!status.ok()) { return status; }
@@ -611,7 +611,7 @@ struct StageFailure {
     bool valid = false;
     std::uint64_t frame = 0;
     int rank = 0;
-    joc_error code = JOC_OK;
+    dekophony_error code = DEKOPHONY_OK;
     std::string stage_text;
     std::string message;
 };
@@ -621,7 +621,7 @@ struct StageFailure {
 // and the one every thread reports, whichever stage happens to notice first.
 class FailureBoard {
 public:
-    void record(std::uint64_t frame, StageRank rank, joc_error code,
+    void record(std::uint64_t frame, StageRank rank, dekophony_error code,
                 const std::string& stage_text, const std::string& message) {
         std::lock_guard<std::mutex> lock(mutex_);
         if (failure_.valid &&
@@ -760,37 +760,37 @@ private:
 
 }  // namespace
 
-Status validate(const joc_task_config& raw, std::vector<joc_validation_issue>* issues,
+Status validate(const dekophony_task_config& raw, std::vector<dekophony_validation_issue>* issues,
                 std::uint32_t* error_count, const decoder::Decoder& backend) {
     const Settings cfg = normalise(raw);
     std::uint32_t errors = 0;
-    auto fail = [&](joc_error code, const char* field, const std::string& message) {
+    auto fail = [&](dekophony_error code, const char* field, const std::string& message) {
         add_issue(issues, code, 2u, field, message);
         ++errors;
     };
-    auto warn = [&](joc_error code, const char* field, const std::string& message) {
+    auto warn = [&](dekophony_error code, const char* field, const std::string& message) {
         add_issue(issues, code, 1u, field, message);
     };
 
     if (cfg.input_path.empty()) {
-        fail(JOC_ERR_INVALID_CONFIG, "input_path", "an input path is required");
+        fail(DEKOPHONY_ERR_INVALID_CONFIG, "input_path", "an input path is required");
     } else if (!fs_utf8::exists(cfg.input_path)) {
-        fail(JOC_ERR_INPUT_NOT_FOUND, "input_path", "input not found: " + cfg.input_path);
+        fail(DEKOPHONY_ERR_INPUT_NOT_FOUND, "input_path", "input not found: " + cfg.input_path);
     }
     if (cfg.output_path.empty()) {
-        fail(JOC_ERR_INVALID_CONFIG, "output_path", "an output path is required");
+        fail(DEKOPHONY_ERR_INVALID_CONFIG, "output_path", "an output path is required");
     }
-    if (cfg.operation > JOC_OP_DAMF) {
-        fail(JOC_ERR_INVALID_CONFIG, "operation", "operation must be ADM_BWF, DAMF, SPEAKER or BINAURAL");
+    if (cfg.operation > DEKOPHONY_OP_DAMF) {
+        fail(DEKOPHONY_ERR_INVALID_CONFIG, "operation", "operation must be ADM_BWF, DAMF, SPEAKER or BINAURAL");
     }
-    if (cfg.output_format > JOC_FORMAT_PCM24) {
-        fail(JOC_ERR_INVALID_CONFIG, "output_format", "output_format must be FLOAT32 or PCM24");
+    if (cfg.output_format > DEKOPHONY_FORMAT_PCM24) {
+        fail(DEKOPHONY_ERR_INVALID_CONFIG, "output_format", "output_format must be FLOAT32 or PCM24");
     }
-    if (cfg.clip_action > JOC_CLIP_ABORT) {
-        fail(JOC_ERR_INVALID_CONFIG, "clip_action", "clip_action must be ask/continue/float32/abort");
+    if (cfg.clip_action > DEKOPHONY_CLIP_ABORT) {
+        fail(DEKOPHONY_ERR_INVALID_CONFIG, "clip_action", "clip_action must be ask/continue/float32/abort");
     }
     if (!std::isfinite(cfg.tail_threshold) || cfg.tail_threshold < 0.0) {
-        fail(JOC_ERR_INVALID_CONFIG, "binaural_tail_threshold",
+        fail(DEKOPHONY_ERR_INVALID_CONFIG, "binaural_tail_threshold",
              "binaural_tail_threshold must be a finite non-negative value");
     }
     if (is_master(cfg.operation)) {
@@ -798,49 +798,49 @@ Status validate(const joc_task_config& raw, std::vector<joc_validation_issue>* i
             const char* field = issue.stage() == "binaural_mode" ? "adm_binaural_mode" : issue.stage().c_str();
             fail(issue.code(), field, issue.message());
         }
-        if (cfg.operation == JOC_OP_DAMF) {
+        if (cfg.operation == DEKOPHONY_OP_DAMF) {
             if (atmos::is_damf_member(cfg.output_path, cfg.metadata_json_path)) {
-                fail(JOC_ERR_INVALID_CONFIG, "metadata_json_path",
+                fail(DEKOPHONY_ERR_INVALID_CONFIG, "metadata_json_path",
                      "--metadata-json would overwrite part of the DAMF master");
             }
             if (atmos::is_damf_member(cfg.output_path, cfg.input_path) ||
                 (raw.bed_path && atmos::is_damf_member(cfg.output_path, raw.bed_path))) {
-                fail(JOC_ERR_INVALID_CONFIG, "output_path", "DAMF would overwrite an input file");
+                fail(DEKOPHONY_ERR_INVALID_CONFIG, "output_path", "DAMF would overwrite an input file");
             }
         }
     } else if (raw.bed_layout) {
-        fail(JOC_ERR_INVALID_CONFIG, "bed_layout", "--bed-layout is only for ADM BWF and DAMF");
+        fail(DEKOPHONY_ERR_INVALID_CONFIG, "bed_layout", "--bed-layout is only for ADM BWF and DAMF");
     }
-    if (cfg.operation == JOC_OP_SPEAKER) {
+    if (cfg.operation == DEKOPHONY_OP_SPEAKER) {
         if (cfg.layout.empty()) {
-            fail(JOC_ERR_INVALID_CONFIG, "speaker_layout_name",
+            fail(DEKOPHONY_ERR_INVALID_CONFIG, "speaker_layout_name",
                  "a speaker layout is required for the speaker operation");
         } else if (!speaker_backend::supports_layout(cfg.layout)) {
-            fail(JOC_ERR_LAYOUT_UNSUPPORTED, "speaker_layout_name",
+            fail(DEKOPHONY_ERR_LAYOUT_UNSUPPORTED, "speaker_layout_name",
                  "unknown speaker layout: " + cfg.layout);
         }
     }
-    if (cfg.operation == JOC_OP_BINAURAL) {
+    if (cfg.operation == DEKOPHONY_OP_BINAURAL) {
         if (cfg.personalized_headphone_path.empty()) {
-            fail(JOC_ERR_INVALID_CONFIG, "personalized_headphone_path",
+            fail(DEKOPHONY_ERR_INVALID_CONFIG, "personalized_headphone_path",
                  "binaural rendering requires a Rosella .personalized_headphone model");
         } else if (!fs_utf8::exists(cfg.personalized_headphone_path)) {
-            fail(JOC_ERR_HRTF_NOT_FOUND, "personalized_headphone_path",
+            fail(DEKOPHONY_ERR_HRTF_NOT_FOUND, "personalized_headphone_path",
                  "personalized headphone model not found: " + cfg.personalized_headphone_path);
         }
-        if (cfg.binaural_mode < JOC_BINAURAL_NEAR || cfg.binaural_mode > JOC_BINAURAL_MID) {
-            fail(JOC_ERR_INVALID_CONFIG, "binaural_mode", "expected near, mid or far");
+        if (cfg.binaural_mode < DEKOPHONY_BINAURAL_NEAR || cfg.binaural_mode > DEKOPHONY_BINAURAL_MID) {
+            fail(DEKOPHONY_ERR_INVALID_CONFIG, "binaural_mode", "expected near, mid or far");
         }
-        if (cfg.rosella_filterbank > JOC_ROSELLA_FILTERBANK_CAPTURED) {
-            fail(JOC_ERR_INVALID_CONFIG, "rosella_filterbank",
+        if (cfg.rosella_filterbank > DEKOPHONY_ROSELLA_FILTERBANK_CAPTURED) {
+            fail(DEKOPHONY_ERR_INVALID_CONFIG, "rosella_filterbank",
                  "rosella_filterbank must be 1 (public) or 2 (captured)");
         }
     }
     if (!std::isfinite(cfg.gain_db) || cfg.gain_db < -200.0 || cfg.gain_db > 200.0) {
-        fail(JOC_ERR_INVALID_CONFIG, "gain_db", "gain_db must be a finite value in [-200, 200]");
+        fail(DEKOPHONY_ERR_INVALID_CONFIG, "gain_db", "gain_db must be a finite value in [-200, 200]");
     }
     if (cfg.native_threads > 15u) {
-        warn(JOC_ERR_INVALID_CONFIG, "native_threads",
+        warn(DEKOPHONY_ERR_INVALID_CONFIG, "native_threads",
              "native_threads is clamped to the 15 JOC objects");
     }
     const decoder::ElementaryFile input(raw.input_path, raw.ffmpeg_path, raw.work_dir);
@@ -853,63 +853,63 @@ Status validate(const joc_task_config& raw, std::vector<joc_validation_issue>* i
     } else if (!input.needs_demux() && raw.ffmpeg_path && *raw.ffmpeg_path &&
                (cfg.metadata_only || (raw.bed_path && *raw.bed_path)) &&
                fs_utf8::find_executable(raw.ffmpeg_path).empty()) {
-        warn(JOC_ERR_LIBRARY_MISSING, "ffmpeg_path",
+        warn(DEKOPHONY_ERR_LIBRARY_MISSING, "ffmpeg_path",
              "ffmpeg not found; this task does not need ffmpeg, so the option is unused");
     }
     if (error_count != nullptr) {
         *error_count = errors;
     }
     return errors == 0 ? Status::success()
-                       : Status::fail(JOC_ERR_INVALID_CONFIG, stage::kOutput,
+                       : Status::fail(DEKOPHONY_ERR_INVALID_CONFIG, stage::kOutput,
                                       std::to_string(errors) + " configuration error(s)");
 }
 
-Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_result* out,
+Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, dekophony_task_result* out,
            decoder::Decoder& backend, atmos::Statistics* master_stats) {
     if (master_stats) { *master_stats = {}; }
     const Settings cfg = normalise(raw);
     const auto started = Clock::now();
     telemetry::EventBus bus(sink);
-    bus.emit(JOC_EV_TASK_STARTED, JOC_STAGE_INPUT, JOC_LOG_INFO, "task started");
+    bus.emit(DEKOPHONY_EV_TASK_STARTED, DEKOPHONY_STAGE_INPUT, DEKOPHONY_LOG_INFO, "task started");
 
     if (out != nullptr) {
         std::memset(out, 0, sizeof(*out));
-        out->struct_size = sizeof(joc_task_result);
-        out->struct_version = JOC_TASK_RESULT_VERSION;
+        out->struct_size = sizeof(dekophony_task_result);
+        out->struct_version = DEKOPHONY_TASK_RESULT_VERSION;
     }
 
-    std::vector<joc_validation_issue> issues;
+    std::vector<dekophony_validation_issue> issues;
     std::uint32_t error_count = 0;
     const Status validated = validate(raw, &issues, &error_count, backend);
-    for (const joc_validation_issue& issue : issues) {
+    for (const dekophony_validation_issue& issue : issues) {
         if (issue.severity >= 2u) {
             bus.error(issue.code, issue.field, issue.message);
         } else {
             bus.warning(std::string(issue.field) + ": " + issue.message);
         }
     }
-    auto finalize_with_error = [&](joc_error code, const std::string& stage_text,
+    auto finalize_with_error = [&](dekophony_error code, const std::string& stage_text,
                                    const std::string& message) -> Status {
         bus.error(code, stage_text, message);
         if (out != nullptr) {
-            out->status = JOC_TASK_FAILED;
+            out->status = DEKOPHONY_TASK_FAILED;
             out->error_code = static_cast<std::uint32_t>(code);
             std::snprintf(out->error_stage, sizeof(out->error_stage), "%s", stage_text.c_str());
             std::snprintf(out->error_message, sizeof(out->error_message), "%s", message.c_str());
             out->t_total = std::chrono::duration<double>(Clock::now() - started).count();
         }
-        bus.emit(JOC_EV_TASK_FAILED, JOC_STAGE_DONE, JOC_LOG_ERROR, message, code);
+        bus.emit(DEKOPHONY_EV_TASK_FAILED, DEKOPHONY_STAGE_DONE, DEKOPHONY_LOG_ERROR, message, code);
         return Status::fail(code, stage_text, message);
     };
     if (!validated.ok()) {
-        return finalize_with_error(JOC_ERR_INVALID_CONFIG, "config",
+        return finalize_with_error(DEKOPHONY_ERR_INVALID_CONFIG, "config",
                                    issues.empty() ? validated.message() : issues.front().message);
     }
 
     const auto decode_started = Clock::now();
     decoder::ElementaryFile source(raw.input_path, raw.ffmpeg_path, raw.work_dir);
     if (source.needs_demux()) {
-        bus.stage(JOC_STAGE_INPUT, "extracting the E-AC-3 elementary stream");
+        bus.stage(DEKOPHONY_STAGE_INPUT, "extracting the E-AC-3 elementary stream");
     }
     const auto prepared = source.prepare();
     if (!prepared.ok()) {
@@ -919,17 +919,17 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
     const auto input_frames = decoder::count_audio_frames(eac3_path);
     std::uint64_t total_frames = input_frames;
     if (total_frames == 0u) {
-        return finalize_with_error(JOC_ERR_INPUT_FORMAT, "input", "no E-AC-3 frames found");
+        return finalize_with_error(DEKOPHONY_ERR_INPUT_FORMAT, "input", "no E-AC-3 frames found");
     }
     if (cfg.duration_frames != 0u && cfg.duration_frames < total_frames) {
         total_frames = cfg.duration_frames;
     }
-    bus.set_totals(total_frames, total_frames * static_cast<std::uint64_t>(JOC_FRAME_SAMPLES));
-    bus.emit(JOC_EV_INPUT_OPENED, JOC_STAGE_INPUT, JOC_LOG_INFO, "input: " + cfg.input_path);
-    bus.emit(JOC_EV_METADATA_INDEXED, JOC_STAGE_METADATA, JOC_LOG_INFO,
+    bus.set_totals(total_frames, total_frames * static_cast<std::uint64_t>(DEKOPHONY_FRAME_SAMPLES));
+    bus.emit(DEKOPHONY_EV_INPUT_OPENED, DEKOPHONY_STAGE_INPUT, DEKOPHONY_LOG_INFO, "input: " + cfg.input_path);
+    bus.emit(DEKOPHONY_EV_METADATA_INDEXED, DEKOPHONY_STAGE_METADATA, DEKOPHONY_LOG_INFO,
              fmt("%llu frames, %.2f s", static_cast<unsigned long long>(total_frames),
                  static_cast<double>(total_frames) *
-                     static_cast<double>(JOC_FRAME_SAMPLES) / 48000.0));
+                     static_cast<double>(DEKOPHONY_FRAME_SAMPLES) / 48000.0));
 
     if (cfg.metadata_only || cfg.print_metadata != 0u || !cfg.metadata_json_path.empty()) {
         const Status reported = report_metadata(cfg, &bus, eac3_path, total_frames);
@@ -939,14 +939,14 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
     }
     if (cfg.metadata_only) {
         if (out != nullptr) {
-            out->status = JOC_TASK_OK;
+            out->status = DEKOPHONY_TASK_OK;
             out->input_frames = total_frames;
             out->duration_sec = static_cast<double>(total_frames) *
-                                static_cast<double>(JOC_FRAME_SAMPLES) / 48000.0;
+                                static_cast<double>(DEKOPHONY_FRAME_SAMPLES) / 48000.0;
             out->t_decode_bed = std::chrono::duration<double>(Clock::now() - decode_started).count();
             out->t_total = std::chrono::duration<double>(Clock::now() - started).count();
         }
-        bus.emit(JOC_EV_TASK_COMPLETED, JOC_STAGE_DONE, JOC_LOG_INFO,
+        bus.emit(DEKOPHONY_EV_TASK_COMPLETED, DEKOPHONY_STAGE_DONE, DEKOPHONY_LOG_INFO,
                  fmt("metadata only: %llu frames",
                      static_cast<unsigned long long>(total_frames)));
         return Status::success();
@@ -957,7 +957,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
                                  cfg.duration_frames, /*lock_initial_phase=*/true});
     std::ifstream input = fs_utf8::open_input(eac3_path);
     if (!input) {
-        return finalize_with_error(JOC_ERR_INPUT_NOT_FOUND, "input",
+        return finalize_with_error(DEKOPHONY_ERR_INPUT_NOT_FOUND, "input",
                                    "cannot open the E-AC-3 stream: " + eac3_path);
     }
     if (setup.ok()) { setup = read_metadata(input, rebuilder); }
@@ -965,7 +965,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         return finalize_with_error(setup.code(), setup.stage(), setup.message());
     }
 
-    bus.stage(JOC_STAGE_DECODE, "opening the aligned core PCM stream");
+    bus.stage(DEKOPHONY_STAGE_DECODE, "opening the aligned core PCM stream");
     struct DecoderGuard {
         decoder::Decoder& backend;
         ~DecoderGuard() { backend.close(); }
@@ -980,7 +980,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
     std::unique_ptr<speaker::Renderer> speaker_session;
     std::vector<double> speaker_output;
     bool bed_positions_ready = false;
-    const bool speaker_enabled = cfg.operation == JOC_OP_SPEAKER;
+    const bool speaker_enabled = cfg.operation == DEKOPHONY_OP_SPEAKER;
     if (speaker_enabled) {
         speaker::Options options;
         options.layout = cfg.layout;
@@ -992,19 +992,19 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
             return finalize_with_error(speaker_status.code(), speaker_status.stage(),
                                        speaker_status.message());
         }
-        bus.emit(JOC_EV_RENDERER_INITIALIZED, JOC_STAGE_RENDER, JOC_LOG_INFO,
+        bus.emit(DEKOPHONY_EV_RENDERER_INITIALIZED, DEKOPHONY_STAGE_RENDER, DEKOPHONY_LOG_INFO,
                  fmt("speaker renderer: %s, %u channels", cfg.layout.c_str(),
                      speaker_session->output_channels()));
     }
 
     std::unique_ptr<binaural::Renderer> headphones;
     std::vector<double> stereo;
-    const bool binaural_enabled = cfg.operation == JOC_OP_BINAURAL;
+    const bool binaural_enabled = cfg.operation == DEKOPHONY_OP_BINAURAL;
     if (binaural_enabled) {
         rosella::Options options;
         options.model_path = cfg.personalized_headphone_path;
         options.profile = static_cast<rosella::Profile>(cfg.binaural_mode);
-        options.filterbank = cfg.rosella_filterbank == JOC_ROSELLA_FILTERBANK_CAPTURED
+        options.filterbank = cfg.rosella_filterbank == DEKOPHONY_ROSELLA_FILTERBANK_CAPTURED
                                  ? rosella::Filterbank::Captured : rosella::Filterbank::Public;
         options.tail_seconds = cfg.tail_seconds;
         std::string summary;
@@ -1013,8 +1013,8 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
             return finalize_with_error(status.code(), "render",
                                        "binaural setup failed: " + status.message());
         }
-        bus.emit(JOC_EV_HRTF_LOADED, JOC_STAGE_RENDER, JOC_LOG_INFO, summary);
-        bus.emit(JOC_EV_RENDERER_INITIALIZED, JOC_STAGE_RENDER, JOC_LOG_INFO,
+        bus.emit(DEKOPHONY_EV_HRTF_LOADED, DEKOPHONY_STAGE_RENDER, DEKOPHONY_LOG_INFO, summary);
+        bus.emit(DEKOPHONY_EV_RENDERER_INITIALIZED, DEKOPHONY_STAGE_RENDER, DEKOPHONY_LOG_INFO,
                  fmt("Rosella Binaural Renderer ready (%s filterbank, latency %u samples)",
                      options.filterbank == rosella::Filterbank::Captured ? "captured" : "public",
                      headphones->stats().latency_samples));
@@ -1045,22 +1045,22 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         if (!status.ok()) {
             return finalize_with_error(status.code(), "output", status.message());
         }
-        bus.emit(JOC_EV_OUTPUT_OPENED, JOC_STAGE_OUTPUT, JOC_LOG_INFO, "output: " + cfg.output_path);
-        bus.emit(JOC_EV_OUTPUT_FORMAT_DECIDED, JOC_STAGE_OUTPUT, JOC_LOG_INFO,
-                 cfg.output_format == JOC_FORMAT_PCM24 ? "int24 (clip policy applies)"
+        bus.emit(DEKOPHONY_EV_OUTPUT_OPENED, DEKOPHONY_STAGE_OUTPUT, DEKOPHONY_LOG_INFO, "output: " + cfg.output_path);
+        bus.emit(DEKOPHONY_EV_OUTPUT_FORMAT_DECIDED, DEKOPHONY_STAGE_OUTPUT, DEKOPHONY_LOG_INFO,
+                 cfg.output_format == DEKOPHONY_FORMAT_PCM24 ? "int24 (clip policy applies)"
                                                        : "float32");
     } else {
-        bus.emit(JOC_EV_OUTPUT_OPENED, JOC_STAGE_OUTPUT, JOC_LOG_INFO,
+        bus.emit(DEKOPHONY_EV_OUTPUT_OPENED, DEKOPHONY_STAGE_OUTPUT, DEKOPHONY_LOG_INFO,
                  "output: " + cfg.output_path + " (" + std::to_string(exporter.stats().tracks) +
-                 (cfg.operation == JOC_OP_ADM_BWF ? "-channel RF64 ADM BWF, " : "-channel DAMF, ") +
+                 (cfg.operation == DEKOPHONY_OP_ADM_BWF ? "-channel RF64 ADM BWF, " : "-channel DAMF, ") +
                  exporter.stats().bed_layout + " bed)");
     }
 
     std::ofstream raw_objects;
-    if ((cfg.flags & JOC_TASK_F_KEEP_INTERMEDIATE) != 0u) {
+    if ((cfg.flags & DEKOPHONY_TASK_F_KEEP_INTERMEDIATE) != 0u) {
         raw_objects = fs_utf8::open_output(cfg.output_path + ".objects16.f32le");
         if (!raw_objects) {
-            return finalize_with_error(JOC_ERR_OUTPUT_OPEN, "output",
+            return finalize_with_error(DEKOPHONY_ERR_OUTPUT_OPEN, "output",
                                        "cannot write the objects16 intermediate");
         }
     }
@@ -1097,7 +1097,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
                 bool eof = false;
                 if (status.ok()) { status = backend.read(pcm, eof); }
                 if (status.ok() && eof) {
-                    status = Status::fail(JOC_ERR_INPUT_FORMAT, "decode", "early core PCM EOF");
+                    status = Status::fail(DEKOPHONY_ERR_INPUT_FORMAT, "decode", "early core PCM EOF");
                 }
                 if (status.ok()) { status = rebuilder.rebuild(pcm, job.audio); }
                 if (!status.ok()) {
@@ -1115,7 +1115,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         } catch (...) {
             // On the calling thread this would have propagated out of run(); on a
             // stage thread it has to become a failure, or the thread terminates.
-            failures.record(produced, StageRank::kJoc, JOC_ERR_OUT_OF_MEMORY, "joc",
+            failures.record(produced, StageRank::kJoc, DEKOPHONY_ERR_OUT_OF_MEMORY, "joc",
                             "the bitstream stage ran out of memory at frame " +
                                 std::to_string(produced));
         }
@@ -1136,12 +1136,12 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
                 if (raw_objects.is_open() && !job.audio.pcm_planar.empty()) {
                     // 16 planes including LFE, interleaved per sample as in the reference
                     // intermediate (frame_count, 1536, 16) float32.
-                    interleaved.resize(static_cast<std::size_t>(JOC_OUTPUT_CHANNELS) *
-                                       JOC_FRAME_SAMPLES);
-                    for (std::size_t sample = 0; sample < JOC_FRAME_SAMPLES; ++sample) {
-                        for (std::size_t channel = 0; channel < JOC_OUTPUT_CHANNELS; ++channel) {
-                            interleaved[sample * JOC_OUTPUT_CHANNELS + channel] =
-                                job.audio.pcm_planar[channel * JOC_FRAME_SAMPLES + sample];
+                    interleaved.resize(static_cast<std::size_t>(DEKOPHONY_OUTPUT_CHANNELS) *
+                                       DEKOPHONY_FRAME_SAMPLES);
+                    for (std::size_t sample = 0; sample < DEKOPHONY_FRAME_SAMPLES; ++sample) {
+                        for (std::size_t channel = 0; channel < DEKOPHONY_OUTPUT_CHANNELS; ++channel) {
+                            interleaved[sample * DEKOPHONY_OUTPUT_CHANNELS + channel] =
+                                job.audio.pcm_planar[channel * DEKOPHONY_FRAME_SAMPLES + sample];
                         }
                     }
                     raw_objects.write(reinterpret_cast<const char*>(interleaved.data()),
@@ -1155,7 +1155,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
                     for (std::size_t index = 0; index < job.rendered_pcm.size(); ++index) {
                         interleaved[index] = static_cast<float>(job.rendered_pcm[index]);
                     }
-                    status = spool.write(interleaved.data(), JOC_FRAME_SAMPLES);
+                    status = spool.write(interleaved.data(), DEKOPHONY_FRAME_SAMPLES);
                 } else if (binaural_enabled && !job.rendered_pcm.empty()) {
                     interleaved.resize(job.rendered_pcm.size());
                     for (std::size_t index = 0; index < job.rendered_pcm.size(); ++index) {
@@ -1172,7 +1172,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
                 write_progress.complete(job.index);
             }
         } catch (...) {
-            failures.record(job.index, StageRank::kWrite, JOC_ERR_OUT_OF_MEMORY, "output",
+            failures.record(job.index, StageRank::kWrite, DEKOPHONY_ERR_OUT_OF_MEMORY, "output",
                             "the output stage ran out of memory at frame " +
                                 std::to_string(job.index));
         }
@@ -1206,20 +1206,20 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
             joiner.shutdown(true);
             if (master) { exporter.abort(); }
             if (out != nullptr) {
-                out->status = JOC_TASK_CANCELLED;
-                out->error_code = static_cast<std::uint32_t>(JOC_ERR_CANCELLED);
+                out->status = DEKOPHONY_TASK_CANCELLED;
+                out->error_code = static_cast<std::uint32_t>(DEKOPHONY_ERR_CANCELLED);
                 out->input_frames = processed;
                 out->t_total = std::chrono::duration<double>(Clock::now() - started).count();
             }
-            bus.emit(JOC_EV_TASK_CANCELLED, JOC_STAGE_DONE, JOC_LOG_WARNING,
-                     "cancelled at frame " + std::to_string(processed), JOC_ERR_CANCELLED);
-            return Status::fail(JOC_ERR_CANCELLED, stage::kOutput, "task cancelled");
+            bus.emit(DEKOPHONY_EV_TASK_CANCELLED, DEKOPHONY_STAGE_DONE, DEKOPHONY_LOG_WARNING,
+                     "cancelled at frame " + std::to_string(processed), DEKOPHONY_ERR_CANCELLED);
+            return Status::fail(DEKOPHONY_ERR_CANCELLED, stage::kOutput, "task cancelled");
         }
 
         // The bitstream stage already rebuilt this frame.  The trace event stays
         // here, on the thread that owns the event sink, in the same place it had
         // in the serial loop: after the rebuild, before the DSP.
-        bus.emit(JOC_EV_JOC_FRAME_STATS, JOC_STAGE_JOC, JOC_LOG_TRACE,
+        bus.emit(DEKOPHONY_EV_JOC_FRAME_STATS, DEKOPHONY_STAGE_JOC, DEKOPHONY_LOG_TRACE,
                  fmt("frame %llu objects=%u clipgain=%.6f",
                      static_cast<unsigned long long>(frame.index),
                      static_cast<unsigned>(frame.trace_object_count), frame.clipgain));
@@ -1228,7 +1228,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         if (audio.metadata && !bed_positions_ready) {
             if (const auto bed = rebuild::describe_bed(audio.metadata->program)) {
                 bed_positions_ready = true;
-                bus.emit(JOC_EV_RENDERER_INITIALIZED, JOC_STAGE_RENDER, JOC_LOG_INFO,
+                bus.emit(DEKOPHONY_EV_RENDERER_INITIALIZED, DEKOPHONY_STAGE_RENDER, DEKOPHONY_LOG_INFO,
                          fmt("bed layout: %s (%u bed channels)",
                              bed->name, bed->channels));
             }
@@ -1290,7 +1290,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         // The spool accounting is known as soon as the frame is rendered, so the
         // progress line reports exactly what the serial loop reported without
         // waiting for the write itself.
-        const std::uint64_t frame_samples = master ? JOC_FRAME_SAMPLES : pending.rendered_frames;
+        const std::uint64_t frame_samples = master ? DEKOPHONY_FRAME_SAMPLES : pending.rendered_frames;
         write_setup_seconds +=
             std::chrono::duration<double>(Clock::now() - write_started).count();
         if (!output_ring.push(&pending)) {
@@ -1312,11 +1312,11 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
                 failed = true;
                 break;
             }
-            bus.progress(processed, processed * static_cast<std::uint64_t>(JOC_FRAME_SAMPLES),
+            bus.progress(processed, processed * static_cast<std::uint64_t>(DEKOPHONY_FRAME_SAMPLES),
                          written_samples, file_bytes,
                          static_cast<double>(written_samples) / 48000.0);
             const auto render_stats = headphones ? headphones->stats() : binaural::Stats{};
-            bus.emit(JOC_EV_OAMD_STATS, JOC_STAGE_METADATA, JOC_LOG_DEBUG,
+            bus.emit(DEKOPHONY_EV_OAMD_STATS, DEKOPHONY_STAGE_METADATA, DEKOPHONY_LOG_DEBUG,
                      fmt("oamd payloads=%llu transitions=%llu",
                          static_cast<unsigned long long>(render_stats.metadata_updates),
                          static_cast<unsigned long long>(render_stats.transitions)));
@@ -1334,7 +1334,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
             // Unreachable: a stage always records before it stops.  A lost error
             // would be worse than a synthetic one, so the code stays non-zero.
             reported.valid = true;
-            reported.code = JOC_ERR_INTERNAL;
+            reported.code = DEKOPHONY_ERR_INTERNAL;
             reported.stage_text = "output";
             reported.message = "the render pipeline stopped without reporting a failure";
         }
@@ -1403,12 +1403,12 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
     // The finalize (tail drain, spool -> WAV conversion, writer finalize) is disk
     // work, so it is added to the file-write total rather than left untimed.
     const auto finalize_started = Clock::now();
-    bus.stage(JOC_STAGE_OUTPUT, "finalizing the output");
+    bus.stage(DEKOPHONY_STAGE_OUTPUT, "finalizing the output");
     if (master) {
         const auto finalized = exporter.finalize();
         if (!finalized.ok()) {
             // Preserve the legacy file task's ADM finalization error code.
-            const auto code = cfg.operation == JOC_OP_ADM_BWF ? JOC_ERR_OUTPUT_WRITE : finalized.code();
+            const auto code = cfg.operation == DEKOPHONY_OP_ADM_BWF ? DEKOPHONY_ERR_OUTPUT_WRITE : finalized.code();
             return finalize_with_error(code, "output", finalized.message());
         }
         const auto& levels = exporter.stats();
@@ -1422,7 +1422,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         }
         peak = levels.output_peak;
         written_samples = levels.samples;
-        output_format_actual = JOC_FORMAT_PCM24;
+        output_format_actual = DEKOPHONY_FORMAT_PCM24;
     } else {
         const std::uint64_t program_samples = written_samples;
         if (binaural_enabled) {
@@ -1437,7 +1437,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
             for (std::size_t index = 0; index < tail.size(); ++index) {
                 interleaved[index] = static_cast<float>(tail[index]);
             }
-            bus.emit(JOC_EV_OUTPUT_STATS, JOC_STAGE_OUTPUT, JOC_LOG_INFO,
+            bus.emit(DEKOPHONY_EV_OUTPUT_STATS, DEKOPHONY_STAGE_OUTPUT, DEKOPHONY_LOG_INFO,
                      fmt("binaural: %llu programme samples + %llu tail samples = %llu total",
                          static_cast<unsigned long long>(program_samples),
                          static_cast<unsigned long long>(samples),
@@ -1457,12 +1457,12 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
             return finalize_with_error(decided.code(), decided.stage(), decided.message());
         }
         if (keep != spool.position()) {
-            bus.emit(JOC_EV_OUTPUT_STATS, JOC_STAGE_OUTPUT, JOC_LOG_INFO,
+            bus.emit(DEKOPHONY_EV_OUTPUT_STATS, DEKOPHONY_STAGE_OUTPUT, DEKOPHONY_LOG_INFO,
                      fmt("tail trimmed: %llu -> %llu samples (threshold %.3g)",
                          static_cast<unsigned long long>(spool.position()),
                          static_cast<unsigned long long>(keep), cfg.tail_threshold));
         }
-        const io::SampleFormat format = actual_format == JOC_FORMAT_PCM24
+        const io::SampleFormat format = actual_format == DEKOPHONY_FORMAT_PCM24
                                             ? io::SampleFormat::Int24
                                             : io::SampleFormat::Float32;
         Status status = wav_writer.open(cfg.output_path, wav_channels, 48000, format, keep);
@@ -1472,7 +1472,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
             // field stays in E-AC-3 frames so the frontend's "frame/total" keeps
             // its meaning (and stays monotone).
             const std::uint64_t quantum =
-                static_cast<std::uint64_t>(cfg.progress_interval) * JOC_FRAME_SAMPLES;
+                static_cast<std::uint64_t>(cfg.progress_interval) * DEKOPHONY_FRAME_SAMPLES;
             std::uint64_t last_reported = 0u;
             status = spool.copy_to(&wav_writer, keep, [&](std::uint64_t done, std::uint64_t total) {
                 if (quantum == 0u || (done != total && done < last_reported + quantum)) {
@@ -1480,7 +1480,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
                 }
                 last_reported = done;
                 const std::uint64_t frames =
-                    std::min<std::uint64_t>(processed, done / JOC_FRAME_SAMPLES);
+                    std::min<std::uint64_t>(processed, done / DEKOPHONY_FRAME_SAMPLES);
                 bus.progress(frames, done, done, 0u, static_cast<double>(done) / 48000.0);
             });
         }
@@ -1498,7 +1498,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
     spool.close();
     if (raw_objects.is_open()) {
         raw_objects.close();
-        bus.emit(JOC_EV_OUTPUT_STATS, JOC_STAGE_OUTPUT, JOC_LOG_INFO,
+        bus.emit(DEKOPHONY_EV_OUTPUT_STATS, DEKOPHONY_STAGE_OUTPUT, DEKOPHONY_LOG_INFO,
                  "objects16 intermediate: " + cfg.output_path + ".objects16.f32le");
     }
     const double finalize_seconds =
@@ -1507,7 +1507,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
     std::error_code size_error;
     file_bytes = fs_utf8::file_size(cfg.output_path, size_error);
     std::string digest;
-    if ((cfg.flags & JOC_TASK_F_SKIP_SHA256) == 0u) {
+    if ((cfg.flags & DEKOPHONY_TASK_F_SKIP_SHA256) == 0u) {
         std::ifstream output = fs_utf8::open_input(cfg.output_path);
         if (output) {
             crypto::Sha256 hash;
@@ -1524,11 +1524,11 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         }
     }
     if (out != nullptr) {
-        out->status = JOC_TASK_OK;
+        out->status = DEKOPHONY_TASK_OK;
         out->error_code = 0;
         out->input_frames = processed;
         out->output_samples = written_samples;
-        out->duration_sec = static_cast<double>(processed) * static_cast<std::int64_t>(JOC_FRAME_SAMPLES) / 48000.0;
+        out->duration_sec = static_cast<double>(processed) * static_cast<std::int64_t>(DEKOPHONY_FRAME_SAMPLES) / 48000.0;
         out->output_format_actual = output_format_actual;
         out->output_peak = peak;
         out->output_over_unity_values = over_unity_frames;
@@ -1546,11 +1546,11 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         out->t_write_file = write_seconds + finalize_seconds;
         out->t_total = std::chrono::duration<double>(Clock::now() - started).count();
     }
-    bus.emit(JOC_EV_OUTPUT_FINALIZED, JOC_STAGE_OUTPUT, JOC_LOG_INFO,
+    bus.emit(DEKOPHONY_EV_OUTPUT_FINALIZED, DEKOPHONY_STAGE_OUTPUT, DEKOPHONY_LOG_INFO,
              fmt("%s (%llu bytes, sha256 %s)", cfg.output_path.c_str(),
                  static_cast<unsigned long long>(file_bytes),
                  digest.empty() ? "skipped" : digest.substr(0, 16).c_str()));
-    bus.emit(JOC_EV_TASK_COMPLETED, JOC_STAGE_DONE, JOC_LOG_INFO,
+    bus.emit(DEKOPHONY_EV_TASK_COMPLETED, DEKOPHONY_STAGE_DONE, DEKOPHONY_LOG_INFO,
              fmt("done: %llu frames, %llu output samples, %.2f s wall clock",
                  static_cast<unsigned long long>(processed),
                  static_cast<unsigned long long>(written_samples),
@@ -1558,10 +1558,10 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
     return Status::success();
 }
 
-Status result_to_json(const joc_task_result& result, std::string* out,
+Status result_to_json(const dekophony_task_result& result, std::string* out,
                       const atmos::Statistics* master_stats) {
     if (out == nullptr) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOutput, "null output");
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOutput, "null output");
     }
     // The string fields are escaped, so a Windows path or a quote in an error
     // message still leaves the document valid JSON.

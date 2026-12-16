@@ -90,7 +90,7 @@ bool huff_decode(const Tree& tree, bits::BitReader& reader, std::int16_t* out_va
     int steps = 0;
     while (node >= 0) {
         if (node >= tree.count || steps > tree.count) {
-            reader.fail(JOC_ERR_JOC_SYNTAX, "Huffman tree walk left the valid node range");
+            reader.fail(DEKOPHONY_ERR_JOC_SYNTAX, "Huffman tree walk left the valid node range");
             return false;
         }
         ++steps;
@@ -105,20 +105,20 @@ bool huff_decode(const Tree& tree, bits::BitReader& reader, std::int16_t* out_va
 }
 
 Status syntax_fail(const std::string& message) {
-    return Status::fail(JOC_ERR_JOC_SYNTAX, stage::kJoc, message);
+    return Status::fail(DEKOPHONY_ERR_JOC_SYNTAX, stage::kJoc, message);
 }
 
 Status truncated_fail(const bits::BitReader& reader) {
-    if (reader.error() == JOC_ERR_JOC_SYNTAX) {
+    if (reader.error() == DEKOPHONY_ERR_JOC_SYNTAX) {
         return syntax_fail(reader.error_message());
     }
-    return Status::fail(JOC_ERR_BITSTREAM_TRUNCATED, stage::kJoc,
+    return Status::fail(DEKOPHONY_ERR_BITSTREAM_TRUNCATED, stage::kJoc,
                         std::string("JOC bitstream truncated: ") + reader.error_message());
 }
 
 void reconstruct_dense(const ObjectSymbols& symbols, std::uint32_t dp, int n_channels, std::int64_t nquant,
                        std::int64_t offset,
-                       std::int64_t q[JOC_MAX_DPOINTS][JOC_MAX_CORE_CHANNELS][JOC_MAX_PARAMETER_BANDS]) {
+                       std::int64_t q[DEKOPHONY_MAX_DPOINTS][DEKOPHONY_MAX_CORE_CHANNELS][DEKOPHONY_MAX_PARAMETER_BANDS]) {
     for (int ch = 0; ch < n_channels; ++ch) {
         q[dp][ch][0] =
             floored_mod(offset + static_cast<std::int64_t>(symbols.mtx[dp][ch][0]), nquant);
@@ -132,9 +132,9 @@ void reconstruct_dense(const ObjectSymbols& symbols, std::uint32_t dp, int n_cha
 // across parameter bands and is deliberately NOT reset when the active channel
 Status reconstruct_sparse(
     const ObjectSymbols& symbols, std::uint32_t dp, int n_channels, std::int64_t nquant, std::int64_t offset,
-    std::int64_t q[JOC_MAX_DPOINTS][JOC_MAX_CORE_CHANNELS][JOC_MAX_PARAMETER_BANDS]) {
+    std::int64_t q[DEKOPHONY_MAX_DPOINTS][DEKOPHONY_MAX_CORE_CHANNELS][DEKOPHONY_MAX_PARAMETER_BANDS]) {
     if (n_channels != 5 && n_channels != 7) {
-        return Status::fail(JOC_ERR_JOC_UNSUPPORTED_VARIANT, stage::kJoc,
+        return Status::fail(DEKOPHONY_ERR_JOC_UNSUPPORTED_VARIANT, stage::kJoc,
                             "sparse JOC requires 5 or 7 core channels, got " +
                                 std::to_string(n_channels));
     }
@@ -189,7 +189,7 @@ namespace {
 // not an exception, because a metadata scan records it as an unsupported
 // variant while the frame itself stays classified.
 Status parse_id14_header(const std::uint8_t* payload, std::size_t payload_size,
-                         joc_frame_params* out) {
+                         dekophony_frame_params* out) {
     bits::BitReader reader(payload, payload_size);
     out->dmx_config_idx = static_cast<std::uint8_t>(reader.read(3));
     out->num_objects_bits = static_cast<std::uint8_t>(reader.read(6));
@@ -201,24 +201,24 @@ Status parse_id14_header(const std::uint8_t* payload, std::size_t payload_size,
     if (n_channels < 0) {
         // The core channel count decides how the object syntax expands, so an
         // unknown configuration stops the parse after the header fields.
-        out->status = JOC_FRAME_STATUS_UNSUPPORTED_DMX;
+        out->status = DEKOPHONY_FRAME_STATUS_UNSUPPORTED_DMX;
         out->objects_clamped = 0u;
         out->n_objects = 0u;
         return Status::success();
     }
     out->n_channels = static_cast<std::uint8_t>(n_channels);
     const std::uint32_t declared = static_cast<std::uint32_t>(out->num_objects_bits) + 1u;
-    out->objects_clamped = declared > JOC_MAX_OBJECTS ? 1u : 0u;
+    out->objects_clamped = declared > DEKOPHONY_MAX_OBJECTS ? 1u : 0u;
     out->n_objects = static_cast<std::uint8_t>(
-        std::min<std::uint32_t>(declared, static_cast<std::uint32_t>(JOC_MAX_OBJECTS)));
+        std::min<std::uint32_t>(declared, static_cast<std::uint32_t>(DEKOPHONY_MAX_OBJECTS)));
     if (out->objects_clamped != 0u) {
-        out->status = JOC_FRAME_STATUS_OBJECTS_CLAMPED;
+        out->status = DEKOPHONY_FRAME_STATUS_OBJECTS_CLAMPED;
     }
     return Status::success();
 }
 
 // Records where joc_data ends and the first trailing bytes, like _tail_info().
-void tail_info(joc_frame_params* out, const bits::BitReader& reader, const std::uint8_t* payload,
+void tail_info(dekophony_frame_params* out, const bits::BitReader& reader, const std::uint8_t* payload,
                std::size_t payload_size) {
     out->data_end_bits = static_cast<std::uint32_t>(reader.position());
     out->trailing_bits = static_cast<std::uint32_t>(payload_size * 8u - reader.position());
@@ -231,12 +231,12 @@ void tail_info(joc_frame_params* out, const bits::BitReader& reader, const std::
 
 // The 30 fixed bits identify the frame even if the object parameters or
 // matrix data end early. A Huffman walk outside its tree is a syntax error.
-Status truncated_frame(const bits::BitReader& reader, joc_frame_params* out,
+Status truncated_frame(const bits::BitReader& reader, dekophony_frame_params* out,
                        const std::uint8_t* payload, std::size_t payload_size) {
-    if (reader.error() != JOC_ERR_BITSTREAM_TRUNCATED) {
+    if (reader.error() != DEKOPHONY_ERR_BITSTREAM_TRUNCATED) {
         return syntax_fail(reader.error_message());
     }
-    out->status = JOC_FRAME_STATUS_TRUNCATED;
+    out->status = DEKOPHONY_FRAME_STATUS_TRUNCATED;
     out->present_mask = 0u;
     for (std::uint32_t obj = 0; obj < out->n_objects; ++obj) {
         if (out->objects[obj].present != 0u) {
@@ -249,14 +249,14 @@ Status truncated_frame(const bits::BitReader& reader, joc_frame_params* out,
 
 }  // namespace
 
-Status parse_id14(const std::uint8_t* payload, std::size_t payload_size, joc_frame_params* out,
+Status parse_id14(const std::uint8_t* payload, std::size_t payload_size, dekophony_frame_params* out,
                   FrameSymbols* symbols) {
     if (payload == nullptr || out == nullptr) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kJoc, "null payload or output");
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kJoc, "null payload or output");
     }
     std::memset(out, 0, sizeof(*out));
-    out->struct_size = sizeof(joc_frame_params);
-    out->struct_version = JOC_FRAME_PARAMS_VERSION;
+    out->struct_size = sizeof(dekophony_frame_params);
+    out->struct_version = DEKOPHONY_FRAME_PARAMS_VERSION;
     // capture is purely additive and never changes the parse result.
     FrameSymbols local_symbols{};
     FrameSymbols& capture = (symbols != nullptr) ? *symbols : local_symbols;
@@ -282,7 +282,7 @@ Status parse_id14(const std::uint8_t* payload, std::size_t payload_size, joc_fra
     out->clipgain = std::ldexp(1.0, static_cast<int>(out->clipgain_x_bits) - 4) *
                     (1.0 + static_cast<double>(out->clipgain_y_bits) / 32.0);
 
-    if (out->status == JOC_FRAME_STATUS_UNSUPPORTED_DMX) {
+    if (out->status == DEKOPHONY_FRAME_STATUS_UNSUPPORTED_DMX) {
         tail_info(out, reader, payload, payload_size);
         return Status::success();
     }
@@ -290,7 +290,7 @@ Status parse_id14(const std::uint8_t* payload, std::size_t payload_size, joc_fra
     const std::uint32_t n_objects = out->n_objects;
 
     for (std::uint32_t obj = 0; obj < n_objects; ++obj) {
-        joc_object_params& info = out->objects[obj];
+        dekophony_object_params& info = out->objects[obj];
         info.present = static_cast<std::uint8_t>(reader.read(1));
         if (reader.failed()) {
             return truncated_frame(reader, out, payload, payload_size);
@@ -306,8 +306,8 @@ Status parse_id14(const std::uint8_t* payload, std::size_t payload_size, joc_fra
         if (bands < 0) {
             // The symbol count depends on the parameter-band count, so the rest
             // of the payload cannot be parsed.
-            if (out->status == JOC_FRAME_STATUS_OK) {
-                out->status = JOC_FRAME_STATUS_BAD_PARAMETER_BAND;
+            if (out->status == DEKOPHONY_FRAME_STATUS_OK) {
+                out->status = DEKOPHONY_FRAME_STATUS_BAD_PARAMETER_BAND;
             }
             tail_info(out, reader, payload, payload_size);
             return Status::success();
@@ -332,7 +332,7 @@ Status parse_id14(const std::uint8_t* payload, std::size_t payload_size, joc_fra
             // object's data points must be strictly increasing.
             bool invalid = false;
             for (std::uint32_t dp = 0; dp < info.n_dpoints; ++dp) {
-                if (info.offset_ts[dp] >= JOC_TIMESLOTS) {
+                if (info.offset_ts[dp] >= DEKOPHONY_TIMESLOTS) {
                     invalid = true;
                     break;
                 }
@@ -345,8 +345,8 @@ Status parse_id14(const std::uint8_t* payload, std::size_t payload_size, joc_fra
                     }
                 }
             }
-            if (invalid && out->status == JOC_FRAME_STATUS_OK) {
-                out->status = JOC_FRAME_STATUS_BAD_OFFSET_TS;
+            if (invalid && out->status == DEKOPHONY_FRAME_STATUS_OK) {
+                out->status = DEKOPHONY_FRAME_STATUS_BAD_OFFSET_TS;
             }
         }
     }
@@ -355,7 +355,7 @@ Status parse_id14(const std::uint8_t* payload, std::size_t payload_size, joc_fra
     // then VEC.  A frame whose status is already non-zero dequantizes below but
     // is never rendered, so a misaligned parse cannot reach the DSP.
     for (std::uint32_t obj = 0; obj < n_objects; ++obj) {
-        const joc_object_params& info = out->objects[obj];
+        const dekophony_object_params& info = out->objects[obj];
         if (info.present == 0u) {
             continue;
         }
@@ -404,26 +404,26 @@ Status parse_id14(const std::uint8_t* payload, std::size_t payload_size, joc_fra
     }
 
     tail_info(out, reader, payload, payload_size);
-    if (out->status == JOC_FRAME_STATUS_OK && out->ext_config_idx == 0u) {
+    if (out->status == DEKOPHONY_FRAME_STATUS_OK && out->ext_config_idx == 0u) {
         // The tail pads with zero bits up to the next byte; a whole byte after
         // that alignment is unexpected data.
         const std::uint32_t pad =
             (8u - (static_cast<std::uint32_t>(reader.position()) % 8u)) % 8u;
         const std::uint32_t total_bits = static_cast<std::uint32_t>(payload_size * 8u);
         if (total_bits > static_cast<std::uint32_t>(reader.position()) + pad) {
-            out->status = JOC_FRAME_STATUS_TRAILING_DATA;
+            out->status = DEKOPHONY_FRAME_STATUS_TRAILING_DATA;
         }
     }
 
     for (std::uint32_t obj = 0; obj < n_objects; ++obj) {
-        const joc_object_params& info = out->objects[obj];
+        const dekophony_object_params& info = out->objects[obj];
         if (info.present == 0u) {
             continue;
         }
         out->present_mask |= 1u << obj;
 
         const std::int64_t nquant = (info.quant_idx == 0u) ? 96 : 192;
-        std::int64_t q[JOC_MAX_DPOINTS][JOC_MAX_CORE_CHANNELS][JOC_MAX_PARAMETER_BANDS] = {};
+        std::int64_t q[DEKOPHONY_MAX_DPOINTS][DEKOPHONY_MAX_CORE_CHANNELS][DEKOPHONY_MAX_PARAMETER_BANDS] = {};
         ObjectSymbols* symbol = &capture.objects[obj];
 
         for (std::uint32_t dp = 0; dp < info.n_dpoints; ++dp) {
@@ -466,10 +466,10 @@ Status parse_id14(const std::uint8_t* payload, std::size_t payload_size, joc_fra
     return Status::success();
 }
 
-Status parse_eac3_frame(const std::uint8_t* frame, std::size_t frame_size, joc_frame_params* out,
+Status parse_eac3_frame(const std::uint8_t* frame, std::size_t frame_size, dekophony_frame_params* out,
                         emdf::Container* container, FrameSymbols* symbols) {
     if (frame == nullptr || out == nullptr) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kJoc, "null frame or output");
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kJoc, "null frame or output");
     }
     emdf::Container local;
     const Status status = find_joc_emdf(frame, frame_size, &local);
@@ -483,11 +483,11 @@ Status parse_eac3_frame(const std::uint8_t* frame, std::size_t frame_size, joc_f
 }
 
 Status parse_joc_container(const std::uint8_t* frame, std::size_t frame_size,
-                           const emdf::Container& container, joc_frame_params* out,
+                           const emdf::Container& container, dekophony_frame_params* out,
                            FrameSymbols* symbols) {
     const emdf::Payload* payload = container.find(kIdJoc);
     if (payload == nullptr) {
-        return Status::fail(JOC_ERR_EMDF_TRANSPORT, stage::kEmdf,
+        return Status::fail(DEKOPHONY_ERR_EMDF_TRANSPORT, stage::kEmdf,
                             "EMDF container has no ID14 (JOC) payload");
     }
     std::vector<std::uint8_t> bytes;
@@ -502,18 +502,18 @@ Status parse_joc_container(const std::uint8_t* frame, std::size_t frame_size,
     // A metadata scan rejects an unsupported downmix configuration outright: the
     // core channel count decides how every later frame is expanded, so this is a
     // variant error rather than a per-frame status.
-    if (out->status == JOC_FRAME_STATUS_UNSUPPORTED_DMX) {
+    if (out->status == DEKOPHONY_FRAME_STATUS_UNSUPPORTED_DMX) {
         const std::string message =
             "downmix_config_unsupported: ID14 declares joc_dmx_config_idx=" +
             std::to_string(out->dmx_config_idx) + " (legal values are 0..4)";
-        return Status::fail(JOC_ERR_JOC_UNSUPPORTED_VARIANT, stage::kJoc, message);
+        return Status::fail(DEKOPHONY_ERR_JOC_UNSUPPORTED_VARIANT, stage::kJoc, message);
     }
     return Status::success();
 }
 
 Status check_id14_padding(const std::uint8_t* payload, std::size_t payload_size,
                           std::uint32_t* out_trailing_bits) {
-    joc_frame_params params;
+    dekophony_frame_params params;
     FrameSymbols symbols;
     const Status status = parse_id14(payload, payload_size, &params, &symbols);
     if (!status.ok()) {
@@ -522,48 +522,48 @@ Status check_id14_padding(const std::uint8_t* payload, std::size_t payload_size,
     // The statuses that stop the parse early leave the payload without a
     // joc_data end position, so they keep reporting the failure they reported
     // before the frame-status split.
-    if (params.status == JOC_FRAME_STATUS_UNSUPPORTED_DMX) {
-        return Status::fail(JOC_ERR_JOC_UNSUPPORTED_VARIANT, stage::kJoc,
+    if (params.status == DEKOPHONY_FRAME_STATUS_UNSUPPORTED_DMX) {
+        return Status::fail(DEKOPHONY_ERR_JOC_UNSUPPORTED_VARIANT, stage::kJoc,
                             "downmix_config_unsupported: joc_dmx_config_idx outside 0..4");
     }
-    if (params.status == JOC_FRAME_STATUS_BAD_PARAMETER_BAND) {
-        return Status::fail(JOC_ERR_JOC_SYNTAX, stage::kJoc,
+    if (params.status == DEKOPHONY_FRAME_STATUS_BAD_PARAMETER_BAND) {
+        return Status::fail(DEKOPHONY_ERR_JOC_SYNTAX, stage::kJoc,
                             "unknown JOC num_bands index stops the payload");
     }
-    if (params.status == JOC_FRAME_STATUS_TRUNCATED) {
-        return Status::fail(JOC_ERR_BITSTREAM_TRUNCATED, stage::kJoc,
+    if (params.status == DEKOPHONY_FRAME_STATUS_TRUNCATED) {
+        return Status::fail(DEKOPHONY_ERR_BITSTREAM_TRUNCATED, stage::kJoc,
                             "the ID14 payload ends before its joc_data is complete");
     }
     if (out_trailing_bits != nullptr) {
         *out_trailing_bits = params.trailing_bits;
     }
     if (params.trailing_bits > 7u) {
-        return Status::fail(JOC_ERR_BITSTREAM_PADDING, stage::kJoc,
+        return Status::fail(DEKOPHONY_ERR_BITSTREAM_PADDING, stage::kJoc,
                             "more than 7 bits left after joc_data (" +
                                 std::to_string(params.trailing_bits) + ")");
     }
     for (std::size_t bit = params.data_end_bits; bit < payload_size * 8u; ++bit) {
         if (((payload[bit >> 3] >> (7u - (bit & 7u))) & 1u) != 0u) {
-            return Status::fail(JOC_ERR_BITSTREAM_PADDING, stage::kJoc,
+            return Status::fail(DEKOPHONY_ERR_BITSTREAM_PADDING, stage::kJoc,
                                 "non-zero trailing padding bit at " + std::to_string(bit));
         }
     }
     return Status::success();
 }
 
-void make_silent_frame_params(joc_frame_params* out) {
+void make_silent_frame_params(dekophony_frame_params* out) {
     if (out == nullptr) {
         return;
     }
     std::memset(out, 0, sizeof(*out));
-    out->struct_size = sizeof(joc_frame_params);
-    out->struct_version = JOC_FRAME_PARAMS_VERSION;
+    out->struct_size = sizeof(dekophony_frame_params);
+    out->struct_version = DEKOPHONY_FRAME_PARAMS_VERSION;
     out->dmx_config_idx = 0u;
-    out->n_channels = static_cast<std::uint8_t>(JOC_CORE_CHANNELS);
-    out->n_objects = static_cast<std::uint8_t>(JOC_MAX_OBJECTS);
-    out->present_mask = (1u << JOC_MAX_OBJECTS) - 1u;
+    out->n_channels = static_cast<std::uint8_t>(DEKOPHONY_CORE_CHANNELS);
+    out->n_objects = static_cast<std::uint8_t>(DEKOPHONY_MAX_OBJECTS);
+    out->present_mask = (1u << DEKOPHONY_MAX_OBJECTS) - 1u;
     out->clipgain = 1.0;
-    for (unsigned object = 0; object < JOC_MAX_OBJECTS; ++object) {
+    for (unsigned object = 0; object < DEKOPHONY_MAX_OBJECTS; ++object) {
         out->objects[object].present = 1u;
         out->objects[object].num_bands_idx = 0u;  // one parameter band
         out->objects[object].n_bands = 1u;
@@ -637,7 +637,7 @@ Status variant_error(const char* stage_name, const char* name, const std::string
     if (error != nullptr) {
         *error = text;
     }
-    return Status::fail(JOC_ERR_JOC_UNSUPPORTED_VARIANT, stage_name, text);
+    return Status::fail(DEKOPHONY_ERR_JOC_UNSUPPORTED_VARIANT, stage_name, text);
 }
 
 std::string position_name(Position position) {
@@ -835,7 +835,7 @@ Status compute_bed_plan(const eac3::Frame* core_frame, bool has_core, bool has_d
                         bool has_chanmap, std::uint16_t chanmap, std::uint8_t dmx_config_idx,
                         BedPlan* out) {
     if (out == nullptr) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kJoc, "null bed plan");
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kJoc, "null bed plan");
     }
     const std::int16_t core_channels = num_channels_for_config(dmx_config_idx);
     if (core_channels < 0) {
@@ -927,7 +927,7 @@ Status compute_bed_plan(const eac3::Frame* core_frame, bool has_core, bool has_d
 
 Status compute_bed_plan_for_config(std::uint8_t dmx_config_idx, BedPlan* out) {
     if (out == nullptr) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kJoc, "null bed plan");
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kJoc, "null bed plan");
     }
     const std::int16_t core_channels = num_channels_for_config(dmx_config_idx);
     if (core_channels < 0) {
@@ -980,7 +980,7 @@ Status compute_bed_plan_for_config(std::uint8_t dmx_config_idx, BedPlan* out) {
     return Status::success();
 }
 
-Status check_cross_layer(const joc_frame_params& params, const eac3::Frame* core_frame,
+Status check_cross_layer(const dekophony_frame_params& params, const eac3::Frame* core_frame,
                          bool has_core, bool has_dependent, bool has_chanmap,
                          std::uint16_t chanmap,
                          const std::vector<oamd::BedAssignment>* bed_assignments,
@@ -997,7 +997,7 @@ Status check_cross_layer(const joc_frame_params& params, const eac3::Frame* core
                                  " has no mapping in this implementation",
                              error);
     }
-    if (core_channels != JOC_CORE_CHANNELS && core_channels != JOC_MAX_CORE_CHANNELS) {
+    if (core_channels != DEKOPHONY_CORE_CHANNELS && core_channels != DEKOPHONY_MAX_CORE_CHANNELS) {
         return variant_error("joc", "unsupported_configuration",
                              "unsupported JOC core channel count " +
                                  std::to_string(core_channels),
@@ -1012,7 +1012,7 @@ Status check_cross_layer(const joc_frame_params& params, const eac3::Frame* core
         }
     }
 
-    if (core_channels == JOC_MAX_CORE_CHANNELS) {
+    if (core_channels == DEKOPHONY_MAX_CORE_CHANNELS) {
         if (!has_core || !has_chanmap) {
             return variant_error(
                 "eac3", "core_extension_pair",

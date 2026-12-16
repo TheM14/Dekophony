@@ -279,7 +279,7 @@ void test_legacy_view() {
     const dekophony::Status legacy_status =
         dekophony::oamd::parse_id11(multiblock.data(), multiblock.size(), &legacy);
     check(!legacy_status.ok() &&
-              legacy_status.code() == JOC_ERR_OAMD_UNSUPPORTED_VARIANT,
+              legacy_status.code() == DEKOPHONY_ERR_OAMD_UNSUPPORTED_VARIANT,
           "legacy rejects multiple blocks");
 
     const char* many_objects_hex =
@@ -288,7 +288,7 @@ void test_legacy_view() {
     const std::vector<std::uint8_t> many_objects = from_hex(many_objects_hex);
     const dekophony::Status many_legacy =
         dekophony::oamd::parse_id11(many_objects.data(), many_objects.size(), &legacy);
-    check(!many_legacy.ok() && many_legacy.code() == JOC_ERR_OAMD_UNSUPPORTED_VARIANT,
+    check(!many_legacy.ok() && many_legacy.code() == DEKOPHONY_ERR_OAMD_UNSUPPORTED_VARIANT,
           "legacy rejects more than 16 objects");
     dekophony::oamd::OamdUpdate many;
     check(dekophony::oamd::parse_id11_state(many_objects.data(), many_objects.size(), &many).ok(),

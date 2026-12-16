@@ -30,7 +30,7 @@ constexpr std::uint64_t kUndefinedAddress = 0xFFFFFFFFFFFFFFFFull;
 constexpr std::uint64_t kMaxReadSize = 1ull << 32;  // a dataset larger than this is refused
 constexpr int kMaxNesting = 32;
 
-Status fail(joc_error code, const std::string& message) {
+Status fail(dekophony_error code, const std::string& message) {
     return Status::fail(code, stage::kRender, message);
 }
 
@@ -137,26 +137,26 @@ struct Hdf5File::Impl {
 
     Status read_at(std::uint64_t offset, std::uint64_t size, std::vector<std::uint8_t>* out) const {
         if (out == nullptr) {
-            return fail(JOC_ERR_INVALID_ARGUMENT, "HDF5 read without a destination buffer");
+            return fail(DEKOPHONY_ERR_INVALID_ARGUMENT, "HDF5 read without a destination buffer");
         }
         out->clear();
         if (size == 0) {
             return Status::success();
         }
         if (offset > file_size || size > file_size - offset) {
-            return fail(JOC_ERR_INPUT_FORMAT, "HDF5 structure runs past the end of " + file_path +
+            return fail(DEKOPHONY_ERR_INPUT_FORMAT, "HDF5 structure runs past the end of " + file_path +
                                                   " (offset " + std::to_string(offset) + ", size " +
                                                   std::to_string(size) + ")");
         }
         stream.clear();
         stream.seekg(static_cast<std::streamoff>(offset), std::ios::beg);
         if (!stream.good()) {
-            return fail(JOC_ERR_IO, "cannot seek in " + file_path);
+            return fail(DEKOPHONY_ERR_IO, "cannot seek in " + file_path);
         }
         out->resize(static_cast<std::size_t>(size));
         stream.read(reinterpret_cast<char*>(out->data()), static_cast<std::streamsize>(size));
         if (stream.gcount() != static_cast<std::streamsize>(size)) {
-            return fail(JOC_ERR_IO, "short read in " + file_path);
+            return fail(DEKOPHONY_ERR_IO, "short read in " + file_path);
         }
         return Status::success();
     }
@@ -185,7 +185,7 @@ struct Hdf5File::Impl {
             }
             const std::uint64_t body = position + header_size;
             if (body + body_size > size) {
-                return fail(JOC_ERR_INPUT_FORMAT, 
+                return fail(DEKOPHONY_ERR_INPUT_FORMAT,
                             "HDF5 object header message overruns its chunk in " + file_path);
             }
             if (type == kMsgNil) {
@@ -197,11 +197,11 @@ struct Hdf5File::Impl {
             }
             if (type == kMsgContinuation) {
                 if (depth >= kMaxNesting) {
-                    return fail(JOC_ERR_INPUT_FORMAT, 
+                    return fail(DEKOPHONY_ERR_INPUT_FORMAT,
                                 "HDF5 object header continuation nesting in " + file_path);
                 }
                 if (body_size < offset_size + length_size) {
-                    return fail(JOC_ERR_INPUT_FORMAT, 
+                    return fail(DEKOPHONY_ERR_INPUT_FORMAT,
                                 "malformed HDF5 continuation message in " + file_path);
                 }
                 const std::uint64_t next = read_le(data + body, offset_size);
@@ -248,10 +248,10 @@ struct Hdf5File::Impl {
             return status;
         }
         if (std::memcmp(prefix.data(), "OHDR", 4) != 0) {
-            return fail(JOC_ERR_INPUT_FORMAT, "HDF5 object header signature missing in " + file_path);
+            return fail(DEKOPHONY_ERR_INPUT_FORMAT, "HDF5 object header signature missing in " + file_path);
         }
         if (prefix[4] != 2u) {
-            return fail(JOC_ERR_NOT_SUPPORTED,
+            return fail(DEKOPHONY_ERR_NOT_SUPPORTED,
                         "HDF5 object header version " + std::to_string(prefix[4]) +
                             " is not supported");
         }
@@ -291,7 +291,7 @@ struct Hdf5File::Impl {
 
     Status parse_datatype(const std::uint8_t* data, std::size_t size, Hdf5TypeInfo* out) const {
         if (size < 8u) {
-            return fail(JOC_ERR_INPUT_FORMAT, "truncated HDF5 datatype message in " + file_path);
+            return fail(DEKOPHONY_ERR_INPUT_FORMAT, "truncated HDF5 datatype message in " + file_path);
         }
         const std::uint8_t version_class = data[0];
         const std::uint8_t datatype_class = static_cast<std::uint8_t>(version_class & 0x0Fu);
@@ -309,7 +309,7 @@ struct Hdf5File::Impl {
                     case 4: info.type = info.is_signed ? Hdf5Type::Int32 : Hdf5Type::UInt32; break;
                     case 8: info.type = info.is_signed ? Hdf5Type::Int64 : Hdf5Type::UInt64; break;
                     default:
-                        return fail(JOC_ERR_NOT_SUPPORTED,
+                        return fail(DEKOPHONY_ERR_NOT_SUPPORTED,
                                     "HDF5 integer of " + std::to_string(element_size) +
                                         " bytes is not supported");
                 }
@@ -320,7 +320,7 @@ struct Hdf5File::Impl {
                 } else if (element_size == 8u) {
                     info.type = Hdf5Type::Float64;
                 } else {
-                    return fail(JOC_ERR_NOT_SUPPORTED,
+                    return fail(DEKOPHONY_ERR_NOT_SUPPORTED,
                                 "HDF5 float of " + std::to_string(element_size) +
                                     " bytes is not supported");
                 }
@@ -329,7 +329,7 @@ struct Hdf5File::Impl {
                 info.type = Hdf5Type::String;
                 break;
             default:
-                return fail(JOC_ERR_NOT_SUPPORTED,
+                return fail(DEKOPHONY_ERR_NOT_SUPPORTED,
                             "HDF5 datatype class " + std::to_string(datatype_class) +
                                 " (compound, variable length or reference) is not supported");
         }
@@ -340,13 +340,13 @@ struct Hdf5File::Impl {
     Status parse_dataspace(const std::uint8_t* data, std::size_t size,
                            std::vector<std::uint64_t>* out) const {
         if (size < 4u) {
-            return fail(JOC_ERR_INPUT_FORMAT, "truncated HDF5 dataspace message in " + file_path);
+            return fail(DEKOPHONY_ERR_INPUT_FORMAT, "truncated HDF5 dataspace message in " + file_path);
         }
         const std::uint8_t version = data[0];
         const std::uint8_t rank = data[1];
         const std::uint8_t flags = data[2];
         if (version != 1u && version != 2u) {
-            return fail(JOC_ERR_NOT_SUPPORTED,
+            return fail(DEKOPHONY_ERR_NOT_SUPPORTED,
                         "HDF5 dataspace version " + std::to_string(version) + " is not supported");
         }
         // Version 1 aligns the dimension sizes on an eight byte boundary, so its
@@ -354,7 +354,7 @@ struct Hdf5File::Impl {
         const std::uint64_t start = (version == 1u) ? 8u : 4u;
         const std::uint64_t needed = start + static_cast<std::uint64_t>(rank) * length_size;
         if (needed > size) {
-            return fail(JOC_ERR_INPUT_FORMAT, "truncated HDF5 dataspace dimensions in " + file_path);
+            return fail(DEKOPHONY_ERR_INPUT_FORMAT, "truncated HDF5 dataspace dimensions in " + file_path);
         }
         std::vector<std::uint64_t> shape;
         shape.reserve(rank);
@@ -369,7 +369,7 @@ struct Hdf5File::Impl {
 
     Status parse_layout(const std::uint8_t* data, std::size_t size, Layout* out) const {
         if (size < 2u) {
-            return fail(JOC_ERR_INPUT_FORMAT, "truncated HDF5 data layout message in " + file_path);
+            return fail(DEKOPHONY_ERR_INPUT_FORMAT, "truncated HDF5 data layout message in " + file_path);
         }
         const std::uint8_t version = data[0];
         const std::uint8_t storage_class = data[1];
@@ -377,7 +377,7 @@ struct Hdf5File::Impl {
             switch (storage_class) {
                 case 0: {  // compact: the data follows the two byte size field
                     if (size < 4u) {
-                        return fail(JOC_ERR_INPUT_FORMAT, 
+                        return fail(DEKOPHONY_ERR_INPUT_FORMAT,
                                     "truncated HDF5 compact layout in " + file_path);
                     }
                     out->compact = true;
@@ -387,7 +387,7 @@ struct Hdf5File::Impl {
                 }
                 case 1: {  // contiguous: address then allocated size
                     if (size < 2u + offset_size + length_size) {
-                        return fail(JOC_ERR_INPUT_FORMAT, 
+                        return fail(DEKOPHONY_ERR_INPUT_FORMAT,
                                     "truncated HDF5 contiguous layout in " + file_path);
                     }
                     out->compact = false;
@@ -396,9 +396,9 @@ struct Hdf5File::Impl {
                     return Status::success();
                 }
                 case 2:
-                    return fail(JOC_ERR_NOT_SUPPORTED, "chunked datasets are not supported");
+                    return fail(DEKOPHONY_ERR_NOT_SUPPORTED, "chunked datasets are not supported");
                 default:
-                    return fail(JOC_ERR_NOT_SUPPORTED,
+                    return fail(DEKOPHONY_ERR_NOT_SUPPORTED,
                                 "HDF5 data layout class " + std::to_string(storage_class) +
                                     " is not supported");
             }
@@ -407,7 +407,7 @@ struct Hdf5File::Impl {
             // The older layouts only describe contiguous storage in a form this
             // reader can follow.
             if (storage_class != 1u || size < 2u + offset_size) {
-                return fail(JOC_ERR_NOT_SUPPORTED,
+                return fail(DEKOPHONY_ERR_NOT_SUPPORTED,
                             "HDF5 data layout version " + std::to_string(version) +
                                 " is not supported");
             }
@@ -416,7 +416,7 @@ struct Hdf5File::Impl {
             out->size = 0;  // derived from the dataspace and datatype
             return Status::success();
         }
-        return fail(JOC_ERR_NOT_SUPPORTED,
+        return fail(DEKOPHONY_ERR_NOT_SUPPORTED,
                     "HDF5 data layout version " + std::to_string(version) + " is not supported");
     }
 
@@ -429,12 +429,12 @@ struct Hdf5File::Impl {
             return status;
         }
         if (std::memcmp(data.data(), "FRHP", 4) != 0) {
-            return fail(JOC_ERR_INPUT_FORMAT, "HDF5 fractal heap header missing in " + file_path);
+            return fail(DEKOPHONY_ERR_INPUT_FORMAT, "HDF5 fractal heap header missing in " + file_path);
         }
         std::size_t position = 4;
         const std::uint8_t version = data[position++];
         if (version != 0u) {
-            return fail(JOC_ERR_NOT_SUPPORTED,
+            return fail(DEKOPHONY_ERR_NOT_SUPPORTED,
                         "HDF5 fractal heap version " + std::to_string(version) + " is not supported");
         }
         out->id_length = read_le(data.data() + position, 2);
@@ -442,7 +442,7 @@ struct Hdf5File::Impl {
         const std::uint64_t filter_length = read_le(data.data() + position, 2);
         position += 2;
         if (filter_length != 0u) {
-            return fail(JOC_ERR_NOT_SUPPORTED, "filtered HDF5 fractal heaps are not supported");
+            return fail(DEKOPHONY_ERR_NOT_SUPPORTED, "filtered HDF5 fractal heaps are not supported");
         }
         position += 1;  // flags
         out->max_object = static_cast<std::uint32_t>(read_le(data.data() + position, 4));
@@ -479,7 +479,7 @@ struct Hdf5File::Impl {
             out->offset_width = 1;
         }
         if (out->id_length == 0u || out->start_block == 0u) {
-            return fail(JOC_ERR_INPUT_FORMAT, "malformed HDF5 fractal heap header in " + file_path);
+            return fail(DEKOPHONY_ERR_INPUT_FORMAT, "malformed HDF5 fractal heap header in " + file_path);
         }
         return Status::success();
     }
@@ -601,15 +601,15 @@ struct Hdf5File::Impl {
             return status;
         }
         if (std::memcmp(prefix.data(), "FHDB", 4) != 0) {
-            return fail(JOC_ERR_INPUT_FORMAT, "HDF5 fractal heap direct block missing in " + file_path);
+            return fail(DEKOPHONY_ERR_INPUT_FORMAT, "HDF5 fractal heap direct block missing in " + file_path);
         }
         if (prefix[4] != 0u) {
-            return fail(JOC_ERR_NOT_SUPPORTED, "unsupported HDF5 fractal heap block version");
+            return fail(DEKOPHONY_ERR_NOT_SUPPORTED, "unsupported HDF5 fractal heap block version");
         }
         const std::uint64_t block_size =
             std::min<std::uint64_t>(heap.start_block << row, heap.max_direct_block);
         if (block_size == 0u || address + block_size < address) {
-            return fail(JOC_ERR_INPUT_FORMAT, "malformed HDF5 fractal heap block in " + file_path);
+            return fail(DEKOPHONY_ERR_INPUT_FORMAT, "malformed HDF5 fractal heap block in " + file_path);
         }
         const std::uint64_t end =
             std::min<std::uint64_t>(address + block_size, file_size);
@@ -649,7 +649,7 @@ struct Hdf5File::Impl {
             return Status::success();
         }
         if (std::memcmp(signature.data(), "FHIB", 4) != 0) {
-            return fail(JOC_ERR_INPUT_FORMAT, "unknown HDF5 fractal heap block in " + file_path);
+            return fail(DEKOPHONY_ERR_INPUT_FORMAT, "unknown HDF5 fractal heap block in " + file_path);
         }
         // Indirect block: version, heap header address, block offset, then one
         // address per child block, two per row more than the row above.
@@ -689,7 +689,7 @@ struct Hdf5File::Impl {
             return status;
         }
         if (heap.huge_count != 0u) {
-            return fail(JOC_ERR_NOT_SUPPORTED,
+            return fail(DEKOPHONY_ERR_NOT_SUPPORTED,
                         "HDF5 heap object is stored as a huge object and is not supported");
         }
         std::vector<std::pair<std::uint64_t, int>> blocks;
@@ -708,14 +708,14 @@ struct Hdf5File::Impl {
 
     Status parse_link(const std::uint8_t* data, std::size_t size, LinkEntry* out) const {
         if (size < 2u || data[0] != 1u) {
-            return fail(JOC_ERR_INPUT_FORMAT, "malformed HDF5 link message in " + file_path);
+            return fail(DEKOPHONY_ERR_INPUT_FORMAT, "malformed HDF5 link message in " + file_path);
         }
         const std::uint8_t flags = data[1];
         std::uint64_t position = 2;
         std::uint8_t link_type = 0;
         if ((flags & 0x08u) != 0u) {
             if (position + 1u > size) {
-                return fail(JOC_ERR_INPUT_FORMAT, "truncated HDF5 link message in " + file_path);
+                return fail(DEKOPHONY_ERR_INPUT_FORMAT, "truncated HDF5 link message in " + file_path);
             }
             link_type = data[position];
             position += 1;
@@ -728,18 +728,18 @@ struct Hdf5File::Impl {
         }
         const std::uint64_t name_size_field = 1ull << (flags & 0x03u);
         if (position + name_size_field > size) {
-            return fail(JOC_ERR_INPUT_FORMAT, "truncated HDF5 link name in " + file_path);
+            return fail(DEKOPHONY_ERR_INPUT_FORMAT, "truncated HDF5 link name in " + file_path);
         }
         const std::uint64_t name_length = read_le(data + position, name_size_field);
         position += name_size_field;
         if (position + name_length + offset_size > size) {
-            return fail(JOC_ERR_INPUT_FORMAT, "truncated HDF5 link message in " + file_path);
+            return fail(DEKOPHONY_ERR_INPUT_FORMAT, "truncated HDF5 link message in " + file_path);
         }
         const std::string name(reinterpret_cast<const char*>(data + position),
                                static_cast<std::size_t>(name_length));
         position += name_length;
         if (link_type != 0u) {
-            return fail(JOC_ERR_NOT_SUPPORTED,
+            return fail(DEKOPHONY_ERR_NOT_SUPPORTED,
                         std::string(link_type == 1u ? "soft" : "external") +
                             " HDF5 link '" + name + "' is not supported");
         }
@@ -785,7 +785,7 @@ struct Hdf5File::Impl {
                     return status;
                 }
                 if (body.size() < 2u) {
-                    return fail(JOC_ERR_INPUT_FORMAT, 
+                    return fail(DEKOPHONY_ERR_INPUT_FORMAT,
                                 "malformed HDF5 link info message in " + file_path);
                 }
                 const std::uint8_t flags = body[1];
@@ -794,7 +794,7 @@ struct Hdf5File::Impl {
                     position += static_cast<std::size_t>(length_size);  // maximum creation index
                 }
                 if (position + offset_size > body.size()) {
-                    return fail(JOC_ERR_INPUT_FORMAT, 
+                    return fail(DEKOPHONY_ERR_INPUT_FORMAT,
                                 "malformed HDF5 link info message in " + file_path);
                 }
                 const std::uint64_t heap_address = read_le(body.data() + position, offset_size);
@@ -846,7 +846,7 @@ struct Hdf5File::Impl {
             const std::string component =
                 path.substr(start, slash == std::string::npos ? std::string::npos : slash - start);
             if (component.empty()) {
-                return fail(JOC_ERR_INVALID_ARGUMENT, "empty link name in HDF5 path " + path);
+                return fail(DEKOPHONY_ERR_INVALID_ARGUMENT, "empty link name in HDF5 path " + path);
             }
             std::vector<LinkEntry> entries;
             const Status status = links_of(prefix, &entries);
@@ -861,7 +861,7 @@ struct Hdf5File::Impl {
                 }
             }
             if (found == nullptr) {
-                return fail(JOC_ERR_INPUT_FORMAT, "HDF5 object not found: " + path);
+                return fail(DEKOPHONY_ERR_INPUT_FORMAT, "HDF5 object not found: " + path);
             }
             current = found->address;
             if (slash == std::string::npos) {
@@ -896,13 +896,13 @@ struct Hdf5File::Impl {
                     return status;
                 }
                 if (body.size() < 8u || body[0] < 1u || body[0] > 3u) {
-                    return fail(JOC_ERR_INPUT_FORMAT, 
+                    return fail(DEKOPHONY_ERR_INPUT_FORMAT,
                                 "malformed HDF5 attribute message in " + file_path);
                 }
                 const std::uint64_t name_size = read_le(body.data() + 2, 2);
                 const std::uint64_t name_offset = (body[0] == 3u) ? 9u : 8u;
                 if (name_size == 0u || name_offset + name_size > message.size) {
-                    return fail(JOC_ERR_INPUT_FORMAT, "malformed HDF5 attribute name in " + file_path);
+                    return fail(DEKOPHONY_ERR_INPUT_FORMAT, "malformed HDF5 attribute name in " + file_path);
                 }
                 std::vector<std::uint8_t> name;
                 status = read_at(message.body + name_offset, name_size, &name);
@@ -921,7 +921,7 @@ struct Hdf5File::Impl {
                     return status;
                 }
                 if (body.size() < 2u) {
-                    return fail(JOC_ERR_INPUT_FORMAT, 
+                    return fail(DEKOPHONY_ERR_INPUT_FORMAT,
                                 "malformed HDF5 attribute info message in " + file_path);
                 }
                 const std::uint8_t flags = body[1];
@@ -930,7 +930,7 @@ struct Hdf5File::Impl {
                     position += 2;  // maximum creation index
                 }
                 if (position + offset_size > body.size()) {
-                    return fail(JOC_ERR_INPUT_FORMAT, 
+                    return fail(DEKOPHONY_ERR_INPUT_FORMAT,
                                 "malformed HDF5 attribute info message in " + file_path);
                 }
                 const std::uint64_t heap_address = read_le(body.data() + position, offset_size);
@@ -950,13 +950,13 @@ struct Hdf5File::Impl {
                         return status;
                     }
                     if (head.size() < 8u || head[0] < 1u || head[0] > 3u) {
-                        return fail(JOC_ERR_INPUT_FORMAT,
+                        return fail(DEKOPHONY_ERR_INPUT_FORMAT,
                                     "malformed HDF5 attribute in the dense storage of " + file_path);
                     }
                     const std::uint64_t name_size = read_le(head.data() + 2, 2);
                     const std::uint64_t name_offset = (head[0] == 3u) ? 9u : 8u;
                     if (name_size == 0u || name_offset + name_size > object.size) {
-                        return fail(JOC_ERR_INPUT_FORMAT, 
+                        return fail(DEKOPHONY_ERR_INPUT_FORMAT,
                                     "malformed HDF5 attribute name in " + file_path);
                     }
                     std::vector<std::uint8_t> name;
@@ -979,7 +979,7 @@ struct Hdf5File::Impl {
     Status decode_attribute(std::uint64_t body_offset, std::uint64_t body_size,
                             Hdf5Attribute* out) const {
         if (body_size > kMaxReadSize) {
-            return fail(JOC_ERR_NOT_SUPPORTED, "HDF5 attribute is too large to read");
+            return fail(DEKOPHONY_ERR_NOT_SUPPORTED, "HDF5 attribute is too large to read");
         }
         std::vector<std::uint8_t> body;
         Status status = read_at(body_offset, body_size, &body);
@@ -987,7 +987,7 @@ struct Hdf5File::Impl {
             return status;
         }
         if (body.size() < 8u || body[0] < 1u || body[0] > 3u) {
-            return fail(JOC_ERR_INPUT_FORMAT, "malformed HDF5 attribute message in " + file_path);
+            return fail(DEKOPHONY_ERR_INPUT_FORMAT, "malformed HDF5 attribute message in " + file_path);
         }
         const std::uint8_t version = body[0];
         const std::uint64_t name_size = read_le(body.data() + 2, 2);
@@ -1000,7 +1000,7 @@ struct Hdf5File::Impl {
         const std::uint64_t data_offset = dataspace_offset + align_to_8(dataspace_size);
         if (name_size == 0u || datatype_size < 8u || dataspace_size < 4u ||
             data_offset > body.size()) {
-            return fail(JOC_ERR_INPUT_FORMAT, "malformed HDF5 attribute message in " + file_path);
+            return fail(DEKOPHONY_ERR_INPUT_FORMAT, "malformed HDF5 attribute message in " + file_path);
         }
         Hdf5Attribute attribute;
         status = parse_datatype(body.data() + datatype_offset,
@@ -1019,7 +1019,7 @@ struct Hdf5File::Impl {
         }
         const std::uint64_t bytes = count * attribute.type.size;
         if (bytes > body.size() - data_offset) {
-            return fail(JOC_ERR_INPUT_FORMAT, "truncated HDF5 attribute data in " + file_path);
+            return fail(DEKOPHONY_ERR_INPUT_FORMAT, "truncated HDF5 attribute data in " + file_path);
         }
         attribute.raw.assign(body.begin() + static_cast<std::ptrdiff_t>(data_offset),
                              body.begin() + static_cast<std::ptrdiff_t>(data_offset + bytes));
@@ -1080,10 +1080,10 @@ struct Hdf5File::Impl {
             }
         }
         if (!have_dataspace || !have_datatype) {
-            return fail(JOC_ERR_INPUT_FORMAT, "HDF5 object is not a dataset: " + path);
+            return fail(DEKOPHONY_ERR_INPUT_FORMAT, "HDF5 object is not a dataset: " + path);
         }
         if (!have_layout) {
-            return fail(JOC_ERR_INPUT_FORMAT, "HDF5 dataset has no data layout message: " + path);
+            return fail(DEKOPHONY_ERR_INPUT_FORMAT, "HDF5 dataset has no data layout message: " + path);
         }
         return Status::success();
     }
@@ -1099,7 +1099,7 @@ struct Hdf5File::Impl {
         const std::uint64_t count = info->element_count();
         if (count > kMaxReadSize || info->type.size == 0u ||
             (count != 0u && info->type.size > kMaxReadSize / count)) {
-            return fail(JOC_ERR_NOT_SUPPORTED, "HDF5 dataset is too large to read: " + path);
+            return fail(DEKOPHONY_ERR_NOT_SUPPORTED, "HDF5 dataset is too large to read: " + path);
         }
         const std::uint64_t bytes = count * info->type.size;
         std::vector<std::uint8_t> data;
@@ -1110,15 +1110,15 @@ struct Hdf5File::Impl {
         }
         if (layout.compact) {
             if (layout.size < bytes) {
-                return fail(JOC_ERR_INPUT_FORMAT, "truncated compact HDF5 dataset: " + path);
+                return fail(DEKOPHONY_ERR_INPUT_FORMAT, "truncated compact HDF5 dataset: " + path);
             }
             status = read_at(layout.inline_offset, bytes, &data);
         } else {
             if (layout.address == kUndefinedAddress) {
-                return fail(JOC_ERR_INPUT_FORMAT, "HDF5 dataset storage is not allocated: " + path);
+                return fail(DEKOPHONY_ERR_INPUT_FORMAT, "HDF5 dataset storage is not allocated: " + path);
             }
             if (layout.size != 0u && layout.size < bytes) {
-                return fail(JOC_ERR_INPUT_FORMAT,
+                return fail(DEKOPHONY_ERR_INPUT_FORMAT,
                             "HDF5 dataset storage is shorter than its shape: " + path);
             }
             status = read_at(layout.address, bytes, &data);
@@ -1144,19 +1144,19 @@ Hdf5File& Hdf5File::operator=(Hdf5File&&) noexcept = default;
 
 Status Hdf5File::open(const std::string& path) {
     if (impl_ == nullptr) {
-        return fail(JOC_ERR_STATE, "HDF5 reader is not constructed");
+        return fail(DEKOPHONY_ERR_STATE, "HDF5 reader is not constructed");
     }
     if (!fs_utf8::exists(path)) {
-        return fail(JOC_ERR_INPUT_NOT_FOUND, "HDF5 file not found: " + path);
+        return fail(DEKOPHONY_ERR_INPUT_NOT_FOUND, "HDF5 file not found: " + path);
     }
     std::error_code error;
     const std::uintmax_t size = fs_utf8::file_size(path, error);
     if (error) {
-        return fail(JOC_ERR_IO, "cannot query the size of " + path);
+        return fail(DEKOPHONY_ERR_IO, "cannot query the size of " + path);
     }
     impl_->stream = fs_utf8::open_input(path);
     if (!impl_->stream.good()) {
-        return fail(JOC_ERR_IO, "cannot open " + path);
+        return fail(DEKOPHONY_ERR_IO, "cannot open " + path);
     }
     impl_->file_path = path;
     impl_->file_size = static_cast<std::uint64_t>(size);
@@ -1172,7 +1172,7 @@ Status Hdf5File::open(const std::string& path) {
     }
     static const std::uint8_t kMagic[8] = {0x89u, 'H', 'D', 'F', '\r', '\n', 0x1Au, '\n'};
     if (std::memcmp(signature.data(), kMagic, 8) != 0) {
-        return fail(JOC_ERR_INPUT_FORMAT, "not an HDF5 file: " + path);
+        return fail(DEKOPHONY_ERR_INPUT_FORMAT, "not an HDF5 file: " + path);
     }
     std::vector<std::uint8_t> superblock;
     status = impl_->read_at(0, 64, &superblock);
@@ -1181,14 +1181,14 @@ Status Hdf5File::open(const std::string& path) {
     }
     const std::uint8_t version = superblock[8];
     if (version > 1u) {
-        return fail(JOC_ERR_NOT_SUPPORTED,
+        return fail(DEKOPHONY_ERR_NOT_SUPPORTED,
                     "HDF5 superblock version " + std::to_string(version) + " is not supported");
     }
     impl_->offset_size = superblock[13];
     impl_->length_size = superblock[14];
     if (impl_->offset_size == 0u || impl_->offset_size > 8u || impl_->length_size == 0u ||
         impl_->length_size > 8u) {
-        return fail(JOC_ERR_INPUT_FORMAT, "malformed HDF5 superblock in " + path);
+        return fail(DEKOPHONY_ERR_INPUT_FORMAT, "malformed HDF5 superblock in " + path);
     }
     const std::uint64_t root_entry = 56;
     status = impl_->read_u64(root_entry + impl_->offset_size, impl_->offset_size,
@@ -1197,7 +1197,7 @@ Status Hdf5File::open(const std::string& path) {
         return status;
     }
     if (impl_->root_object == kUndefinedAddress) {
-        return fail(JOC_ERR_INPUT_FORMAT, "HDF5 root group address is undefined in " + path);
+        return fail(DEKOPHONY_ERR_INPUT_FORMAT, "HDF5 root group address is undefined in " + path);
     }
     std::vector<std::uint8_t> root_prefix;
     status = impl_->read_at(impl_->root_object, 4, &root_prefix);
@@ -1205,7 +1205,7 @@ Status Hdf5File::open(const std::string& path) {
         return status;
     }
     if (std::memcmp(root_prefix.data(), "OHDR", 4) != 0) {
-        return fail(JOC_ERR_NOT_SUPPORTED,
+        return fail(DEKOPHONY_ERR_NOT_SUPPORTED,
                     "HDF5 root group does not use a version 2 object header in " + path);
     }
     impl_->opened = true;
@@ -1216,10 +1216,10 @@ bool Hdf5File::is_open() const { return impl_ != nullptr && impl_->opened; }
 
 Status Hdf5File::links(const std::string& group_path, std::vector<std::string>* names) const {
     if (names == nullptr) {
-        return fail(JOC_ERR_INVALID_ARGUMENT, "null name list");
+        return fail(DEKOPHONY_ERR_INVALID_ARGUMENT, "null name list");
     }
     if (!is_open()) {
-        return fail(JOC_ERR_STATE, "HDF5 reader is not open");
+        return fail(DEKOPHONY_ERR_STATE, "HDF5 reader is not open");
     }
     std::vector<LinkEntry> entries;
     const Status status = impl_->links_of(group_path, &entries);
@@ -1259,10 +1259,10 @@ bool Hdf5File::has_dataset(const std::string& path) const {
 
 Status Hdf5File::dataset_info(const std::string& path, Hdf5DatasetInfo* out) const {
     if (out == nullptr) {
-        return fail(JOC_ERR_INVALID_ARGUMENT, "null dataset info");
+        return fail(DEKOPHONY_ERR_INVALID_ARGUMENT, "null dataset info");
     }
     if (!is_open()) {
-        return fail(JOC_ERR_STATE, "HDF5 reader is not open");
+        return fail(DEKOPHONY_ERR_STATE, "HDF5 reader is not open");
     }
     Layout layout;
     Hdf5DatasetInfo info;
@@ -1276,10 +1276,10 @@ Status Hdf5File::dataset_info(const std::string& path, Hdf5DatasetInfo* out) con
 
 Status Hdf5File::read_dataset_raw(const std::string& path, std::vector<std::uint8_t>* out) const {
     if (out == nullptr) {
-        return fail(JOC_ERR_INVALID_ARGUMENT, "null dataset buffer");
+        return fail(DEKOPHONY_ERR_INVALID_ARGUMENT, "null dataset buffer");
     }
     if (!is_open()) {
-        return fail(JOC_ERR_STATE, "HDF5 reader is not open");
+        return fail(DEKOPHONY_ERR_STATE, "HDF5 reader is not open");
     }
     Hdf5DatasetInfo info;
     return impl_->read_dataset(path, &info, out);
@@ -1287,10 +1287,10 @@ Status Hdf5File::read_dataset_raw(const std::string& path, std::vector<std::uint
 
 Status Hdf5File::read_dataset_double(const std::string& path, std::vector<double>* out) const {
     if (out == nullptr) {
-        return fail(JOC_ERR_INVALID_ARGUMENT, "null dataset buffer");
+        return fail(DEKOPHONY_ERR_INVALID_ARGUMENT, "null dataset buffer");
     }
     if (!is_open()) {
-        return fail(JOC_ERR_STATE, "HDF5 reader is not open");
+        return fail(DEKOPHONY_ERR_STATE, "HDF5 reader is not open");
     }
     Hdf5DatasetInfo info;
     std::vector<std::uint8_t> raw;
@@ -1360,7 +1360,7 @@ Status Hdf5File::read_dataset_double(const std::string& path, std::vector<double
                 break;
             }
             default:
-                return fail(JOC_ERR_NOT_SUPPORTED,
+                return fail(DEKOPHONY_ERR_NOT_SUPPORTED,
                             "HDF5 dataset is not numeric and cannot be read as double: " + path);
         }
         (*out)[static_cast<std::size_t>(index)] = value;
@@ -1371,10 +1371,10 @@ Status Hdf5File::read_dataset_double(const std::string& path, std::vector<double
 Status Hdf5File::attribute_names(const std::string& object_path,
                                  std::vector<std::string>* names) const {
     if (names == nullptr) {
-        return fail(JOC_ERR_INVALID_ARGUMENT, "null name list");
+        return fail(DEKOPHONY_ERR_INVALID_ARGUMENT, "null name list");
     }
     if (!is_open()) {
-        return fail(JOC_ERR_STATE, "HDF5 reader is not open");
+        return fail(DEKOPHONY_ERR_STATE, "HDF5 reader is not open");
     }
     std::vector<AttributeEntry> entries;
     const Status status = impl_->attribute_entries(object_path, &entries);
@@ -1392,10 +1392,10 @@ Status Hdf5File::attribute_names(const std::string& object_path,
 Status Hdf5File::attribute(const std::string& object_path, const std::string& name,
                            Hdf5Attribute* out) const {
     if (out == nullptr) {
-        return fail(JOC_ERR_INVALID_ARGUMENT, "null attribute");
+        return fail(DEKOPHONY_ERR_INVALID_ARGUMENT, "null attribute");
     }
     if (!is_open()) {
-        return fail(JOC_ERR_STATE, "HDF5 reader is not open");
+        return fail(DEKOPHONY_ERR_STATE, "HDF5 reader is not open");
     }
     std::vector<AttributeEntry> entries;
     Status status = impl_->attribute_entries(object_path, &entries);
@@ -1407,13 +1407,13 @@ Status Hdf5File::attribute(const std::string& object_path, const std::string& na
             return impl_->decode_attribute(entry.body, entry.size, out);
         }
     }
-    return fail(JOC_ERR_INPUT_FORMAT, "HDF5 attribute not found: " + name);
+    return fail(DEKOPHONY_ERR_INPUT_FORMAT, "HDF5 attribute not found: " + name);
 }
 
 Status Hdf5File::attribute_text(const std::string& object_path, const std::string& name,
                                 std::string* out) const {
     if (out == nullptr) {
-        return fail(JOC_ERR_INVALID_ARGUMENT, "null text");
+        return fail(DEKOPHONY_ERR_INVALID_ARGUMENT, "null text");
     }
     Hdf5Attribute attribute;
     Status status = this->attribute(object_path, name, &attribute);
@@ -1421,7 +1421,7 @@ Status Hdf5File::attribute_text(const std::string& object_path, const std::strin
         return status;
     }
     if (!is_string_type(attribute.type.type)) {
-        return fail(JOC_ERR_INPUT_FORMAT, "HDF5 attribute is not a string: " + name);
+        return fail(DEKOPHONY_ERR_INPUT_FORMAT, "HDF5 attribute is not a string: " + name);
     }
     *out = attribute.text;
     return Status::success();

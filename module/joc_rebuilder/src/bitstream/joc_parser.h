@@ -20,21 +20,21 @@ struct ObjectSymbols {
     std::uint8_t n_bands = 0;
     std::uint8_t n_dpoints = 0;
     std::uint8_t n_channels = 0;
-    std::int64_t q[JOC_MAX_DPOINTS][JOC_MAX_CORE_CHANNELS][JOC_MAX_PARAMETER_BANDS] = {};
-    std::int16_t mtx[JOC_MAX_DPOINTS][JOC_MAX_CORE_CHANNELS][JOC_MAX_PARAMETER_BANDS] = {};
-    std::uint8_t idx[JOC_MAX_DPOINTS][JOC_MAX_PARAMETER_BANDS] = {};
-    std::int16_t vec[JOC_MAX_DPOINTS][JOC_MAX_PARAMETER_BANDS] = {};
+    std::int64_t q[DEKOPHONY_MAX_DPOINTS][DEKOPHONY_MAX_CORE_CHANNELS][DEKOPHONY_MAX_PARAMETER_BANDS] = {};
+    std::int16_t mtx[DEKOPHONY_MAX_DPOINTS][DEKOPHONY_MAX_CORE_CHANNELS][DEKOPHONY_MAX_PARAMETER_BANDS] = {};
+    std::uint8_t idx[DEKOPHONY_MAX_DPOINTS][DEKOPHONY_MAX_PARAMETER_BANDS] = {};
+    std::int16_t vec[DEKOPHONY_MAX_DPOINTS][DEKOPHONY_MAX_PARAMETER_BANDS] = {};
 };
 
 struct FrameSymbols {
     std::uint8_t n_objects = 0;
     std::uint8_t n_channels = 0;
-    ObjectSymbols objects[JOC_MAX_OBJECTS];
+    ObjectSymbols objects[DEKOPHONY_MAX_OBJECTS];
 };
 
 // Parse ID14 from a container already selected for this syncframe.
 Status parse_joc_container(const std::uint8_t* frame, std::size_t frame_size,
-                           const emdf::Container& container, joc_frame_params* out,
+                           const emdf::Container& container, dekophony_frame_params* out,
                            FrameSymbols* symbols);
 
 inline constexpr std::uint8_t kIdOamd = 11;
@@ -47,7 +47,7 @@ Status find_joc_emdf(const std::uint8_t* data, std::size_t size, emdf::Container
 
 // Fallback fields for an audio frame without a JOC payload. The kernel's
 // no-metadata state selects delayed core passthrough or matrix hold.
-void make_silent_frame_params(joc_frame_params* out);
+void make_silent_frame_params(dekophony_frame_params* out);
 
 std::int16_t num_channels_for_config(std::uint32_t dmx_config_idx);
 
@@ -102,7 +102,7 @@ struct BedPlan {
     audio::CoreLayout layout = audio::CoreLayout::Unknown;
     int channels = 0;                                              // 6 or 8
     int lfe_channel = -1;
-    int lane[JOC_MAX_CORE_CHANNELS] = {-1, -1, -1, -1, -1, -1, -1};
+    int lane[DEKOPHONY_MAX_CORE_CHANNELS] = {-1, -1, -1, -1, -1, -1, -1};
     int extra_pair_slot[2] = {-1, -1};                             // ADM skeleton
 };
 
@@ -125,7 +125,7 @@ struct CrossLayerNotes {
 // Spec section 11.2 cross-layer consistency.  A mismatch in the core channel count
 // or in joc_ext_config_idx changes the DSP input and is a variant error; the two
 // identity checks are recorded in `notes` and the frame still renders.
-Status check_cross_layer(const joc_frame_params& params, const eac3::Frame* core_frame,
+Status check_cross_layer(const dekophony_frame_params& params, const eac3::Frame* core_frame,
                          bool has_core, bool has_dependent, bool has_chanmap,
                          std::uint16_t chanmap,
                          const std::vector<oamd::BedAssignment>* bed_assignments,

@@ -12,7 +12,7 @@ namespace dekophony::stream {
 
 namespace {
 
-constexpr std::size_t kFrameSamples = JOC_FRAME_SAMPLES;
+constexpr std::size_t kFrameSamples = DEKOPHONY_FRAME_SAMPLES;
 
 void pad_object_planes(const audio::ObjectAudioFrame& frame, std::size_t planes,
                        std::vector<float>& output) {
@@ -42,51 +42,51 @@ void Stream::reset_state() {
 
 Status Stream::create(const Config& config) {
     if (rebuilder_ != nullptr) {
-        return Status::fail(JOC_ERR_STATE, stage::kRender, "stream already created");
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kRender, "stream already created");
     }
     config_ = config;
-    if (config_.input > JOC_STREAM_IN_PCM_LAYOUT ||
-        config_.output > JOC_STREAM_OUT_BINAURAL) {
-        return Status::fail(JOC_ERR_INVALID_CONFIG, stage::kRender, "unknown stream kind");
+    if (config_.input > DEKOPHONY_STREAM_IN_PCM_LAYOUT ||
+        config_.output > DEKOPHONY_STREAM_OUT_BINAURAL) {
+        return Status::fail(DEKOPHONY_ERR_INVALID_CONFIG, stage::kRender, "unknown stream kind");
     }
-    if (config_.input == JOC_STREAM_IN_PCM_OBJECTS16 &&
-        config_.output == JOC_STREAM_OUT_PCM_OBJECTS16) {
-        return Status::fail(JOC_ERR_INVALID_CONFIG, stage::kRender,
+    if (config_.input == DEKOPHONY_STREAM_IN_PCM_OBJECTS16 &&
+        config_.output == DEKOPHONY_STREAM_OUT_PCM_OBJECTS16) {
+        return Status::fail(DEKOPHONY_ERR_INVALID_CONFIG, stage::kRender,
                             "objects16 input with objects16 output would do nothing");
     }
-    if (config_.input == JOC_STREAM_IN_PCM_LAYOUT && !config_.pcm_layout.empty() &&
+    if (config_.input == DEKOPHONY_STREAM_IN_PCM_LAYOUT && !config_.pcm_layout.empty() &&
         config_.pcm_layout != "auto" && !multichannel::find_layout(config_.pcm_layout)) {
-        return Status::fail(JOC_ERR_INVALID_CONFIG, stage::kMultichannelPcm,
+        return Status::fail(DEKOPHONY_ERR_INVALID_CONFIG, stage::kMultichannelPcm,
                             "unknown PCM layout: " + config_.pcm_layout);
     }
 
-    if (config_.input == JOC_STREAM_IN_EAC3) {
+    if (config_.input == DEKOPHONY_STREAM_IN_EAC3) {
         rebuilder_ = std::make_unique<rebuild::Rebuilder>();
         const auto status = rebuilder_->open({config_.gain_db, config_.native_threads,
                                                config_.object_delay_samples});
         if (!status.ok()) { return status; }
     }
 
-    if (config_.output == JOC_STREAM_OUT_SPEAKER) {
+    if (config_.output == DEKOPHONY_STREAM_OUT_SPEAKER) {
         speaker::Options options;
         options.layout = config_.layout;
         options.metadata_offset = config_.metadata_offset;
         const auto status = speaker_backend::create(options, speaker_);
         if (!status.ok()) { return status; }
         output_channels_ = speaker_->output_channels();
-    } else if (config_.output == JOC_STREAM_OUT_BINAURAL) {
+    } else if (config_.output == DEKOPHONY_STREAM_OUT_BINAURAL) {
         if (config_.personalized_headphone_path.empty()) {
-            return Status::fail(JOC_ERR_INVALID_CONFIG, stage::kRender,
+            return Status::fail(DEKOPHONY_ERR_INVALID_CONFIG, stage::kRender,
                                 "binaural rendering requires a Rosella .personalized_headphone model");
         }
-        if (config_.rosella_filterbank > JOC_ROSELLA_FILTERBANK_CAPTURED) {
-            return Status::fail(JOC_ERR_INVALID_CONFIG, stage::kRender, "invalid Rosella filterbank");
+        if (config_.rosella_filterbank > DEKOPHONY_ROSELLA_FILTERBANK_CAPTURED) {
+            return Status::fail(DEKOPHONY_ERR_INVALID_CONFIG, stage::kRender, "invalid Rosella filterbank");
         }
         rosella::Options options;
         options.model_path = config_.personalized_headphone_path;
         options.profile = static_cast<rosella::Profile>(config_.binaural_mode);
         options.tail_seconds = config_.tail_seconds;
-        options.filterbank = config_.rosella_filterbank == JOC_ROSELLA_FILTERBANK_CAPTURED
+        options.filterbank = config_.rosella_filterbank == DEKOPHONY_ROSELLA_FILTERBANK_CAPTURED
                                  ? rosella::Filterbank::Captured : rosella::Filterbank::Public;
         const auto status = rosella::create(options, headphones_);
         if (!status.ok()) {
@@ -95,7 +95,7 @@ Status Stream::create(const Config& config) {
         }
         output_channels_ = 2;
     } else {
-        output_channels_ = JOC_OUTPUT_CHANNELS;
+        output_channels_ = DEKOPHONY_OUTPUT_CHANNELS;
     }
     reset_state();
     return Status::success();
@@ -103,10 +103,10 @@ Status Stream::create(const Config& config) {
 
 Status Stream::push_eac3(const std::uint8_t* data, std::size_t size, std::size_t* consumed) {
     if (!rebuilder_) {
-        return Status::fail(JOC_ERR_STATE, stage::kEmdf, "stream is not an E-AC-3 input");
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kEmdf, "stream is not an E-AC-3 input");
     }
     if (!data && size) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kEmdf, "null metadata buffer");
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kEmdf, "null metadata buffer");
     }
     if (consumed) { *consumed = size; }
     info_.bytes_in += size;
@@ -117,17 +117,17 @@ Status Stream::push_eac3(const std::uint8_t* data, std::size_t size, std::size_t
 Status Stream::push_core_pcm(const float* interleaved, std::size_t samples, std::uint32_t channels,
                              std::size_t* consumed) {
     if (rebuilder_ == nullptr) {
-        return Status::fail(JOC_ERR_STATE, stage::kDsp, "stream is not an E-AC-3 input");
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kDsp, "stream is not an E-AC-3 input");
     }
     if (channels != 6u && channels != 8u) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kDsp,
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kDsp,
                             "the core PCM must be interleaved as 6 or 8 channels, got " +
                                 std::to_string(channels));
     }
     if (core_input_channels_ == 0u) {
         core_input_channels_ = channels;
     } else if (core_input_channels_ != channels) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kDsp,
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kDsp,
                             "the core PCM channel count changed from " +
                                 std::to_string(core_input_channels_) + " to " +
                                 std::to_string(channels));
@@ -152,13 +152,13 @@ Status Stream::push_objects16(const float* planar16, std::size_t samples, std::s
     // Queued as whole frames, each planar [16][kFrameSamples]: the shape the
     // objects16 output writes, so a host can feed a batch back unchanged.
     constexpr std::size_t kFrameValues =
-        static_cast<std::size_t>(JOC_OUTPUT_CHANNELS) * kFrameSamples;
+        static_cast<std::size_t>(DEKOPHONY_OUTPUT_CHANNELS) * kFrameSamples;
     for (std::size_t offset = 0; offset < samples; offset += kFrameSamples) {
         const std::size_t count = std::min(kFrameSamples, samples - offset);
         const std::size_t base = pending_objects16_.size();
         const float* frame = planar16 + (offset / kFrameSamples) * kFrameValues;
         pending_objects16_.resize(base + kFrameValues, 0.0f);
-        for (std::size_t channel = 0; channel < JOC_OUTPUT_CHANNELS; ++channel) {
+        for (std::size_t channel = 0; channel < DEKOPHONY_OUTPUT_CHANNELS; ++channel) {
             std::memcpy(pending_objects16_.data() + base + channel * kFrameSamples,
                         frame + channel * kFrameSamples, count * sizeof(float));
         }
@@ -171,15 +171,15 @@ Status Stream::push_pcm_layout(const float* interleaved, std::size_t samples,
     if (consumed != nullptr) {
         *consumed = 0;
     }
-    if (config_.input != JOC_STREAM_IN_PCM_LAYOUT || info_.ended) {
-        return Status::fail(JOC_ERR_STATE, stage::kRender, "stream is not accepting PCM layout input");
+    if (config_.input != DEKOPHONY_STREAM_IN_PCM_LAYOUT || info_.ended) {
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kRender, "stream is not accepting PCM layout input");
     }
     if (samples == 0u) { return process_pcm_layout_frames(false); }
     if (!interleaved) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kRender, "null PCM layout input");
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kRender, "null PCM layout input");
     }
     if (!channels) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kMultichannelPcm,
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kMultichannelPcm,
                             "PCM channel count is required");
     }
     if (!pcm_input_.layout()) {
@@ -190,7 +190,7 @@ Status Stream::push_pcm_layout(const float* interleaved, std::size_t samples,
         const auto configured = pcm_input_.open(options);
         if (!configured.ok()) { return configured; }
     } else if (pcm_input_.layout()->channels.size() != channels) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kMultichannelPcm,
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kMultichannelPcm,
                             "PCM channel count changed mid-stream");
     }
     const auto status = pcm_input_.push({interleaved, samples * channels});
@@ -218,7 +218,7 @@ Status Stream::process_pcm_layout_frames(bool drain_all) {
         if ((speaker_ || headphones_) && input_samples < kFrameSamples) {
             pad_object_planes(object_frame_, object_frame_.object_count + 1u, padded_planes_);
             object_frame_.pcm_planar.swap(padded_planes_);
-            object_frame_.frame_samples = JOC_FRAME_SAMPLES;
+            object_frame_.frame_samples = DEKOPHONY_FRAME_SAMPLES;
         }
         const auto rendered = render_object_frame();
         if (!rendered.ok()) { return rendered; }
@@ -230,7 +230,7 @@ Status Stream::process_pcm_layout_frames(bool drain_all) {
 
 Status Stream::process_objects16_frames(bool drain_all) {
     constexpr std::size_t kFrameValues =
-        static_cast<std::size_t>(JOC_OUTPUT_CHANNELS) * kFrameSamples;
+        static_cast<std::size_t>(DEKOPHONY_OUTPUT_CHANNELS) * kFrameSamples;
     while (pending_objects16_.size() - objects16_read_offset_ >= kFrameValues) {
         // Leave the rest queued, in order, for a later push or for flush().
         if (!drain_all && buffered_samples() >= kMaxRenderAheadSamples) {
@@ -239,8 +239,8 @@ Status Stream::process_objects16_frames(bool drain_all) {
         const auto first = pending_objects16_.begin() +
                            static_cast<std::ptrdiff_t>(objects16_read_offset_);
         object_frame_.pts_samples = info_.samples_in;
-        object_frame_.frame_samples = JOC_FRAME_SAMPLES;
-        object_frame_.object_count = JOC_OUTPUT_CHANNELS - 1;
+        object_frame_.frame_samples = DEKOPHONY_FRAME_SAMPLES;
+        object_frame_.object_count = DEKOPHONY_OUTPUT_CHANNELS - 1;
         object_frame_.metadata.reset();
         object_frame_.pcm_planar.assign(first, first + static_cast<std::ptrdiff_t>(kFrameValues));
         objects16_read_offset_ += kFrameValues;
@@ -278,7 +278,7 @@ Status Stream::process_ready_frames(bool drain_all) {
 
     const auto channels = audio::channels(rebuilder_->layout());
     if (channels && core_input_channels_ && channels != core_input_channels_) {
-        return Status::fail(JOC_ERR_JOC_UNSUPPORTED_VARIANT, "eac3",
+        return Status::fail(DEKOPHONY_ERR_JOC_UNSUPPORTED_VARIANT, "eac3",
                             "core_channel_count_mismatch: expected " + std::to_string(channels) +
                             " channels, got " + std::to_string(core_input_channels_));
     }
@@ -340,16 +340,16 @@ Status Stream::render_object_frame() {
         info_.samples_out += rendered_pcm_.size() / 2u;
         return Status::success();
     }
-    if (!frame.valid() || frame.object_count >= JOC_OUTPUT_CHANNELS ||
+    if (!frame.valid() || frame.object_count >= DEKOPHONY_OUTPUT_CHANNELS ||
         frame.frame_samples > kFrameSamples) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kRender,
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kRender,
                             "object frame exceeds the fixed renderer input or is invalid");
     }
     // The raw C output retains its [16][1536] layout.
-    if (frame.object_count + 1 == JOC_OUTPUT_CHANNELS && frame.frame_samples == kFrameSamples) {
+    if (frame.object_count + 1 == DEKOPHONY_OUTPUT_CHANNELS && frame.frame_samples == kFrameSamples) {
         output_.insert(output_.end(), frame.pcm_planar.begin(), frame.pcm_planar.end());
     } else {
-        pad_object_planes(frame, JOC_OUTPUT_CHANNELS, padded_planes_);
+        pad_object_planes(frame, DEKOPHONY_OUTPUT_CHANNELS, padded_planes_);
         output_.insert(output_.end(), padded_planes_.begin(), padded_planes_.end());
     }
     ++info_.frames_out;
@@ -384,7 +384,7 @@ Status Stream::pull(float* destination, std::size_t capacity_samples, std::size_
         *produced = 0;
     }
     if (destination == nullptr || produced == nullptr) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOutput, "null pull buffer");
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOutput, "null pull buffer");
     }
     // Rendered stereo samples that the frame-at-a-time release above has not
     // handed over yet are still the caller's to take; releasing them here keeps
@@ -421,7 +421,7 @@ Status Stream::flush() {
         return remaining;
     }
     if (rebuilder_ && (rebuilder_->ready() || pending_core_pcm_.size() != core_read_offset_)) {
-        return Status::fail(JOC_ERR_INPUT_FORMAT, stage::kDsp,
+        return Status::fail(DEKOPHONY_ERR_INPUT_FORMAT, stage::kDsp,
                             "E-AC-3 metadata and core PCM end at different samples");
     }
     const Status pcm = process_pcm_layout_frames(true);
@@ -452,8 +452,8 @@ Status Stream::flush() {
 
 Status Stream::reset() {
     if (rebuilder_ == nullptr && !speaker_ && !headphones_ &&
-        config_.input != JOC_STREAM_IN_PCM_OBJECTS16 && config_.input != JOC_STREAM_IN_PCM_LAYOUT) {
-        return Status::fail(JOC_ERR_STATE, stage::kRender, "stream is not created");
+        config_.input != DEKOPHONY_STREAM_IN_PCM_OBJECTS16 && config_.input != DEKOPHONY_STREAM_IN_PCM_LAYOUT) {
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kRender, "stream is not created");
     }
     reset_state();
     if (headphones_) {

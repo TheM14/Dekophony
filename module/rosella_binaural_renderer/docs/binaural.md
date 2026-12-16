@@ -29,10 +29,10 @@ joc_cli input.m4a --binaural --binaural-mode near --rosella-filterbank 2
 ## 集成
 
 - **独立 C++**　链接 `rosella_binaural_renderer`，通过 `dekophony::rosella::create` 创建 `dekophony::binaural::Renderer`。直接提交对象帧并收集每次 `render` 和末次 `finish` 的返回值。参见[最小示例](../README.md)。
-- **文件任务**　设置 `joc_task_config.operation = JOC_OP_BINAURAL`，填写 `personalized_headphone_path`。文件任务负责重建、渲染和 WAV 封装。
-- **C 流**　设置 `joc_stream_config.output = JOC_STREAM_OUT_BINAURAL`，填写 `personalized_headphone_path`。可用 E-AC-3 与对应的基础 PCM、固定对象平面或[多声道 PCM](../../multichannel_pcm/docs/multichannel-pcm.md)作为输入。`joc_stream_pull` 可能暂时返回零点，输入结束后调用 `joc_stream_flush` 并继续读取至空。
+- **文件任务**　设置 `dekophony_task_config.operation = DEKOPHONY_OP_BINAURAL`，填写 `personalized_headphone_path`。文件任务负责重建、渲染和 WAV 封装。
+- **C 流**　设置 `dekophony_stream_config.output = DEKOPHONY_STREAM_OUT_BINAURAL`，填写 `personalized_headphone_path`。可用 E-AC-3 与对应的基础 PCM、固定对象平面或[多声道 PCM](../../multichannel_pcm/docs/multichannel-pcm.md)作为输入。`dekophony_stream_pull` 可能暂时返回零点，输入结束后调用 `dekophony_stream_flush` 并继续读取至空。
 
-两个 C 配置都按 UTF-8 传入模型路径。`binaural_mode` 为 1、2、3 时分别选择 Near、Far、Mid，零值取 Mid。`rosella_filterbank` 为零时选 Public。请将保留字段清零。高层 `joc_*` ABI 仍为 7。
+两个 C 配置都按 UTF-8 传入模型路径。`binaural_mode` 为 1、2、3 时分别选择 Near、Far、Mid，零值取 Mid。`rosella_filterbank` 为零时选 Public。请将保留字段清零。高层 `dekophony_*` ABI 为 8。
 
 低层 [`ejoc_*` ABI](../../../include/eac3joc_core.h) 已升至 6。此前直接传入方向场、复增益或房间系数的双耳接口已移除。使用这些接口的宿主需要改用上面的文件任务、C 流或独立 C++ 接口，提供 Rosella 模型并重新链接。
 

@@ -76,11 +76,11 @@ L/R 为左右，C 为中置，s 为环绕，rs 为后环绕，w 为前宽，tf�
 
 | 错误 | 常见原因 |
 |---|---|
-| `JOC_ERR_STATE` | 尚未打开就渲染或复位。 |
-| `JOC_ERR_LAYOUT_UNSUPPORTED` | 布局为空或未知。 |
-| `JOC_ERR_INVALID_ARGUMENT` | PCM 或场景形状错误、时间中断、动态属性超出 Q15、偏移越界、warp 超出 0 至 3、显式校准非有限或平衡超出 $[-1,1]$。 |
-| `JOC_ERR_OAMD_UNSUPPORTED_VARIANT` | Bed 数与标签不符、已指明的分组数量之和不符、ISF 配置与声明数不匹配。 |
-| `JOC_ERR_NOT_SUPPORTED` | 需要校准的布局遇到保留的全局 trim 模式。 |
+| `DEKOPHONY_ERR_STATE` | 尚未打开就渲染或复位。 |
+| `DEKOPHONY_ERR_LAYOUT_UNSUPPORTED` | 布局为空或未知。 |
+| `DEKOPHONY_ERR_INVALID_ARGUMENT` | PCM 或场景形状错误、时间中断、动态属性超出 Q15、偏移越界、warp 超出 0 至 3、显式校准非有限或平衡超出 $[-1,1]$。 |
+| `DEKOPHONY_ERR_OAMD_UNSUPPORTED_VARIANT` | Bed 数与标签不符、已指明的分组数量之和不符、ISF 配置与声明数不匹配。 |
+| `DEKOPHONY_ERR_NOT_SUPPORTED` | 需要校准的布局遇到保留的全局 trim 模式。 |
 
 帧形状、PTS 和 Q15 在渲染前检查，可更正后重新提交同一帧。调度阶段才发现的节目结构错误可能发生在部分混音之后，须先复位并从节目开头重放。渲染器会分配存储空间，没有硬实时保证。
 
@@ -90,6 +90,6 @@ L/R 为左右，C 为中置，s 为环绕，rs 为后环绕，w 为前宽，tf�
 
 ## C++ 接入与迁移
 
-原来直接构造 `dekophony::speaker::Renderer` 的调用方，改为包含 `dekophony/dolby_equal_power_speaker.h` 并构造 `dekophony::dolby_equal_power::Renderer`。CMake 链接目标从 `speaker_renderer` 改为 `dolby_equal_power_speaker_renderer`。原有 `Options`、`Layout` 以及帧处理方法仍按原方式使用。CLI 参数和 C ABI 不变。
+原来直接构造 `dekophony::speaker::Renderer` 的调用方，改为包含 `dekophony/dolby_equal_power_speaker.h` 并构造 `dekophony::dolby_equal_power::Renderer`。CMake 链接目标从 `speaker_renderer` 改为 `dolby_equal_power_speaker_renderer`。原有 `Options`、`Layout` 以及帧处理方法仍按原方式使用。CLI 的布局参数不变。C 接口的链接要求见[应用集成指南](../../../docs/integration.md)。
 
-自定义类可用任意名称实现 `dekophony::speaker::Renderer`。上层通过接口调用 `open`、`layout`、`output_channels`、`render` 和 `reset`。各实现自行选择布局、声像定位和元数据处理方式。`layouts` 与 `find_layout` 属于当前实现的辅助函数，其他实现可用自己的方法查询布局。[上层组装](../../../core/speaker_backend.h)集中处理文件任务和流的实例创建及文件任务的布局校验。接入其他实现时在这里选择具体类型和布局检查方式，并将其 CMake 目标链接到 `joc_core_impl` 与 `joc_core`。导出旧 C 函数的 DLL 还需保留兼容实现。
+自定义类可用任意名称实现 `dekophony::speaker::Renderer`。上层通过接口调用 `open`、`layout`、`output_channels`、`render` 和 `reset`。各实现自行选择布局、声像定位和元数据处理方式。`layouts` 与 `find_layout` 属于当前实现的辅助函数，其他实现可用自己的方法查询布局。[上层组装](../../../core/speaker_backend.h)集中处理文件任务和流的实例创建及文件任务的布局校验。接入其他实现时在这里选择具体类型和布局检查方式，并将其 CMake 目标链接到 `dekophony_core_impl` 与 `dekophony_core`。导出旧 C 函数的 DLL 还需保留兼容实现。

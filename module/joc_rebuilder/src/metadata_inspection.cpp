@@ -14,7 +14,7 @@ Status extract_oamd(std::span<const std::uint8_t> bytes, const emdf::Container& 
                     std::vector<std::uint8_t>& payload) {
     const auto* entry = container.find(dekophony::joc::kIdOamd);
     if (!entry) {
-        return Status::fail(JOC_ERR_EMDF_TRANSPORT, stage::kEmdf, "EMDF container has no ID11 payload");
+        return Status::fail(DEKOPHONY_ERR_EMDF_TRANSPORT, stage::kEmdf, "EMDF container has no ID11 payload");
     }
     return emdf::extract_payload_bytes(bytes.data(), bytes.size(), *entry, &payload);
 }
@@ -32,7 +32,7 @@ Status inspect_metadata(std::span<const std::uint8_t> bytes, std::uint64_t frame
     const auto frame_error = [frame_index](const Status& s) {
         return Status::fail(s.code(), s.stage(), "frame " + std::to_string(frame_index) + ": " + s.message());
     };
-    joc_frame_params params{};
+    dekophony_frame_params params{};
     status = dekophony::joc::parse_joc_container(bytes.data(), bytes.size(), container, &params, nullptr);
     if (!status.ok()) { return frame_error(status); }
 

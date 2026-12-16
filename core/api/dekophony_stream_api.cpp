@@ -3,28 +3,28 @@
 #include <string>
 
 #include "foundation/status.h"
-#include "joc_core.h"
-#include "joc_stream.h"
+#include "dekophony_core.h"
+#include "dekophony_stream.h"
 #include "stream/stream.h"
 
-struct joc_stream {
+struct dekophony_stream {
     dekophony::stream::Stream instance;
 };
 
 namespace {
 
-joc_error finish_stream(const dekophony::Status& status) {
-    // The structured detail is not dropped here: joc_last_error_detail() reports
+dekophony_error finish_stream(const dekophony::Status& status) {
+    // The structured detail is not dropped here: dekophony_last_error_detail() reports
     // it for the streaming entry points as well as for the task API.
     dekophony::record_error_detail(status);
     return status.code();
 }
 
-dekophony::stream::Config to_config(const joc_stream_config& config) {
+dekophony::stream::Config to_config(const dekophony_stream_config& config) {
     dekophony::stream::Config out;
     out.input = config.input;
     out.output = config.output;
-    if (config.input == JOC_STREAM_IN_PCM_LAYOUT) {
+    if (config.input == DEKOPHONY_STREAM_IN_PCM_LAYOUT) {
         // A fixed position is known at sample zero, before any JOC decoding.
         out.metadata_offset = 0;
         out.object_delay_samples = 0;
@@ -33,7 +33,7 @@ dekophony::stream::Config to_config(const joc_stream_config& config) {
     if (config.speaker_metadata_offset != 0u) {
         out.metadata_offset = config.speaker_metadata_offset;
     }
-    out.binaural_mode = config.binaural_mode != 0u ? config.binaural_mode : JOC_BINAURAL_MID;
+    out.binaural_mode = config.binaural_mode != 0u ? config.binaural_mode : DEKOPHONY_BINAURAL_MID;
     if (config.binaural_tail_seconds > 0.0) { out.tail_seconds = config.binaural_tail_seconds; }
     if (config.object_delay_samples != 0u) {
         out.object_delay_samples = config.object_delay_samples;
@@ -55,13 +55,13 @@ dekophony::stream::Config to_config(const joc_stream_config& config) {
 
 extern "C" {
 
-joc_error JOC_CALL joc_stream_create(const joc_stream_config* config, joc_stream** out) {
-    if (config == nullptr || out == nullptr || config->struct_size != sizeof(joc_stream_config)) {
-        return JOC_ERR_INVALID_ARGUMENT;
+dekophony_error DEKOPHONY_CALL dekophony_stream_create(const dekophony_stream_config* config, dekophony_stream** out) {
+    if (config == nullptr || out == nullptr || config->struct_size != sizeof(dekophony_stream_config)) {
+        return DEKOPHONY_ERR_INVALID_ARGUMENT;
     }
-    auto* stream = new (std::nothrow) joc_stream();
+    auto* stream = new (std::nothrow) dekophony_stream();
     if (stream == nullptr) {
-        return JOC_ERR_OUT_OF_MEMORY;
+        return DEKOPHONY_ERR_OUT_OF_MEMORY;
     }
     const dekophony::Status status = stream->instance.create(to_config(*config));
     if (!status.ok()) {
@@ -69,17 +69,17 @@ joc_error JOC_CALL joc_stream_create(const joc_stream_config* config, joc_stream
         return finish_stream(status);
     }
     *out = stream;
-    return JOC_OK;
+    return DEKOPHONY_OK;
 }
 
-joc_error JOC_CALL joc_stream_push(joc_stream* stream, const joc_stream_buffer* input,
+dekophony_error DEKOPHONY_CALL dekophony_stream_push(dekophony_stream* stream, const dekophony_stream_buffer* input,
                                    std::uint32_t* consumed_samples, std::uint32_t* consumed_bytes) {
     if (stream == nullptr || input == nullptr ||
-        input->struct_size != sizeof(joc_stream_buffer)) {
-        return JOC_ERR_INVALID_ARGUMENT;
+        input->struct_size != sizeof(dekophony_stream_buffer)) {
+        return DEKOPHONY_ERR_INVALID_ARGUMENT;
     }
     const dekophony::Status status = [&] {
-        if (input->kind == JOC_STREAM_IN_EAC3) {
+        if (input->kind == DEKOPHONY_STREAM_IN_EAC3) {
             std::size_t consumed = 0;
             const dekophony::Status pushed =
                 stream->instance.push_eac3(input->bytes, input->byte_count, &consumed);
@@ -88,7 +88,7 @@ joc_error JOC_CALL joc_stream_push(joc_stream* stream, const joc_stream_buffer* 
             }
             return pushed;
         }
-        if (input->kind == JOC_STREAM_IN_PCM_OBJECTS16) {
+        if (input->kind == DEKOPHONY_STREAM_IN_PCM_OBJECTS16) {
             std::size_t consumed = 0;
             const dekophony::Status pushed =
                 stream->instance.push_objects16(input->pcm, input->sample_count, &consumed);
@@ -97,9 +97,9 @@ joc_error JOC_CALL joc_stream_push(joc_stream* stream, const joc_stream_buffer* 
             }
             return pushed;
         }
-        if (input->kind == JOC_STREAM_IN_PCM_LAYOUT) {
+        if (input->kind == DEKOPHONY_STREAM_IN_PCM_LAYOUT) {
             if (input->sample_rate != 0u && input->sample_rate != 48000u) {
-                return dekophony::Status::fail(JOC_ERR_INVALID_ARGUMENT, dekophony::stage::kRender,
+                return dekophony::Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, dekophony::stage::kRender,
                                          "PCM layout input must be 48 kHz");
             }
             std::size_t consumed = 0;
@@ -110,10 +110,10 @@ joc_error JOC_CALL joc_stream_push(joc_stream* stream, const joc_stream_buffer* 
             }
             return pushed;
         }
-        if (input->kind != JOC_STREAM_IN_CORE_PCM ||
+        if (input->kind != DEKOPHONY_STREAM_IN_CORE_PCM ||
             (input->sample_rate && input->sample_rate != dekophony::audio::kSampleRate) ||
             (!input->pcm && input->sample_count)) {
-            return dekophony::Status::fail(JOC_ERR_INVALID_ARGUMENT, dekophony::stage::kDsp,
+            return dekophony::Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, dekophony::stage::kDsp,
                                      "expected 48 kHz interleaved core PCM");
         }
         std::size_t consumed = 0;
@@ -128,11 +128,11 @@ joc_error JOC_CALL joc_stream_push(joc_stream* stream, const joc_stream_buffer* 
     return finish_stream(status);
 }
 
-joc_error JOC_CALL joc_stream_pull(joc_stream* stream, joc_stream_buffer* output,
+dekophony_error DEKOPHONY_CALL dekophony_stream_pull(dekophony_stream* stream, dekophony_stream_buffer* output,
                                    std::uint32_t* produced_samples) {
     if (stream == nullptr || output == nullptr || output->out_pcm == nullptr ||
-        output->struct_size != sizeof(joc_stream_buffer)) {
-        return JOC_ERR_INVALID_ARGUMENT;
+        output->struct_size != sizeof(dekophony_stream_buffer)) {
+        return DEKOPHONY_ERR_INVALID_ARGUMENT;
     }
     std::size_t produced = 0;
     const dekophony::Status status =
@@ -144,32 +144,32 @@ joc_error JOC_CALL joc_stream_pull(joc_stream* stream, joc_stream_buffer* output
         *produced_samples = static_cast<std::uint32_t>(produced);
     }
     output->sample_count = static_cast<std::uint32_t>(produced);
-    return JOC_OK;
+    return DEKOPHONY_OK;
 }
 
-joc_error JOC_CALL joc_stream_flush(joc_stream* stream) {
+dekophony_error DEKOPHONY_CALL dekophony_stream_flush(dekophony_stream* stream) {
     if (stream == nullptr) {
-        return JOC_ERR_INVALID_ARGUMENT;
+        return DEKOPHONY_ERR_INVALID_ARGUMENT;
     }
     return finish_stream(stream->instance.flush());
 }
 
-joc_error JOC_CALL joc_stream_reset(joc_stream* stream) {
+dekophony_error DEKOPHONY_CALL dekophony_stream_reset(dekophony_stream* stream) {
     if (stream == nullptr) {
-        return JOC_ERR_INVALID_ARGUMENT;
+        return DEKOPHONY_ERR_INVALID_ARGUMENT;
     }
     return finish_stream(stream->instance.reset());
 }
 
-joc_error JOC_CALL joc_stream_status(const joc_stream* stream, joc_stream_status_info* out) {
+dekophony_error DEKOPHONY_CALL dekophony_stream_status(const dekophony_stream* stream, dekophony_stream_status_info* out) {
     // The info struct only grows by appending fields, so a caller built against
     // the previous size still gets every field it knows about.
     constexpr uint32_t kSizeBeforeTruncatedFrames = static_cast<uint32_t>(
-        offsetof(joc_stream_status_info, truncated_joc_frames));
+        offsetof(dekophony_stream_status_info, truncated_joc_frames));
     if (stream == nullptr || out == nullptr ||
-        (out->struct_size != sizeof(joc_stream_status_info) &&
+        (out->struct_size != sizeof(dekophony_stream_status_info) &&
          out->struct_size != kSizeBeforeTruncatedFrames)) {
-        return JOC_ERR_INVALID_ARGUMENT;
+        return DEKOPHONY_ERR_INVALID_ARGUMENT;
     }
     const dekophony::stream::Info& info = stream->instance.info();
     out->frames_in = info.frames_in;
@@ -190,12 +190,12 @@ joc_error JOC_CALL joc_stream_status(const joc_stream* stream, joc_stream_status
     if (out->struct_size > kSizeBeforeTruncatedFrames) {
         out->truncated_joc_frames = info.truncated_joc_frames;
     }
-    return JOC_OK;
+    return DEKOPHONY_OK;
 }
 
-joc_error JOC_CALL joc_stream_destroy(joc_stream* stream) {
+dekophony_error DEKOPHONY_CALL dekophony_stream_destroy(dekophony_stream* stream) {
     delete stream;
-    return JOC_OK;
+    return DEKOPHONY_OK;
 }
 
 }  // extern "C"

@@ -45,7 +45,7 @@ enum {
 
 /* Per-frame status of ejoc_renderer_render_frame().  A status outside 0..6 is
  * the renderer's own no-metadata marker; the parse-status values match
- * joc_frame_params.status (JOC_FRAME_STATUS_* in joc_core.h).  Any non-zero
+ * dekophony_frame_params.status (DEKOPHONY_FRAME_STATUS_* in dekophony_core.h).  Any non-zero
  * status makes the frame invalid for matrix rendering: the renderer holds the
  * previous matrices or passes the core PCM through instead of decoding it. */
 enum {
@@ -131,7 +131,7 @@ Fixed array layouts, identical to ejoc_renderer_process():
   dq           [15][2][7][23]
   output16     [16][1536]                  (ch0 = LFE, ch1..15 = objects)
 
-frame_status is a JOC_FRAME_STATUS_* / EJOC_FRAME_STATUS_* value.  has_metadata
+frame_status is a DEKOPHONY_FRAME_STATUS_* / EJOC_FRAME_STATUS_* value.  has_metadata
 is 0 for an audio frame without a JOC EMDF container (frame_status must then be
 EJOC_FRAME_STATUS_NO_METADATA); such a frame always passes the 8 core planes
 through to output slots 0..7, delayed by 1217 samples, with slots 8..15 zero.

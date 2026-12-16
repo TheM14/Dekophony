@@ -43,11 +43,11 @@ Status resample_interleaved(const float* input, std::size_t frames, int channels
                             std::uint32_t source_rate, std::uint32_t target_rate,
                             std::vector<float>* output) {
     if (output == nullptr || channels <= 0 || frames == 0) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kFoundation,
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kFoundation,
                             "resampler needs samples, channels and an output vector");
     }
     if (source_rate == 0 || target_rate == 0) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kFoundation,
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kFoundation,
                             "resampler sample rates must be positive");
     }
     if (source_rate == target_rate) {

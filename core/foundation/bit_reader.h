@@ -18,7 +18,7 @@ public:
         size_bits_ = size * 8u;
         pos_ = start_bit;
         limit_ = size_bits_;
-        error_ = JOC_OK;
+        error_ = DEKOPHONY_OK;
         message_ = "";
     }
 
@@ -31,8 +31,8 @@ public:
     std::size_t remaining_bits() const { return pos_ <= limit_ ? limit_ - pos_ : 0; }
     const std::uint8_t* data() const { return data_; }
 
-    bool failed() const { return error_ != JOC_OK; }
-    joc_error error() const { return error_; }
+    bool failed() const { return error_ != DEKOPHONY_OK; }
+    dekophony_error error() const { return error_; }
     const char* error_message() const { return message_; }
 
     std::uint32_t read(unsigned count) {
@@ -96,7 +96,7 @@ public:
     }
 
     // Preserve the first failure, including syntax errors detected by the caller.
-    void fail(joc_error code, const char* message) {
+    void fail(dekophony_error code, const char* message) {
         if (!failed()) {
             error_ = code;
             message_ = message;
@@ -105,7 +105,7 @@ public:
 
 private:
     void fail_truncated(std::size_t count) {
-        fail(JOC_ERR_BITSTREAM_TRUNCATED, "bit read past end of buffer");
+        fail(DEKOPHONY_ERR_BITSTREAM_TRUNCATED, "bit read past end of buffer");
         last_request_ = count;
     }
 
@@ -114,7 +114,7 @@ private:
     std::size_t pos_ = 0;
     std::size_t limit_ = 0;
     std::size_t last_request_ = 0;
-    joc_error error_ = JOC_OK;
+    dekophony_error error_ = DEKOPHONY_OK;
     const char* message_ = "";
 };
 

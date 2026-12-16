@@ -40,7 +40,7 @@ Status AdmBwfWriter::open(const std::string& path, const BedLayout& bed) {
     finalized_ = false;
     file_ = fs_utf8::fopen(path, "wb+");
     if (file_ == nullptr) {
-        return Status::fail(JOC_ERR_OUTPUT_OPEN, stage::kOutput, "cannot open " + path);
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_OPEN, stage::kOutput, "cannot open " + path);
     }
     path_ = path;
     std::string header;
@@ -49,7 +49,7 @@ Status AdmBwfWriter::open(const std::string& path, const BedLayout& bed) {
     header.append("WAVE", 4);
     if (std::fwrite(header.data(), 1, header.size(), file_) != header.size()) {
         abort();
-        return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "cannot write " + path);
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "cannot write " + path);
     }
     Status status = write_chunk("ds64", std::string(28, '\0'));
     if (!status.ok()) {
@@ -81,16 +81,16 @@ Status AdmBwfWriter::write_chunk(const char id[4], const std::string& body) {
     header.append(id, 4);
     put_u32(&header, static_cast<std::uint32_t>(body.size()));
     if (std::fwrite(header.data(), 1, header.size(), file_) != header.size()) {
-        return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "chunk header write failed");
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "chunk header write failed");
     }
     if (!body.empty() &&
         std::fwrite(body.data(), 1, body.size(), file_) != body.size()) {
-        return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "chunk body write failed");
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "chunk body write failed");
     }
     if ((body.size() & 1u) != 0u) {
         const char pad = '\0';
         if (std::fwrite(&pad, 1, 1, file_) != 1) {
-            return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "chunk padding write failed");
+            return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "chunk padding write failed");
         }
     }
     return Status::success();
@@ -108,7 +108,7 @@ void AdmBwfWriter::submit_metadata(const audio::ObjectAudioFrame& frame) {
 Status AdmBwfWriter::finalize(const Options& options, MasterPcmSpool& pcm_spool, Statistics& stats) {
     auto status = pcm_spool.write_pcm24(bed_, ByteOrder::Little, stats, [&](std::string_view data) {
         if (std::fwrite(data.data(), 1, data.size(), file_) != data.size()) {
-            return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "audio write failed for " + path_);
+            return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "audio write failed for " + path_);
         }
         return Status::success();
     });
@@ -134,15 +134,15 @@ Status AdmBwfWriter::finalize(const Options& options, MasterPcmSpool& pcm_spool,
 Status AdmBwfWriter::finish_rf64(const std::string& axml, const std::string& chna,
                                  const std::string& dbmd, std::uint64_t samples) {
     if (file_ == nullptr) {
-        return Status::fail(JOC_ERR_STATE, stage::kOutput, "ADM writer is not open");
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kOutput, "ADM writer is not open");
     }
     if (finalized_) {
-        return Status::fail(JOC_ERR_STATE, stage::kOutput, "ADM writer already finalized");
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kOutput, "ADM writer already finalized");
     }
     // RIFF chunks are word aligned even with an odd number of tracks.
     const std::uint64_t data_len = samples * bed_.tracks() * 3u;
     if ((data_len & 1u) && std::fputc(0, file_) == EOF) {
-        return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "data padding failed");
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "data padding failed");
     }
     Status status = write_chunk("axml", axml);
     if (!status.ok()) {
@@ -163,18 +163,18 @@ Status AdmBwfWriter::finish_rf64(const std::string& axml, const std::string& chn
     const auto total = ftello(file_);
 #endif
     if (total < 0) {
-        return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "tell failed for " + path_);
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "tell failed for " + path_);
     }
     const std::uint32_t data_field =
         data_len <= 0xFFFFFFFFull ? static_cast<std::uint32_t>(data_len) : 0xFFFFFFFFu;
 
     if (std::fseek(file_, kDataSizeOffset, SEEK_SET) != 0) {
-        return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "seek failed for " + path_);
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "seek failed for " + path_);
     }
     char buffer[4];
     std::memcpy(buffer, &data_field, 4);
     if (std::fwrite(buffer, 1, 4, file_) != 4) {
-        return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "data size patch failed");
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "data size patch failed");
     }
 
     std::string ds64;
@@ -183,14 +183,14 @@ Status AdmBwfWriter::finish_rf64(const std::string& axml, const std::string& chn
     put_u64(&ds64, samples);
     put_u32(&ds64, 0);
     if (std::fseek(file_, kDs64BodyOffset, SEEK_SET) != 0) {
-        return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "seek failed for " + path_);
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "seek failed for " + path_);
     }
     if (std::fwrite(ds64.data(), 1, ds64.size(), file_) != ds64.size()) {
-        return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "ds64 patch failed");
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "ds64 patch failed");
     }
     if (std::fclose(file_) != 0) {
         file_ = nullptr;
-        return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "close failed for " + path_);
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "close failed for " + path_);
     }
     file_ = nullptr;
     finalized_ = true;

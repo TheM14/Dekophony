@@ -5,13 +5,13 @@
 #include <cstdint>
 #include <vector>
 
-#include "joc_core.h"
+#include "dekophony_core.h"
 #include "dekophony/status.h"
 
 namespace dekophony::emdf {
 
 inline constexpr std::uint16_t kSyncword = 0x5838;
-inline constexpr std::size_t kMaxPayloads = JOC_MAX_EMDF_PAYLOADS;
+inline constexpr std::size_t kMaxPayloads = DEKOPHONY_MAX_EMDF_PAYLOADS;
 
 struct Payload {
     std::uint8_t id = 0;

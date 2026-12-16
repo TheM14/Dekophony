@@ -20,7 +20,7 @@ Status MasterPcmSpool::open(const std::string& output_path) {
     const auto path = output_path + ".spool.f32";
     spool_.reset(fs_utf8::fopen_spool(path, /*private_file=*/true));
     if (!spool_) {
-        return Status::fail(JOC_ERR_OUTPUT_OPEN, stage::kOutput,
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_OPEN, stage::kOutput,
                             "cannot create private master PCM spool " + path);
     }
     block_.resize(kBlockSamples * kSourcePlanes);
@@ -29,7 +29,7 @@ Status MasterPcmSpool::open(const std::string& output_path) {
 
 Status MasterPcmSpool::append(const audio::ObjectAudioFrame& frame, Statistics& stats) {
     if (!frame.valid() || frame.object_count != kObjectCount) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOutput,
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOutput,
                             "master export expects LFE and 15 object planes at 48 kHz");
     }
     // Validate the whole frame before consuming any part of it. A caller can
@@ -37,7 +37,7 @@ Status MasterPcmSpool::append(const audio::ObjectAudioFrame& frame, Statistics& 
     float frame_peak = 0;
     for (const float value : frame.pcm_planar) {
         if (!std::isfinite(value)) {
-            return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOutput, "non-finite master PCM");
+            return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOutput, "non-finite master PCM");
         }
         frame_peak = std::max(frame_peak, std::abs(value));
     }
@@ -50,7 +50,7 @@ Status MasterPcmSpool::append(const audio::ObjectAudioFrame& frame, Statistics& 
         }
         const auto value_count = count * kSourcePlanes;
         if (std::fwrite(block_.data(), sizeof(float), value_count, spool_.get()) != value_count) {
-            return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "cannot write master PCM spool");
+            return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "cannot write master PCM spool");
         }
     }
     stats.input_peak = std::max(stats.input_peak, static_cast<double>(frame_peak));
@@ -61,7 +61,7 @@ Status MasterPcmSpool::append(const audio::ObjectAudioFrame& frame, Statistics& 
 Status MasterPcmSpool::write_pcm24(const BedLayout& bed, ByteOrder order, Statistics& stats,
                                    const std::function<Status(std::string_view)>& sink) {
     if (std::fflush(spool_.get()) != 0 || std::fseek(spool_.get(), 0, SEEK_SET) != 0) {
-        return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "cannot rewind master PCM spool");
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "cannot rewind master PCM spool");
     }
     double program_gain = 1.0;
     if (stats.input_peak > 1.0) {
@@ -82,7 +82,7 @@ Status MasterPcmSpool::write_pcm24(const BedLayout& bed, ByteOrder order, Statis
         const auto count = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, kBlockSamples));
         const auto value_count = count * kSourcePlanes;
         if (std::fread(block_.data(), sizeof(float), value_count, spool_.get()) != value_count) {
-            return Status::fail(JOC_ERR_IO, stage::kOutput, "cannot read master PCM spool");
+            return Status::fail(DEKOPHONY_ERR_IO, stage::kOutput, "cannot read master PCM spool");
         }
         for (std::size_t n = 0; n < count; ++n) {
             const float* src = block_.data() + n * kSourcePlanes;

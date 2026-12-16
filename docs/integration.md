@@ -4,8 +4,8 @@
 
 | 应用需要 | 入口 | 谁负责读写 |
 |---|---|---|
-| 从文件生成母版、扬声器 WAV 或双耳 WAV | [`joc_task_execute`](../include/joc_core.h) | 库读取输入、调用已选后端、管理写盘与报告数据 |
-| 播放器自己读取数据并逐批接收 PCM | [`joc_stream_*`](../include/joc_stream.h) | 宿主推入已匹配的码流与 PCM，或直接提供 PCM |
+| 从文件生成母版、扬声器 WAV 或双耳 WAV | [`dekophony_task_execute`](../include/dekophony_core.h) | 库读取输入、调用已选后端、管理写盘与报告数据 |
+| 播放器自己读取数据并逐批接收 PCM | [`dekophony_stream_*`](../include/dekophony_stream.h) | 宿主推入已匹配的码流与 PCM，或直接提供 PCM |
 | 自制音源、读取场景、替换渲染算法或写出其他格式 | [C++20 组件](../module/README.md) | 调用方选择组件并在内存中交付 `ObjectAudioFrame` |
 
 ## 1　按需链接 C++ 组件
@@ -32,79 +32,81 @@ endif()
 
 ## 2　共享库和文件任务
 
-当前共享库为 `joc_core`。在应用的包含路径加入仓库的 `include/`，保留其子目录。安装规则只安装 CLI、共享库和平台需要的导入库。Windows 下编译时链接 `joc_core.lib`，运行时让应用找到 `joc_core.dll`。C++ 组件静态库使用上一节的构建方式。
+当前共享库为 `dekophony_core`。在应用的包含路径加入仓库的 `include/`，保留其子目录。安装规则只安装 CLI、共享库和平台需要的导入库。Windows 下编译时链接 `dekophony_core.lib`，运行时让应用找到 `dekophony_core.dll`。C++ 组件静态库使用上一节的构建方式。
 
-1. 用 `joc_abi_version()` 核对 `JOC_ABI_VERSION`（7）。文件配置使用 `JOC_TASK_CONFIG_VERSION`（5）。[低层计算接口](../include/eac3joc_core.h)的 `EJOC_ABI_VERSION` 为 6，两套版本号各自独立。
-2. 将 `joc_task_config` 清零，填写 `struct_size`、`struct_version`、输入与输出路径及 `operation`。字符串按 UTF-8 编码，确保到同步调用返回时仍有效。保留字段清零。`duration_frames` 按音频帧计数，0 表示完整输入。
-3. `joc_task_validate` 返回配置诊断，可先传空数组和容量 0 查询条数，再读取 `joc_validation_issue`。配置检查无法代替完整数据的解析。
-4. 调用 `joc_task_execute`。可用 `joc_event_sink` 接收进度和告警。复制需保留的事件内容。需要取消时，将 `joc_cancel_token_create` 返回的令牌交给配置，使用 `joc_cancel_token_request` 请求取消，任务退出后再销毁令牌。
-5. 检查返回的 `joc_error`，成功值为 `JOC_OK`。任务运行错误查看 `joc_task_result` 的 `error_code`、`error_stage`、`error_message`。`joc_task_result_to_json` 可先传空缓冲取得包含结束符的字节数，再分配并取回 JSON。CLI 在这个基础上另外写入母版峰值和衰减量。
+**迁移现有宿主**　从高层 ABI 7 升级时，更新包含路径、类型名、常量与动态符号名，重新编译并链接 `dekophony_core`。文件任务和流接口使用 `dekophony_` 前缀，宏、枚举值和错误名称使用 `DEKOPHONY_` 前缀。错误编号和结构布局保持原值。动态加载库时还要更新文件名与符号查询字符串。低层 `ejoc_*` 函数名不变。
+
+1. 用 `dekophony_abi_version()` 核对 `DEKOPHONY_ABI_VERSION`（8）。文件配置使用 `DEKOPHONY_TASK_CONFIG_VERSION`（5）。[低层计算接口](../include/eac3joc_core.h)的 `EJOC_ABI_VERSION` 为 6，两套版本号各自独立。
+2. 将 `dekophony_task_config` 清零，填写 `struct_size`、`struct_version`、输入与输出路径及 `operation`。字符串按 UTF-8 编码，确保到同步调用返回时仍有效。保留字段清零。`duration_frames` 按音频帧计数，0 表示完整输入。
+3. `dekophony_task_validate` 返回配置诊断，可先传空数组和容量 0 查询条数，再读取 `dekophony_validation_issue`。配置检查无法代替完整数据的解析。
+4. 调用 `dekophony_task_execute`。可用 `dekophony_event_sink` 接收进度和告警。复制需保留的事件内容。需要取消时，将 `dekophony_cancel_token_create` 返回的令牌交给配置，使用 `dekophony_cancel_token_request` 请求取消，任务退出后再销毁令牌。
+5. 检查返回的 `dekophony_error`，成功值为 `DEKOPHONY_OK`。任务运行错误查看 `dekophony_task_result` 的 `error_code`、`error_stage`、`error_message`。`dekophony_task_result_to_json` 可先传空缓冲取得包含结束符的字节数，再分配并取回 JSON。CLI 在这个基础上另外写入母版峰值和衰减量。
 
 | `operation` | 关键字段 |
 |---|---|
-| `JOC_OP_ADM_BWF`、`JOC_OP_DAMF` | `bed_layout = NULL` 选择各自默认 Bed。v5 的 `adm_binaural_mode = 0` 表示 Off，需复现 CLI 默认值时显式写 `JOC_BINAURAL_MID`。详见[完整 C 示例](../module/atmos_master_exporter/docs/object-export.md)。 |
-| `JOC_OP_SPEAKER` | `speaker_layout_name` 选择输出布局。`speaker_metadata_offset` 为 0 时使用文件默认补偿 1473。 |
-| `JOC_OP_BINAURAL` | 填写 `personalized_headphone_path`。`binaural_mode` 和 `rosella_filterbank` 为 0 时分别取 Mid 和 Public。 |
+| `DEKOPHONY_OP_ADM_BWF`、`DEKOPHONY_OP_DAMF` | `bed_layout = NULL` 选择各自默认 Bed。v5 的 `adm_binaural_mode = 0` 表示 Off，需复现 CLI 默认值时显式写 `DEKOPHONY_BINAURAL_MID`。详见[完整 C 示例](../module/atmos_master_exporter/docs/object-export.md)。 |
+| `DEKOPHONY_OP_SPEAKER` | `speaker_layout_name` 选择输出布局。`speaker_metadata_offset` 为 0 时使用文件默认补偿 1473。 |
+| `DEKOPHONY_OP_BINAURAL` | 填写 `personalized_headphone_path`。`binaural_mode` 和 `rosella_filterbank` 为 0 时分别取 Mid 和 Public。 |
 
-两个 WAV 模式的 `output_format` 默认为 `JOC_FORMAT_FLOAT32`。输出整数 WAV 时用 `clip_action` 指定超出满幅后的处理。母版固定写 24 位，使用[导出器的全局衰减规则](../module/atmos_master_exporter/docs/object-export.md)。
+两个 WAV 模式的 `output_format` 默认为 `DEKOPHONY_FORMAT_FLOAT32`。输出整数 WAV 时用 `clip_action` 指定超出满幅后的处理。母版固定写 24 位，使用[导出器的全局衰减规则](../module/atmos_master_exporter/docs/object-export.md)。
 
 ## 3　C 流的输入和输出
 
-一个 `joc_stream` 服务一个顺序播放的节目，同一实例在一个线程中操作。创建配置与缓冲结构均先清零，填 `struct_size = sizeof(...)` 和 `struct_version = JOC_ABI_VERSION`。通过 `config.input` 选择路径，推入时由 `buffer.kind` 区分具体数据。
+一个 `dekophony_stream` 服务一个顺序播放的节目，同一实例在一个线程中操作。创建配置与缓冲结构均先清零，填 `struct_size = sizeof(...)` 和 `struct_version = DEKOPHONY_ABI_VERSION`。通过 `config.input` 选择路径，推入时由 `buffer.kind` 区分具体数据。
 
 | `config.input` | 每次 `push` 传入的内容 |
 |---|---|
-| `JOC_STREAM_IN_EAC3` | 分别推入 `JOC_STREAM_IN_EAC3` 裸流字节和 `JOC_STREAM_IN_CORE_PCM` 交错 PCM。前者使用 `bytes/byte_count`，后者使用 `pcm/sample_count`，每个采样时刻 6 或 8 个 float32。两路从同一时间原点开始，结束时必须恰好配对。这里由宿主解码基础 PCM。 |
-| `JOC_STREAM_IN_PCM_LAYOUT` | 推入同名种类的交错 float32，填写 `channels` 和 `sample_rate=48000`。`pcm_layout` 选择 2.0、5.1、7.1 或按声道数推断。可跨调用拼帧，短尾帧在 `flush` 时补零到 1536 点，`samples_in` 只计真实输入。 |
-| `JOC_STREAM_IN_PCM_OBJECTS16` | 每帧为 `[16][1536]` 平面 float32。短输入仍按 1536 的平面间距读取，每次提交的最后一个不足帧独立补零。此入口只传波形，没有位置更新。当前扬声器在没有场景时仅直通可用的 LFE，Rosella 在没有场景时按原点处理。需要传位置时直接使用 C++ 对象帧。 |
+| `DEKOPHONY_STREAM_IN_EAC3` | 分别推入 `DEKOPHONY_STREAM_IN_EAC3` 裸流字节和 `DEKOPHONY_STREAM_IN_CORE_PCM` 交错 PCM。前者使用 `bytes/byte_count`，后者使用 `pcm/sample_count`，每个采样时刻 6 或 8 个 float32。两路从同一时间原点开始，结束时必须恰好配对。这里由宿主解码基础 PCM。 |
+| `DEKOPHONY_STREAM_IN_PCM_LAYOUT` | 推入同名种类的交错 float32，填写 `channels` 和 `sample_rate=48000`。`pcm_layout` 选择 2.0、5.1、7.1 或按声道数推断。可跨调用拼帧，短尾帧在 `flush` 时补零到 1536 点，`samples_in` 只计真实输入。 |
+| `DEKOPHONY_STREAM_IN_PCM_OBJECTS16` | 每帧为 `[16][1536]` 平面 float32。短输入仍按 1536 的平面间距读取，每次提交的最后一个不足帧独立补零。此入口只传波形，没有位置更新。当前扬声器在没有场景时仅直通可用的 LFE，Rosella 在没有场景时按原点处理。需要传位置时直接使用 C++ 对象帧。 |
 
-其中 `JOC_STREAM_IN_CORE_PCM` 用作配对数据的缓冲类型。要处理独立的多声道节目，请选 `JOC_STREAM_IN_PCM_LAYOUT`。固定位置音源的两项默认元数据偏移均为 0。
+其中 `DEKOPHONY_STREAM_IN_CORE_PCM` 用作配对数据的缓冲类型。要处理独立的多声道节目，请选 `DEKOPHONY_STREAM_IN_PCM_LAYOUT`。固定位置音源的两项默认元数据偏移均为 0。
 
 - **声道与单位**　`sample_count`、`consumed_samples`、`produced_samples` 均按每声道采样数计。`consumed_bytes` 只计裸流字节。每次检查返回值后再使用相应计数。
-- **读出 PCM**　查询 `joc_stream_status` 得到 `output_channels`。调用 `pull` 前设置 `out_pcm` 和每声道容量 `sample_count`。返回时 `sample_count` 会被实际产出数覆盖，下次调用必须重填容量。扬声器和双耳返回交错 float32。双耳可能连续多次返回零对采样，详见[缓冲与排空](../module/rosella_binaural_renderer/docs/rosella-binaural.md)。
-- **读出对象**　`JOC_STREAM_OUT_PCM_OBJECTS16` 返回连续的 `[16][1536]` 帧，平面 0 为 LFE。这条路径仅传音频。建议以 1536 的整数倍为容量读取。小容量读取会切分线性缓冲，拼齐整帧后再按平面解释。禁止对象 16 路输入再选择相同输出。CLI 的 `--keep-raw` 文件则按采样时刻交错。
-- **结束和复用**　边推边拉。输入结束后调用 `joc_stream_flush`，继续读取至空。`ended` 表示已经结束输入，缓冲里仍可能有音频。`joc_stream_reset` 丢弃未取走的数据，重置解析、重建、渲染与计数器。复用时从新节目的起点开始。同一实例不支持直接跳到中间。使用完调用 `joc_stream_destroy`。
+- **读出 PCM**　查询 `dekophony_stream_status` 得到 `output_channels`。调用 `pull` 前设置 `out_pcm` 和每声道容量 `sample_count`。返回时 `sample_count` 会被实际产出数覆盖，下次调用必须重填容量。扬声器和双耳返回交错 float32。双耳可能连续多次返回零对采样，详见[缓冲与排空](../module/rosella_binaural_renderer/docs/rosella-binaural.md)。
+- **读出对象**　`DEKOPHONY_STREAM_OUT_PCM_OBJECTS16` 返回连续的 `[16][1536]` 帧，平面 0 为 LFE。这条路径仅传音频。建议以 1536 的整数倍为容量读取。小容量读取会切分线性缓冲，拼齐整帧后再按平面解释。禁止对象 16 路输入再选择相同输出。CLI 的 `--keep-raw` 文件则按采样时刻交错。
+- **结束和复用**　边推边拉。输入结束后调用 `dekophony_stream_flush`，继续读取至空。`ended` 表示已经结束输入，缓冲里仍可能有音频。`dekophony_stream_reset` 丢弃未取走的数据，重置解析、重建、渲染与计数器。复用时从新节目的起点开始。同一实例不支持直接跳到中间。使用完调用 `dekophony_stream_destroy`。
 
 ### 最小 C 示例
 
 下面将一个时刻的立体声送入固定位置音源，渲染到 2.0。为了展示补齐，示例先结束输入，再读出唯一一帧。长节目应在每次推入之后就读取已有输出。
 
 ```c
-#include "joc_stream.h"
+#include "dekophony_stream.h"
 
 int main(void) {
-    joc_stream_config cfg = {0};
+    dekophony_stream_config cfg = {0};
     cfg.struct_size = sizeof cfg;
-    cfg.struct_version = JOC_ABI_VERSION;
-    cfg.input = JOC_STREAM_IN_PCM_LAYOUT;
+    cfg.struct_version = DEKOPHONY_ABI_VERSION;
+    cfg.input = DEKOPHONY_STREAM_IN_PCM_LAYOUT;
     cfg.pcm_layout = "2.0";
-    cfg.output = JOC_STREAM_OUT_SPEAKER;
+    cfg.output = DEKOPHONY_STREAM_OUT_SPEAKER;
     cfg.speaker_layout_name = "2.0";
-    joc_stream *s = NULL;
-    if (joc_stream_create(&cfg, &s) != JOC_OK) return 1;
+    dekophony_stream *s = NULL;
+    if (dekophony_stream_create(&cfg, &s) != DEKOPHONY_OK) return 1;
 
     const float pair[] = {0.25f, 0.0f};
-    joc_stream_buffer in = {0}, out = {0};
+    dekophony_stream_buffer in = {0}, out = {0};
     in.struct_size = sizeof in;
-    in.struct_version = JOC_ABI_VERSION;
-    in.kind = JOC_STREAM_IN_PCM_LAYOUT;
+    in.struct_version = DEKOPHONY_ABI_VERSION;
+    in.kind = DEKOPHONY_STREAM_IN_PCM_LAYOUT;
     in.channels = 2;
     in.sample_rate = 48000;
     in.pcm = pair;
     in.sample_count = 1;
 
-    float stereo[2 * JOC_FRAME_SAMPLES];
+    float stereo[2 * DEKOPHONY_FRAME_SAMPLES];
     out.struct_size = sizeof out;
-    out.struct_version = JOC_ABI_VERSION;
-    out.kind = JOC_STREAM_OUT_SPEAKER;
+    out.struct_version = DEKOPHONY_ABI_VERSION;
+    out.kind = DEKOPHONY_STREAM_OUT_SPEAKER;
     out.out_pcm = stereo;
-    out.sample_count = JOC_FRAME_SAMPLES;
+    out.sample_count = DEKOPHONY_FRAME_SAMPLES;
     uint32_t used = 0, got = 0;
-    int ok = joc_stream_push(s, &in, &used, NULL) == JOC_OK && used == 1 &&
-             joc_stream_flush(s) == JOC_OK &&
-             joc_stream_pull(s, &out, &got) == JOC_OK &&
-             got == JOC_FRAME_SAMPLES && stereo[0] == 0.25f;
-    joc_stream_destroy(s);
+    int ok = dekophony_stream_push(s, &in, &used, NULL) == DEKOPHONY_OK && used == 1 &&
+             dekophony_stream_flush(s) == DEKOPHONY_OK &&
+             dekophony_stream_pull(s, &out, &got) == DEKOPHONY_OK &&
+             got == DEKOPHONY_FRAME_SAMPLES && stereo[0] == 0.25f;
+    dekophony_stream_destroy(s);
     return ok ? 0 : 2;
 }
 ```

@@ -104,7 +104,7 @@ WavWriter::~WavWriter() {
 Status WavWriter::open(const std::string& path, std::uint32_t channels, std::uint32_t rate,
                        SampleFormat format, std::uint64_t total_frames) {
     if (channels == 0 || rate == 0) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOutput,
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOutput,
                             "WAV writer needs a positive channel count and rate");
     }
     path_ = path;
@@ -156,25 +156,25 @@ Status WavWriter::open(const std::string& path, std::uint32_t channels, std::uin
         file_ = fs_utf8::fopen(path, "wb");
     }
     if (file_ == nullptr) {
-        return Status::fail(JOC_ERR_OUTPUT_OPEN, stage::kOutput, "cannot open " + path);
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_OPEN, stage::kOutput, "cannot open " + path);
     }
     if (std::fwrite(header.data(), 1, header.size(), file_) != header.size()) {
         std::fclose(file_);
         file_ = nullptr;
-        return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "cannot write header to " + path);
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "cannot write header to " + path);
     }
     return Status::success();
 }
 
 Status WavWriter::write(const double* interleaved, std::size_t frames) {
     if (file_ == nullptr) {
-        return Status::fail(JOC_ERR_STATE, stage::kOutput, "WAV writer is not open");
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kOutput, "WAV writer is not open");
     }
     if (frames == 0) {
         return Status::success();
     }
     if (frames_written_ + frames > total_frames_) {
-        return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput,
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput,
                             "WAV writer received more frames than the header declared (declared " +
                                 std::to_string(total_frames_) + ", written " +
                                 std::to_string(frames_written_) + ", requested " +
@@ -187,7 +187,7 @@ Status WavWriter::write(const double* interleaved, std::size_t frames) {
             converted[i] = static_cast<float>(interleaved[i]);
         }
         if (std::fwrite(converted.data(), sizeof(float), count, file_) != count) {
-            return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "write failed for " + path_);
+            return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "write failed for " + path_);
         }
     } else {
         std::vector<float> converted(count);
@@ -197,7 +197,7 @@ Status WavWriter::write(const double* interleaved, std::size_t frames) {
         std::string packed;
         pack_int24(converted.data(), frames, channels_, &packed);
         if (std::fwrite(packed.data(), 1, packed.size(), file_) != packed.size()) {
-            return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "write failed for " + path_);
+            return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "write failed for " + path_);
         }
     }
     frames_written_ += frames;
@@ -206,12 +206,12 @@ Status WavWriter::write(const double* interleaved, std::size_t frames) {
 
 Status WavWriter::finalize() {
     if (file_ == nullptr) {
-        return Status::fail(JOC_ERR_STATE, stage::kOutput, "WAV writer is not open");
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kOutput, "WAV writer is not open");
     }
     if (frames_written_ != total_frames_) {
         std::fclose(file_);
         file_ = nullptr;
-        return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput,
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput,
                             "WAV writer wrote " + std::to_string(frames_written_) + " of " +
                                 std::to_string(total_frames_) + " frames");
     }
@@ -219,7 +219,7 @@ Status WavWriter::finalize() {
     file_ = nullptr;
     finalized_ = true;
     if (result != 0) {
-        return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput, "close failed for " + path_);
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "close failed for " + path_);
     }
     return Status::success();
 }

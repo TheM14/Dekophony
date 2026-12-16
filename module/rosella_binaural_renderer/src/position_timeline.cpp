@@ -12,7 +12,7 @@ namespace dekophony::timeline {
 
 namespace {
 
-Status timeline_fail(joc_error code, const std::string& message) {
+Status timeline_fail(dekophony_error code, const std::string& message) {
     return Status::fail(code, stage::kOamd, message);
 }
 
@@ -28,14 +28,14 @@ void ObjectPositionTrack::set_initial(const double position[3]) {
 Status ObjectPositionTrack::append(std::int64_t start_sample, std::int64_t duration_samples,
                                    const double target[3], int object_index) {
     if (start_sample < 0 || duration_samples < 0) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOamd,
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOamd,
                             "position transition timing must be non-negative");
     }
     if (!transitions_.empty()) {
         const PositionTransition& previous = transitions_.back();
         if (start_sample < previous.end_sample()) {
             return timeline_fail(
-                JOC_ERR_OAMD_UNSUPPORTED_VARIANT,
+                DEKOPHONY_ERR_OAMD_UNSUPPORTED_VARIANT,
                 "overlapping_binaural_position_ramps: object " + std::to_string(object_index) +
                     " has a new position update at sample " + std::to_string(start_sample) +
                     " before the previous ramp ends at " + std::to_string(previous.end_sample()));
@@ -63,7 +63,7 @@ Status ObjectPositionTrack::append(std::int64_t start_sample, std::int64_t durat
 
 Status ObjectPositionTrack::position_at(std::int64_t sample, double out[3]) {
     if (sample < last_query_sample_) {
-        return Status::fail(JOC_ERR_STATE, stage::kOamd,
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kOamd,
                             "binaural metadata positions must be queried monotonically");
     }
     last_query_sample_ = sample;
@@ -159,7 +159,7 @@ Status OamdPositionTimeline::schedule(const std::vector<std::array<double, 3>>& 
                                       std::int64_t object_delay_samples,
                                       std::int64_t processed_sample) {
     if (coded_event < last_coded_event_sample_) {
-        return timeline_fail(JOC_ERR_OAMD_UNSUPPORTED_VARIANT,
+        return timeline_fail(DEKOPHONY_ERR_OAMD_UNSUPPORTED_VARIANT,
                              "non_monotonic_binaural_updates: event sample " +
                                  std::to_string(coded_event) + " follows " +
                                  std::to_string(last_coded_event_sample_));
@@ -168,7 +168,7 @@ Status OamdPositionTimeline::schedule(const std::vector<std::array<double, 3>>& 
 
     if (!initialized_) {
         if (processed_sample > 0) {
-            return timeline_fail(JOC_ERR_OAMD_UNSUPPORTED_VARIANT,
+            return timeline_fail(DEKOPHONY_ERR_OAMD_UNSUPPORTED_VARIANT,
                                  "late_initial_binaural_state: the first OAMD state arrived after "
                                  "sample " + std::to_string(processed_sample) +
                                      " had been processed, so sample 0 cannot be backfilled");
@@ -214,12 +214,12 @@ Status OamdPositionTimeline::submit_update(const audio::Scene& state,
                                            std::int64_t object_delay_samples,
                                            std::int64_t processed_sample) {
     if (frame_start_sample < 0 || outer_sample_offset < 0 || object_delay_samples < 0) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOamd,
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOamd,
                             "OAMD frame, outer offset and object delay must be non-negative");
     }
     const auto count = audio::object_indices(state).size();
     if (count > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
-        return timeline_fail(JOC_ERR_INVALID_ARGUMENT, "too many position tracks");
+        return timeline_fail(DEKOPHONY_ERR_INVALID_ARGUMENT, "too many position tracks");
     }
     ensure_tracks(static_cast<int>(count));
     const std::uint32_t block_count =
@@ -237,7 +237,7 @@ Status OamdPositionTimeline::submit_update(const audio::Scene& state,
                            timing::kMetadataBlockSamples - block_offset - ramp_samples;
         if (object_delay_samples > limit || outer_sample_offset > limit - object_delay_samples ||
             frame_start_sample > limit - object_delay_samples - outer_sample_offset) {
-            return timeline_fail(JOC_ERR_INVALID_ARGUMENT, "position timing exceeds the sample clock");
+            return timeline_fail(DEKOPHONY_ERR_INVALID_ARGUMENT, "position timing exceeds the sample clock");
         }
         const std::int64_t coded_event =
             frame_start_sample + outer_sample_offset + block_offset;
@@ -254,11 +254,11 @@ Status OamdPositionTimeline::submit_update(const audio::Scene& state,
 Status OamdPositionTimeline::positions_at(std::int64_t sample, double* positions,
                                           int count) {
     if (positions == nullptr || count < 0) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOamd,
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOamd,
                             "binaural positions need a non-negative count and a buffer");
     }
     if (count > object_count_) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOamd,
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOamd,
                             "binaural positions requested " + std::to_string(count) +
                                 " objects but the timeline tracks " +
                                 std::to_string(object_count_));

@@ -29,7 +29,7 @@ std::string ffmpeg_command(const std::string& explicit_path) {
 Status check_ffmpeg_executable(const std::string& executable) {
     const auto name = ffmpeg_command(executable);
     if (!fs_utf8::find_executable(name).empty()) { return Status::success(); }
-    return Status::fail(JOC_ERR_LIBRARY_MISSING, "ffmpeg_path",
+    return Status::fail(DEKOPHONY_ERR_LIBRARY_MISSING, "ffmpeg_path",
                         "ffmpeg not found: '" + name +
                         "'; pass --ffmpeg PATH or set the FFMPEG environment variable");
 }
@@ -50,7 +50,7 @@ Status create_private_directory(const std::string& work_dir, std::string& result
             if (ec) { break; }
         }
     }
-    return Status::fail(JOC_ERR_OUTPUT_OPEN, "work_dir",
+    return Status::fail(DEKOPHONY_ERR_OUTPUT_OPEN, "work_dir",
                         "cannot create a private temporary directory in " + fs_utf8::from_path(base));
 }
 
@@ -66,7 +66,7 @@ void remove_temporary_input(std::string& directory, const char* name) {
 Status validate_request(const DecodeRequest& request) {
     if (!audio::channels(request.layout) || !request.frame_count ||
         !std::isfinite(request.dynamic_range_scale)) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, "decode", "invalid core PCM request");
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, "decode", "invalid core PCM request");
     }
     return Status::success();
 }
@@ -89,7 +89,7 @@ public:
         std::error_code ec;
         const auto file_bytes = fs_utf8::file_size(path, ec);
         if (ec) {
-            return Status::fail(JOC_ERR_INPUT_NOT_FOUND, "bed_path", "cannot read PCM: " + path);
+            return Status::fail(DEKOPHONY_ERR_INPUT_NOT_FOUND, "bed_path", "cannot read PCM: " + path);
         }
         const auto requested_frames = request.frame_limit
             ? std::min(request.frame_limit, request.frame_count)
@@ -100,14 +100,14 @@ public:
         if (file_bytes % frame_bytes || available_frames < requested_frames ||
             available_frames > request.frame_count ||
             (require_full_stream && available_frames != request.frame_count)) {
-            return Status::fail(JOC_ERR_INPUT_FORMAT, "bed_path",
+            return Status::fail(DEKOPHONY_ERR_INPUT_FORMAT, "bed_path",
                                 "core PCM length does not match " +
                                 std::to_string(request.frame_count) + " frames of " +
                                 std::to_string(audio::channels(request.layout)) + " channels");
         }
         file_ = fs_utf8::open_input(path);
         if (!file_) {
-            return Status::fail(JOC_ERR_INPUT_NOT_FOUND, "bed_path", "cannot open PCM: " + path);
+            return Status::fail(DEKOPHONY_ERR_INPUT_NOT_FOUND, "bed_path", "cannot open PCM: " + path);
         }
         frames_to_read_ = requested_frames;
         layout_ = request.layout;
@@ -117,7 +117,7 @@ public:
     Status read(audio::CorePcmFrame& frame, bool& eof) override {
         eof = false;
         if (!file_.is_open()) {
-            return Status::fail(JOC_ERR_STATE, "decode", "no open core PCM session");
+            return Status::fail(DEKOPHONY_ERR_STATE, "decode", "no open core PCM session");
         }
         if (frame_index_ == frames_to_read_) {
             eof = true;
@@ -127,7 +127,7 @@ public:
         const auto frame_bytes = static_cast<std::streamsize>(frame.interleaved.size() * sizeof(float));
         if (!file_.read(reinterpret_cast<char*>(frame.interleaved.data()), frame_bytes)) {
             close();
-            return Status::fail(JOC_ERR_INPUT_FORMAT, "decode", "incomplete core PCM frame");
+            return Status::fail(DEKOPHONY_ERR_INPUT_FORMAT, "decode", "incomplete core PCM frame");
         }
         frame.layout = layout_;
         frame.sample_rate = audio::kSampleRate;
@@ -159,7 +159,7 @@ public:
         Status status = validate_request(request);
         if (!status.ok()) { return status; }
         if (request.elementary_path.empty() || !fs_utf8::exists(request.elementary_path)) {
-            return Status::fail(JOC_ERR_INPUT_NOT_FOUND, "input", "missing elementary stream");
+            return Status::fail(DEKOPHONY_ERR_INPUT_NOT_FOUND, "input", "missing elementary stream");
         }
         status = check();
         if (!status.ok()) { return status; }
@@ -219,7 +219,7 @@ std::unique_ptr<Decoder> make_pcm_reader(std::string path) {
 SyncframeFile::SyncframeFile(const std::string& path)
     : input_(fs_utf8::open_input(path)), chunk_(1u << 20) {
     if (!input_) {
-        status_ = Status::fail(JOC_ERR_INPUT_NOT_FOUND, stage::kEac3,
+        status_ = Status::fail(DEKOPHONY_ERR_INPUT_NOT_FOUND, stage::kEac3,
                                "cannot open the E-AC-3 stream: " + path);
     }
 }

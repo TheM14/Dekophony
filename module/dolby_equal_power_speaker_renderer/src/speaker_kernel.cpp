@@ -1,7 +1,7 @@
-// The shared library compiles this unit with JOC_BUILD_DLL and exports the C
-// entry points; the static joc_core_impl build compiles it with EJOC_STATIC and
+// The shared library compiles this unit with DEKOPHONY_BUILD_DLL and exports the C
+// entry points; the static dekophony_core_impl build compiles it with EJOC_STATIC and
 // keeps them local, so the two libraries can be linked into the same tool.
-#if defined(JOC_BUILD_DLL) && !defined(EJOC_STATIC)
+#if defined(DEKOPHONY_BUILD_DLL) && !defined(EJOC_STATIC)
 #define EJOC_BUILD_DLL
 #endif
 #include "eac3joc_core.h"
@@ -980,7 +980,7 @@ struct SceneRenderer::Impl {
     std::map<std::uint64_t, std::vector<PendingTargets>> pending;
     std::string error;
 
-    Status fail(const joc_error code, const char* reason, const std::string& message) {
+    Status fail(const dekophony_error code, const char* reason, const std::string& message) {
         error = std::string("speaker: ") + reason + ": " + message;
         return Status::fail(code, stage::kRender, error);
     }
@@ -1019,12 +1019,12 @@ Status SceneRenderer::Impl::configure(const LayoutInfo& layout) {
     info = layout;
     geometry = ejoc::speaker_tables::find_layout(layout.speaker_bitfield);
     if (geometry == nullptr || geometry->channel_count == 0) {
-        return fail(JOC_ERR_LAYOUT_UNSUPPORTED, "layout_unavailable",
+        return fail(DEKOPHONY_ERR_LAYOUT_UNSUPPORTED, "layout_unavailable",
                     std::string("no geometry for layout ") + layout.name);
     }
     channels = geometry->channel_count;
     if (channels > kOutputChannels) {
-        return fail(JOC_ERR_LAYOUT_UNSUPPORTED, "layout_unavailable",
+        return fail(DEKOPHONY_ERR_LAYOUT_UNSUPPORTED, "layout_unavailable",
                     "speaker layout has too many channels");
     }
     for (int index = 0; index < kBlockSamples; ++index) {
@@ -1053,19 +1053,19 @@ Status SceneRenderer::Impl::configure(const LayoutInfo& layout) {
             case 0xA0Fu: source_bitfield = 0xA1Fu; break;  // 5.1.4 -> 7.1.4
             case 0x9u: source_bitfield = 0x19u; break;    // 4.0 -> 6.0
             default:
-                return fail(JOC_ERR_LAYOUT_UNSUPPORTED, "surround_fold_layout",
+                return fail(DEKOPHONY_ERR_LAYOUT_UNSUPPORTED, "surround_fold_layout",
                             std::string("unsupported surround fold layout: ") + layout.name);
         }
         const auto* source = ejoc::speaker_tables::find_layout(source_bitfield);
         if (source == nullptr) {
-            return fail(JOC_ERR_LAYOUT_UNSUPPORTED, "surround_fold_layout",
+            return fail(DEKOPHONY_ERR_LAYOUT_UNSUPPORTED, "surround_fold_layout",
                         "missing surround fold geometry");
         }
         calc = source;
         calc_channels = source->channel_count;
         fold_possible = true;
         if (!layout_by_bitfield(source_bitfield, &calc_info)) {
-            return fail(JOC_ERR_LAYOUT_UNSUPPORTED, "surround_fold_layout",
+            return fail(DEKOPHONY_ERR_LAYOUT_UNSUPPORTED, "surround_fold_layout",
                         "missing surround fold layout info");
         }
         make_fold_matrix(source_bitfield, layout.speaker_bitfield, 2, fold_pl2x);
@@ -1116,7 +1116,7 @@ Status SceneRenderer::Impl::init_meta(const audio::Scene& frame) {
             }
         }
         if (declared_labels.size() != num_bed) {
-            return fail(JOC_ERR_OAMD_UNSUPPORTED_VARIANT, "bed_declaration_mismatch",
+            return fail(DEKOPHONY_ERR_OAMD_UNSUPPORTED_VARIANT, "bed_declaration_mismatch",
                         "OAMD bed declaration does not match the programme section "
                         "(declared=" +
                             std::to_string(declared_labels.size()) + ", num_bed_objects=" +
@@ -1149,7 +1149,7 @@ Status SceneRenderer::Impl::init_meta(const audio::Scene& frame) {
                     static_cast<std::int64_t>(program.num_isf_objects) +
                     static_cast<std::int64_t>(dynamic_objects) !=
                 static_cast<std::int64_t>(frame.object_count)) {
-            return fail(JOC_ERR_OAMD_UNSUPPORTED_VARIANT, "program_object_count_mismatch",
+            return fail(DEKOPHONY_ERR_OAMD_UNSUPPORTED_VARIANT, "program_object_count_mismatch",
                         "OAMD programme object sections do not add up to the object count");
         }
     }
@@ -1162,7 +1162,7 @@ Status SceneRenderer::Impl::init_meta(const audio::Scene& frame) {
                 : nullptr;
         if (config == nullptr ||
             config->row_count() != static_cast<int>(program.num_isf_objects)) {
-            return fail(JOC_ERR_OAMD_UNSUPPORTED_VARIANT, "isf_configuration_mismatch",
+            return fail(DEKOPHONY_ERR_OAMD_UNSUPPORTED_VARIANT, "isf_configuration_mismatch",
                         "ISF configuration does not match the declared ISF object count");
         }
     }
@@ -1689,7 +1689,7 @@ Status SceneRenderer::block_targets(const audio::Scene& scene,
                                    const std::uint32_t size_budget,
                                    MetadataTargets* out) const {
     if (!impl_->configured || out == nullptr) {
-        return Status::fail(JOC_ERR_STATE, stage::kRender,
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kRender,
                             "speaker: metadata renderer is not configured");
     }
     // block_targets must not disturb the live renderer state, so it validates
@@ -1726,7 +1726,7 @@ Status SceneRenderer::process_frame(const audio::ObjectAudioFrame& frame,
     Impl& state = *impl_;
     state.error.clear();
     if (!state.configured || !output) {
-        return Status::fail(JOC_ERR_STATE, stage::kRender,
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kRender,
                             "speaker: missing layout or output buffer");
     }
     state.raw_trim_mode = trim ? trim->global_trim_mode : 0;

@@ -32,7 +32,7 @@ Status Renderer::open(const speaker::Options& options) {
     auto state = std::make_unique<Impl>();
     state->layout = find_layout(options.layout);
     if (!state->layout || !layout_by_name(options.layout.c_str(), &state->info)) {
-        return Status::fail(JOC_ERR_LAYOUT_UNSUPPORTED, stage::kRender,
+        return Status::fail(DEKOPHONY_ERR_LAYOUT_UNSUPPORTED, stage::kRender,
                             "unknown speaker layout: " + options.layout);
     }
     state->offset = options.metadata_offset;
@@ -51,7 +51,7 @@ std::uint32_t Renderer::output_channels() const {
 
 Status Renderer::reset() {
     if (!impl_) {
-        return Status::fail(JOC_ERR_STATE, stage::kRender, "speaker renderer is not open");
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kRender, "speaker renderer is not open");
     }
     impl_->next_sample = 0;
     auto status = impl_->scene_renderer.reset();
@@ -60,19 +60,19 @@ Status Renderer::reset() {
 
 Status Renderer::render(const audio::ObjectAudioFrame& frame, std::vector<double>& output) {
     if (!impl_) {
-        return Status::fail(JOC_ERR_STATE, stage::kRender, "speaker renderer is not open");
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kRender, "speaker renderer is not open");
     }
     auto& state = *impl_;
     if (!frame.valid() || frame.pts_samples != state.next_sample ||
         frame.pts_samples > std::numeric_limits<std::uint64_t>::max() - frame.frame_samples ||
         frame.frame_samples > output.max_size() / output_channels()) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kRender,
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kRender,
                             "invalid speaker frame or discontinuous sample position");
     }
     const auto offset = state.offset.value_or(frame.object_delay_samples);
     if (frame.metadata) {
         if (offset > frame.frame_samples) {
-            return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kRender,
+            return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kRender,
                                 "speaker metadata offset exceeds frame length");
         }
         // Custom sources can bypass the bitstream parser. Check positions
@@ -84,7 +84,7 @@ Status Renderer::render(const audio::ObjectAudioFrame& frame, std::vector<double
                 if (v.qx < 0 || v.qx > 32767 || v.qy < 0 || v.qy > 32767 ||
                     v.qz < -32767 || v.qz > 32767 || v.divergence_q > 32767 ||
                     v.size_q[0] > 32767 || v.size_q[1] > 32767 || v.size_q[2] > 32767) {
-                    return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kRender,
+                    return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kRender,
                                         "dynamic object attributes out of Q15 range");
                 }
             }

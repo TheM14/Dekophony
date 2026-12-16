@@ -24,7 +24,7 @@
 #include "bitstream/joc_huffman_tables.h"
 #include "bitstream/joc_parser.h"
 #include "dekophony/dolby_equal_power_speaker.h"
-#include "joc_core.h"
+#include "dekophony_core.h"
 #include "foundation/mini_json.h"
 #include "foundation/sha256.h"
 #include "support/io/inflate.h"
@@ -99,7 +99,7 @@ std::vector<double> speaker_gains(const equal_power::LayoutInfo& layout,
         return gains;
     }
     std::vector<float> input(static_cast<std::size_t>(EJOC_SPEAKER_BLOCK_SAMPLES) *
-                                 JOC_OUTPUT_CHANNELS,
+                                 DEKOPHONY_OUTPUT_CHANNELS,
                              0.0f);
     input[1] = 1.0f;  // object slot 1, sample 0
     std::uint16_t positions[dekophony::oamd::kObjects][3] = {};
@@ -181,7 +181,7 @@ void test_bit_reader() {
     dekophony::bits::BitReader short_read(data, 1);
     CHECK(short_read.read(9) == 0);
     CHECK(short_read.failed());
-    CHECK(short_read.error() == JOC_ERR_BITSTREAM_TRUNCATED);
+    CHECK(short_read.error() == DEKOPHONY_ERR_BITSTREAM_TRUNCATED);
     CHECK(short_read.position() == 0);
 
     dekophony::bits::BitReader limited(data, sizeof(data));
@@ -191,9 +191,12 @@ void test_bit_reader() {
 }
 
 void test_build_identifiers() {
-    const std::string core = joc_build_info();
+    CHECK(dekophony_abi_version() == DEKOPHONY_ABI_VERSION);
+    CHECK(std::string(dekophony_version_string()) == DEKOPHONY_VERSION_STRING);
+    CHECK(std::string(dekophony_error_name(DEKOPHONY_OK)) == "DEKOPHONY_OK");
+    const std::string core = dekophony_build_info();
     const std::string kernel = ejoc_build_info();
-    CHECK(core.starts_with(std::string("joc_core ") + joc_version_string() + " ("));
+    CHECK(core.starts_with(std::string("dekophony_core ") + dekophony_version_string() + " ("));
     CHECK(kernel.starts_with("eac3joc-core abi=" + std::to_string(ejoc_abi_version()) + " "));
 }
 
@@ -205,12 +208,12 @@ void test_eac3_frame_bytes() {
     frame[3] = 0xFF;  // frmsiz words = 1536 -> 3072 bytes
     frame[5] = 0x80;  // bsid (bits 40..44) = 16 marks E-AC-3
     std::size_t size = 0;
-    CHECK(joc_eac3_frame_bytes(frame.data(), frame.size(), 0, &size) == JOC_OK);
+    CHECK(dekophony_eac3_frame_bytes(frame.data(), frame.size(), 0, &size) == DEKOPHONY_OK);
     CHECK(size == 3072);
-    CHECK(joc_eac3_frame_bytes(frame.data(), 100, 0, &size) == JOC_ERR_BITSTREAM_TRUNCATED);
+    CHECK(dekophony_eac3_frame_bytes(frame.data(), 100, 0, &size) == DEKOPHONY_ERR_BITSTREAM_TRUNCATED);
     frame[1] = 0x78;
-    CHECK(joc_eac3_frame_bytes(frame.data(), frame.size(), 0, &size) == JOC_ERR_EAC3_SYNCFRAME);
-    CHECK(std::strcmp(joc_error_stage(JOC_ERR_EAC3_SYNCFRAME), "eac3_transport") == 0);
+    CHECK(dekophony_eac3_frame_bytes(frame.data(), frame.size(), 0, &size) == DEKOPHONY_ERR_EAC3_SYNCFRAME);
+    CHECK(std::strcmp(dekophony_error_stage(DEKOPHONY_ERR_EAC3_SYNCFRAME), "eac3_transport") == 0);
 
     // bsid <= 8 is AC-3: the frame length comes from fscod/frmsizecod instead.
     std::vector<std::uint8_t> ac3(2560, 0);
@@ -218,9 +221,9 @@ void test_eac3_frame_bytes() {
     ac3[1] = 0x77;
     ac3[4] = 0x24;  // fscod = 0, frmsizecod = 36 -> 1280 words -> 2560 bytes
     ac3[5] = 0x30;  // bsid = 6
-    CHECK(joc_eac3_frame_bytes(ac3.data(), ac3.size(), 0, &size) == JOC_OK);
+    CHECK(dekophony_eac3_frame_bytes(ac3.data(), ac3.size(), 0, &size) == DEKOPHONY_OK);
     CHECK(size == 2560);
-    CHECK(joc_eac3_frame_bytes(ac3.data(), ac3.size() - 1, 0, &size) == JOC_ERR_BITSTREAM_TRUNCATED);
+    CHECK(dekophony_eac3_frame_bytes(ac3.data(), ac3.size() - 1, 0, &size) == DEKOPHONY_ERR_BITSTREAM_TRUNCATED);
 }
 
 void test_mini_json() {
@@ -266,10 +269,10 @@ void test_json_text() {
 }
 
 void test_task_result_json() {
-    joc_task_result result{};
+    dekophony_task_result result{};
     result.struct_size = sizeof(result);
-    result.status = JOC_TASK_FAILED;
-    result.error_code = JOC_ERR_OUTPUT_OPEN;
+    result.status = DEKOPHONY_TASK_FAILED;
+    result.error_code = DEKOPHONY_ERR_OUTPUT_OPEN;
     std::snprintf(result.error_stage, sizeof(result.error_stage), "%s", "output");
     // A Windows path and a quote in the message: the document has to stay valid.
     std::snprintf(result.error_message, sizeof(result.error_message), "%s",
@@ -531,7 +534,7 @@ void test_speaker_trim_parameters() {
     CHECK(controls.trim_mode == EJOC_SPEAKER_TRIM_DISABLED);
     trim.warp_mode = 4;
     CHECK(equal_power::parameters_from_oamd(&trim, layout51, &controls).code() ==
-          JOC_ERR_INVALID_ARGUMENT);
+          DEKOPHONY_ERR_INVALID_ARGUMENT);
     trim.warp_mode = 0;
     trim.global_trim_mode = 3;
     CHECK(!equal_power::parameters_from_oamd(&trim, layout51, &controls).ok());
@@ -601,10 +604,10 @@ void test_speaker_warp_and_trim() {
     CHECK(handle != nullptr);
     if (handle != nullptr) {
         std::vector<float> input(static_cast<std::size_t>(EJOC_SPEAKER_BLOCK_SAMPLES) *
-                                     JOC_OUTPUT_CHANNELS,
+                                     DEKOPHONY_OUTPUT_CHANNELS,
                                  0.0f);
         for (std::uint32_t sample = 0; sample < EJOC_SPEAKER_BLOCK_SAMPLES; ++sample) {
-            input[sample * JOC_OUTPUT_CHANNELS] = 0.25f;
+            input[sample * DEKOPHONY_OUTPUT_CHANNELS] = 0.25f;
         }
         std::vector<double> output(static_cast<std::size_t>(EJOC_SPEAKER_BLOCK_SAMPLES) *
                                        layout51.channel_count,
@@ -716,10 +719,10 @@ void test_speaker_surround_fold() {
     CHECK(handle != nullptr);
     if (handle != nullptr) {
         std::vector<float> input(static_cast<std::size_t>(EJOC_SPEAKER_BLOCK_SAMPLES) *
-                                     JOC_OUTPUT_CHANNELS,
+                                     DEKOPHONY_OUTPUT_CHANNELS,
                                  0.0f);
         for (std::uint32_t sample = 0; sample < EJOC_SPEAKER_BLOCK_SAMPLES; ++sample) {
-            input[sample * JOC_OUTPUT_CHANNELS] = 0.25f;
+            input[sample * DEKOPHONY_OUTPUT_CHANNELS] = 0.25f;
         }
         std::vector<double> output(static_cast<std::size_t>(EJOC_SPEAKER_BLOCK_SAMPLES) *
                                        layout51.channel_count,
@@ -1237,11 +1240,11 @@ void test_public_filterbank_tables() {
 // goes in at once.  `peak` reports the largest backlog a push left behind.
 std::vector<float> drive_objects16_stream(const std::vector<float>& block, std::size_t frames,
                                           bool frame_at_a_time, std::size_t* peak) {
-    constexpr std::size_t kFrameValues = JOC_OUTPUT_CHANNELS * JOC_FRAME_SAMPLES;
+    constexpr std::size_t kFrameValues = DEKOPHONY_OUTPUT_CHANNELS * DEKOPHONY_FRAME_SAMPLES;
     dekophony::stream::Stream stream;
     dekophony::stream::Config config;
-    config.input = JOC_STREAM_IN_PCM_OBJECTS16;
-    config.output = JOC_STREAM_OUT_SPEAKER;
+    config.input = DEKOPHONY_STREAM_IN_PCM_OBJECTS16;
+    config.output = DEKOPHONY_STREAM_OUT_SPEAKER;
     config.layout = "5.1";
     const dekophony::Status created = stream.create(config);
     CHECK(created.ok());
@@ -1270,15 +1273,15 @@ std::vector<float> drive_objects16_stream(const std::vector<float>& block, std::
         const std::size_t count = frame_at_a_time ? 1u : frames - consumed;
         std::size_t taken = 0;
         const dekophony::Status pushed = stream.push_objects16(
-            block.data() + consumed * kFrameValues, count * JOC_FRAME_SAMPLES, &taken);
+            block.data() + consumed * kFrameValues, count * DEKOPHONY_FRAME_SAMPLES, &taken);
         CHECK(pushed.ok());
         if (!pushed.ok()) {
             return rendered;
         }
         // A push takes everything it is given; only the rendering is bounded.
-        CHECK(taken == count * JOC_FRAME_SAMPLES);
+        CHECK(taken == count * DEKOPHONY_FRAME_SAMPLES);
         *peak = std::max(*peak, stream.buffered_samples());
-        consumed += taken / JOC_FRAME_SAMPLES;
+        consumed += taken / DEKOPHONY_FRAME_SAMPLES;
         drain();
     }
     CHECK(stream.flush().ok());
@@ -1289,38 +1292,38 @@ std::vector<float> drive_objects16_stream(const std::vector<float>& block, std::
 void test_rosella_filterbank_config() {
     const auto reported = [](std::uint32_t selector, const char* personalized,
                              const char* field = "rosella_filterbank") {
-        joc_task_config config{};
+        dekophony_task_config config{};
         config.struct_size = sizeof(config);
-        config.struct_version = JOC_TASK_CONFIG_VERSION;
+        config.struct_version = DEKOPHONY_TASK_CONFIG_VERSION;
         config.input_path = "input.eac3";
         config.output_path = "output.wav";
-        config.operation = JOC_OP_BINAURAL;
-        config.binaural_mode = JOC_BINAURAL_MID;
+        config.operation = DEKOPHONY_OP_BINAURAL;
+        config.binaural_mode = DEKOPHONY_BINAURAL_MID;
         config.personalized_headphone_path = personalized;
         config.rosella_filterbank = selector;
-        std::vector<joc_validation_issue> issues;
+        std::vector<dekophony_validation_issue> issues;
         std::uint32_t errors = 0;
         dekophony::task::validate(config, &issues, &errors, *dekophony::decoder::make_default_decoder());
-        for (const joc_validation_issue& issue : issues) {
+        for (const dekophony_validation_issue& issue : issues) {
             if (std::string(issue.field) == field) {
                 return true;
             }
         }
         return false;
     };
-    CHECK(!reported(JOC_ROSELLA_FILTERBANK_PUBLIC, "model.personalized_headphone"));
-    CHECK(!reported(JOC_ROSELLA_FILTERBANK_CAPTURED, "model.personalized_headphone"));
+    CHECK(!reported(DEKOPHONY_ROSELLA_FILTERBANK_PUBLIC, "model.personalized_headphone"));
+    CHECK(!reported(DEKOPHONY_ROSELLA_FILTERBANK_CAPTURED, "model.personalized_headphone"));
     CHECK(reported(3u, "model.personalized_headphone"));
-    CHECK(reported(JOC_ROSELLA_FILTERBANK_CAPTURED, nullptr, "personalized_headphone_path"));
-    CHECK(reported(JOC_ROSELLA_FILTERBANK_PUBLIC, nullptr, "personalized_headphone_path"));
+    CHECK(reported(DEKOPHONY_ROSELLA_FILTERBANK_CAPTURED, nullptr, "personalized_headphone_path"));
+    CHECK(reported(DEKOPHONY_ROSELLA_FILTERBANK_PUBLIC, nullptr, "personalized_headphone_path"));
 
-    joc_stream_config config{};
+    dekophony_stream_config config{};
     config.struct_size = sizeof(config);
-    config.struct_version = JOC_ABI_VERSION;
-    config.input = JOC_STREAM_IN_PCM_LAYOUT;
-    config.output = JOC_STREAM_OUT_BINAURAL;
-    joc_stream* stream = nullptr;
-    CHECK(joc_stream_create(&config, &stream) == JOC_ERR_INVALID_CONFIG);
+    config.struct_version = DEKOPHONY_ABI_VERSION;
+    config.input = DEKOPHONY_STREAM_IN_PCM_LAYOUT;
+    config.output = DEKOPHONY_STREAM_OUT_BINAURAL;
+    dekophony_stream* stream = nullptr;
+    CHECK(dekophony_stream_create(&config, &stream) == DEKOPHONY_ERR_INVALID_CONFIG);
     CHECK(stream == nullptr);
 }
 
@@ -1329,7 +1332,7 @@ void test_rosella_filterbank_config() {
 // backlog, and it must render the same samples as pushing one frame at a time.
 void test_stream_render_ahead() {
     constexpr std::size_t kFrames = 32;
-    constexpr std::size_t kFrameValues = JOC_OUTPUT_CHANNELS * JOC_FRAME_SAMPLES;
+    constexpr std::size_t kFrameValues = DEKOPHONY_OUTPUT_CHANNELS * DEKOPHONY_FRAME_SAMPLES;
     std::vector<float> block(kFrames * kFrameValues);
     for (std::size_t index = 0; index < block.size(); ++index) {
         block[index] = static_cast<float>(std::sin(static_cast<double>(index) * 0.0007) * 0.25);
@@ -1344,7 +1347,7 @@ void test_stream_render_ahead() {
     CHECK(!reference.empty());
     CHECK(batched == reference);
     // The batch is larger than the bound, so it cannot all be rendered at once.
-    CHECK(batch_peak < kFrames * JOC_FRAME_SAMPLES / 2u);
+    CHECK(batch_peak < kFrames * DEKOPHONY_FRAME_SAMPLES / 2u);
 }
 
 }  // namespace
@@ -1396,15 +1399,15 @@ bool clipgain_process(ejoc_renderer_handle handle, const ClipGainInputs& in, dou
 // The status struct only grows by appending fields: both the current size and
 // the size that ended at `ended` are accepted, and an unrelated size is rejected.
 void test_pcm_layout_stream() {
-    joc_stream_config config{};
+    dekophony_stream_config config{};
     config.struct_size = sizeof(config);
-    config.input = JOC_STREAM_IN_PCM_LAYOUT;
-    config.output = JOC_STREAM_OUT_PCM_OBJECTS16;
-    joc_stream* stream = nullptr;
-    CHECK(joc_stream_create(&config, &stream) == JOC_OK);
+    config.input = DEKOPHONY_STREAM_IN_PCM_LAYOUT;
+    config.output = DEKOPHONY_STREAM_OUT_PCM_OBJECTS16;
+    dekophony_stream* stream = nullptr;
+    CHECK(dekophony_stream_create(&config, &stream) == DEKOPHONY_OK);
     if (!stream) { return; }
     std::vector<float> pcm(6 * 1024, 0.0f);
-    joc_stream_buffer buffer{};
+    dekophony_stream_buffer buffer{};
     buffer.struct_size = sizeof(buffer);
     buffer.kind = config.input;
     buffer.channels = 6;
@@ -1415,84 +1418,84 @@ void test_pcm_layout_stream() {
         pcm[0] = static_cast<float>(count);
         if (count == 37) { pcm[36 * 6 + 3] = 0.25f; }
         std::uint32_t consumed = 0;
-        CHECK(joc_stream_push(stream, &buffer, &consumed, nullptr) == JOC_OK);
+        CHECK(dekophony_stream_push(stream, &buffer, &consumed, nullptr) == DEKOPHONY_OK);
         CHECK(consumed == count);
     }
-    CHECK(joc_stream_flush(stream) == JOC_OK);
-    joc_stream_status_info info{};
+    CHECK(dekophony_stream_flush(stream) == DEKOPHONY_OK);
+    dekophony_stream_status_info info{};
     info.struct_size = sizeof(info);
-    CHECK(joc_stream_status(stream, &info) == JOC_OK);
+    CHECK(dekophony_stream_status(stream, &info) == DEKOPHONY_OK);
     CHECK(info.samples_in == 1573 && info.frames_in == 2);
-    constexpr auto n = JOC_FRAME_SAMPLES;
+    constexpr auto n = DEKOPHONY_FRAME_SAMPLES;
     std::vector<float> out(2 * 16 * n);
     buffer.kind = config.output;
     buffer.channels = 16;
     buffer.out_pcm = out.data();
     buffer.sample_count = 2 * n;
     std::uint32_t produced = 0;
-    CHECK(joc_stream_pull(stream, &buffer, &produced) == JOC_OK);
+    CHECK(dekophony_stream_pull(stream, &buffer, &produced) == DEKOPHONY_OK);
     CHECK(produced == 2 * n);
     CHECK(out[n] == 512 && out[n + 512] == 1024);
     CHECK(out[16 * n + 36] == 0.25f && out[16 * n + 37] == 0.0f);
     CHECK(out[17 * n] == 37 && out[17 * n + 37] == 0);
-    CHECK(joc_stream_reset(stream) == JOC_OK);
-    CHECK(joc_stream_destroy(stream) == JOC_OK);
+    CHECK(dekophony_stream_reset(stream) == DEKOPHONY_OK);
+    CHECK(dekophony_stream_destroy(stream) == DEKOPHONY_OK);
 
     // The speaker offset can lie beyond the real samples of a single short frame.
     stream = nullptr;
-    config.output = JOC_STREAM_OUT_SPEAKER;
+    config.output = DEKOPHONY_STREAM_OUT_SPEAKER;
     config.speaker_layout_name = "5.1";
     config.speaker_metadata_offset = 64;
-    CHECK(joc_stream_create(&config, &stream) == JOC_OK);
+    CHECK(dekophony_stream_create(&config, &stream) == DEKOPHONY_OK);
     if (!stream) { return; }
     buffer.kind = config.input;
     buffer.channels = 6;
     buffer.sample_count = 37;
     buffer.out_pcm = nullptr;
     buffer.pcm = pcm.data();
-    CHECK(joc_stream_push(stream, &buffer, nullptr, nullptr) == JOC_OK);
-    CHECK(joc_stream_flush(stream) == JOC_OK);
-    CHECK(joc_stream_status(stream, &info) == JOC_OK);
+    CHECK(dekophony_stream_push(stream, &buffer, nullptr, nullptr) == DEKOPHONY_OK);
+    CHECK(dekophony_stream_flush(stream) == DEKOPHONY_OK);
+    CHECK(dekophony_stream_status(stream, &info) == DEKOPHONY_OK);
     CHECK(info.samples_in == 37 && info.samples_out == n);
     buffer.kind = config.output;
     buffer.sample_count = n;
     buffer.out_pcm = out.data();
-    CHECK(joc_stream_pull(stream, &buffer, &produced) == JOC_OK);
+    CHECK(dekophony_stream_pull(stream, &buffer, &produced) == DEKOPHONY_OK);
     CHECK(produced == n && out[0] == 0 && out[36 * 6 + 3] == 0.25f);
-    CHECK(joc_stream_destroy(stream) == JOC_OK);
+    CHECK(dekophony_stream_destroy(stream) == DEKOPHONY_OK);
 }
 
 void test_stream_status_struct_sizes() {
-    joc_stream_config config{};
+    dekophony_stream_config config{};
     config.struct_size = sizeof(config);
     config.struct_version = 1;
-    config.input = JOC_STREAM_IN_EAC3;
-    config.output = JOC_STREAM_OUT_SPEAKER;
+    config.input = DEKOPHONY_STREAM_IN_EAC3;
+    config.output = DEKOPHONY_STREAM_OUT_SPEAKER;
     config.speaker_layout_name = "7.1";
-    joc_stream* stream = nullptr;
-    CHECK(joc_stream_create(&config, &stream) == JOC_OK);
+    dekophony_stream* stream = nullptr;
+    CHECK(dekophony_stream_create(&config, &stream) == DEKOPHONY_OK);
     CHECK(stream != nullptr);
     if (stream == nullptr) {
         return;
     }
-    joc_stream_status_info legacy{};
+    dekophony_stream_status_info legacy{};
     legacy.struct_size =
-        static_cast<std::uint32_t>(offsetof(joc_stream_status_info, truncated_joc_frames));
+        static_cast<std::uint32_t>(offsetof(dekophony_stream_status_info, truncated_joc_frames));
     legacy.struct_version = 1;
-    CHECK(joc_stream_status(stream, &legacy) == JOC_OK);
+    CHECK(dekophony_stream_status(stream, &legacy) == DEKOPHONY_OK);
     CHECK(legacy.output_channels == 8u);
     CHECK(legacy.truncated_joc_frames == 0u);
-    joc_stream_status_info current{};
+    dekophony_stream_status_info current{};
     current.struct_size = sizeof(current);
     current.struct_version = 1;
-    CHECK(joc_stream_status(stream, &current) == JOC_OK);
+    CHECK(dekophony_stream_status(stream, &current) == DEKOPHONY_OK);
     CHECK(current.output_channels == 8u);
     CHECK(current.truncated_joc_frames == 0u);
-    joc_stream_status_info rejected{};
+    dekophony_stream_status_info rejected{};
     rejected.struct_size = 64;
     rejected.struct_version = 1;
-    CHECK(joc_stream_status(stream, &rejected) == JOC_ERR_INVALID_ARGUMENT);
-    CHECK(joc_stream_destroy(stream) == JOC_OK);
+    CHECK(dekophony_stream_status(stream, &rejected) == DEKOPHONY_ERR_INVALID_ARGUMENT);
+    CHECK(dekophony_stream_destroy(stream) == DEKOPHONY_OK);
 }
 
 void test_clipgain_first_frame_uses_its_own_gain() {
@@ -1532,7 +1535,7 @@ void test_clipgain_first_frame_uses_its_own_gain() {
         }
     }
     CHECK(lfe_scaled);
-    for (int sample = 0; sample < JOC_LFE_DELAY_SAMPLES; ++sample) {
+    for (int sample = 0; sample < DEKOPHONY_LFE_DELAY_SAMPLES; ++sample) {
         CHECK(unity[static_cast<std::size_t>(sample)] == 0.0f);
     }
 }
@@ -1758,9 +1761,9 @@ void test_joc_clipgain_formula() {
         spec.clipgain_y = item.y;
         spec.seq = 7;
         const std::vector<std::uint8_t> payload = make_id14_payload(spec);
-        joc_frame_params params{};
+        dekophony_frame_params params{};
         CHECK(dekophony::joc::parse_id14(payload.data(), payload.size(), &params, nullptr).ok());
-        CHECK(params.status == JOC_FRAME_STATUS_OK);
+        CHECK(params.status == DEKOPHONY_FRAME_STATUS_OK);
         CHECK(params.clipgain == item.expected);
         CHECK(params.seq_count == 7u);
         CHECK(params.n_channels == 5u);
@@ -1774,9 +1777,9 @@ void test_joc_parse_status_and_offset_ts() {
         Id14Spec spec;
         spec.dmx_config_idx = 5;
         const std::vector<std::uint8_t> payload = make_id14_payload(spec);
-        joc_frame_params params{};
+        dekophony_frame_params params{};
         CHECK(dekophony::joc::parse_id14(payload.data(), payload.size(), &params, nullptr).ok());
-        CHECK(params.status == JOC_FRAME_STATUS_UNSUPPORTED_DMX);
+        CHECK(params.status == DEKOPHONY_FRAME_STATUS_UNSUPPORTED_DMX);
         CHECK(params.n_channels == 0u);
         CHECK(params.n_objects == 0u);
     }
@@ -1786,9 +1789,9 @@ void test_joc_parse_status_and_offset_ts() {
         Id14Spec spec;
         spec.num_objects_bits = 15;  // declares 16 objects
         const std::vector<std::uint8_t> payload = make_id14_payload(spec);
-        joc_frame_params params{};
+        dekophony_frame_params params{};
         CHECK(dekophony::joc::parse_id14(payload.data(), payload.size(), &params, nullptr).ok());
-        CHECK(params.status == JOC_FRAME_STATUS_OBJECTS_CLAMPED);
+        CHECK(params.status == DEKOPHONY_FRAME_STATUS_OBJECTS_CLAMPED);
         CHECK(params.objects_clamped == 1u);
         CHECK(params.n_objects == 15u);
         CHECK(params.n_channels == 5u);
@@ -1802,9 +1805,9 @@ void test_joc_parse_status_and_offset_ts() {
         spec.offset0 = 5;
         spec.offset1 = 10;
         const std::vector<std::uint8_t> payload = make_id14_payload(spec);
-        joc_frame_params params{};
+        dekophony_frame_params params{};
         CHECK(dekophony::joc::parse_id14(payload.data(), payload.size(), &params, nullptr).ok());
-        CHECK(params.status == JOC_FRAME_STATUS_OK);
+        CHECK(params.status == DEKOPHONY_FRAME_STATUS_OK);
         CHECK(params.objects[0].offset_ts[0] == 5u);
         CHECK(params.objects[0].offset_ts[1] == 10u);
         CHECK(params.objects[0].n_dpoints == 2u);
@@ -1819,9 +1822,9 @@ void test_joc_parse_status_and_offset_ts() {
         spec.offset0 = 24;
         spec.offset1 = 25;
         const std::vector<std::uint8_t> payload = make_id14_payload(spec);
-        joc_frame_params params{};
+        dekophony_frame_params params{};
         CHECK(dekophony::joc::parse_id14(payload.data(), payload.size(), &params, nullptr).ok());
-        CHECK(params.status == JOC_FRAME_STATUS_BAD_OFFSET_TS);
+        CHECK(params.status == DEKOPHONY_FRAME_STATUS_BAD_OFFSET_TS);
         CHECK(params.objects[0].offset_ts[0] == 24u);
     }
     // Non-increasing offset_ts -> status 5.
@@ -1833,9 +1836,9 @@ void test_joc_parse_status_and_offset_ts() {
         spec.offset0 = 10;
         spec.offset1 = 10;
         const std::vector<std::uint8_t> payload = make_id14_payload(spec);
-        joc_frame_params params{};
+        dekophony_frame_params params{};
         CHECK(dekophony::joc::parse_id14(payload.data(), payload.size(), &params, nullptr).ok());
-        CHECK(params.status == JOC_FRAME_STATUS_BAD_OFFSET_TS);
+        CHECK(params.status == DEKOPHONY_FRAME_STATUS_BAD_OFFSET_TS);
     }
     // Data after the byte alignment of joc_data -> status 6.
     {
@@ -1843,9 +1846,9 @@ void test_joc_parse_status_and_offset_ts() {
         spec.present = true;
         spec.trailing = true;
         const std::vector<std::uint8_t> payload = make_id14_payload(spec);
-        joc_frame_params params{};
+        dekophony_frame_params params{};
         CHECK(dekophony::joc::parse_id14(payload.data(), payload.size(), &params, nullptr).ok());
-        CHECK(params.status == JOC_FRAME_STATUS_TRAILING_DATA);
+        CHECK(params.status == DEKOPHONY_FRAME_STATUS_TRAILING_DATA);
         CHECK(params.trailing_bits > 0u);
     }
     // The same payload without the extra bytes is a normal frame.
@@ -1853,9 +1856,9 @@ void test_joc_parse_status_and_offset_ts() {
         Id14Spec spec;
         spec.present = true;
         const std::vector<std::uint8_t> payload = make_id14_payload(spec);
-        joc_frame_params params{};
+        dekophony_frame_params params{};
         CHECK(dekophony::joc::parse_id14(payload.data(), payload.size(), &params, nullptr).ok());
-        CHECK(params.status == JOC_FRAME_STATUS_OK);
+        CHECK(params.status == DEKOPHONY_FRAME_STATUS_OK);
         CHECK(params.objects[0].n_bands == 1u);
         CHECK(params.present_mask == 1u);
     }
@@ -1910,15 +1913,15 @@ void test_joc_truncated_payload_status() {
     Id14Spec spec;
     spec.present = true;
     const std::vector<std::uint8_t> full = make_id14_payload(spec);
-    joc_frame_params parsed{};
+    dekophony_frame_params parsed{};
     CHECK(dekophony::joc::parse_id14(full.data(), full.size(), &parsed, nullptr).ok());
-    CHECK(parsed.status == JOC_FRAME_STATUS_OK);
+    CHECK(parsed.status == DEKOPHONY_FRAME_STATUS_OK);
 
     // Drop the last byte: object 0's five dense MTX symbols no longer fit.
     std::vector<std::uint8_t> cut(full.begin(), full.end() - 1);
-    joc_frame_params params{};
+    dekophony_frame_params params{};
     CHECK(dekophony::joc::parse_id14(cut.data(), cut.size(), &params, nullptr).ok());
-    CHECK(params.status == JOC_FRAME_STATUS_TRUNCATED);
+    CHECK(params.status == DEKOPHONY_FRAME_STATUS_TRUNCATED);
     CHECK(params.dmx_config_idx == 3u);
     CHECK(params.n_channels == 5u);
     CHECK(params.n_objects == 1u);
@@ -1933,16 +1936,16 @@ void test_joc_truncated_payload_status() {
     // unclassifiable transport error.
     for (std::size_t short_len = 1u; short_len <= 3u; ++short_len) {
         std::vector<std::uint8_t> short_payload(full.begin(), full.begin() + short_len);
-        joc_frame_params short_params{};
+        dekophony_frame_params short_params{};
         CHECK(dekophony::joc::parse_id14(short_payload.data(), short_payload.size(), &short_params,
                                    nullptr)
-                  .code() == JOC_ERR_BITSTREAM_TRUNCATED);
+                  .code() == DEKOPHONY_ERR_BITSTREAM_TRUNCATED);
     }
 
     // The strict padding verifier keeps reporting the truncation.
     std::uint32_t trailing = 0;
     CHECK(dekophony::joc::check_id14_padding(cut.data(), cut.size(), &trailing).code() ==
-          JOC_ERR_BITSTREAM_TRUNCATED);
+          DEKOPHONY_ERR_BITSTREAM_TRUNCATED);
 }
 
 void test_joc_container_selection() {
@@ -1957,7 +1960,7 @@ void test_joc_container_selection() {
     const std::uint8_t core[] = {0, 0, 0, 0};
     CHECK(dekophony::joc::find_joc_emdf(core, sizeof(core), &container, &present, &extra).ok());
     CHECK(!present && !extra);
-    CHECK(dekophony::joc::find_joc_emdf(core, sizeof(core), &container).code() == JOC_ERR_EMDF_TRANSPORT);
+    CHECK(dekophony::joc::find_joc_emdf(core, sizeof(core), &container).code() == DEKOPHONY_ERR_EMDF_TRANSPORT);
 
     auto frame = bad;
     frame.insert(frame.end(), good.begin(), good.end());
@@ -1965,7 +1968,7 @@ void test_joc_container_selection() {
     CHECK(present && extra && container.start_bit == 8 * bad.size());
     frame.insert(frame.end(), good.begin(), good.end());
     CHECK(dekophony::joc::find_joc_emdf(frame.data(), frame.size(), &container, &present, &extra).code()
-          == JOC_ERR_EMDF_TRANSPORT);
+          == DEKOPHONY_ERR_EMDF_TRANSPORT);
 }
 
 // The container layer passes a truncated ID14 payload up as a frame status while
@@ -1977,20 +1980,20 @@ void test_eac3_frame_truncated_joc_payload() {
     std::vector<std::uint8_t> joc = make_id14_payload(spec);
     {
         const std::vector<std::uint8_t> frame = make_joc_emdf_container(oamd, joc);
-        joc_frame_params params{};
+        dekophony_frame_params params{};
         CHECK(dekophony::joc::parse_eac3_frame(frame.data(), frame.size(), &params, nullptr, nullptr)
                   .ok());
-        CHECK(params.status == JOC_FRAME_STATUS_OK);
+        CHECK(params.status == DEKOPHONY_FRAME_STATUS_OK);
     }
     {
         joc.pop_back();
         const std::vector<std::uint8_t> frame = make_joc_emdf_container(oamd, joc);
-        joc_frame_params params{};
+        dekophony_frame_params params{};
         dekophony::emdf::Container container;
         CHECK(dekophony::joc::parse_eac3_frame(frame.data(), frame.size(), &params, &container,
                                         nullptr)
                   .ok());
-        CHECK(params.status == JOC_FRAME_STATUS_TRUNCATED);
+        CHECK(params.status == DEKOPHONY_FRAME_STATUS_TRUNCATED);
         CHECK(params.present_mask == 1u);
         CHECK(container.find(dekophony::joc::kIdJoc) != nullptr);
         CHECK(container.find(dekophony::joc::kIdOamd) != nullptr);
@@ -2002,11 +2005,11 @@ void test_eac3_frame_truncated_joc_payload() {
         std::vector<std::uint8_t> frame = make_joc_emdf_container(oamd, joc);
         frame[2] = 0x7F;
         frame[3] = 0xFF;
-        joc_frame_params params{};
+        dekophony_frame_params params{};
         const dekophony::Status status =
             dekophony::joc::parse_eac3_frame(frame.data(), frame.size(), &params, nullptr, nullptr);
         CHECK(!status.ok());
-        CHECK(status.code() == JOC_ERR_EMDF_TRANSPORT);
+        CHECK(status.code() == DEKOPHONY_ERR_EMDF_TRANSPORT);
     }
 }
 
@@ -2114,37 +2117,37 @@ void test_joc_lfe_clipgain_ramp() {
     fill_frame_bed(&frame, 0.01f, 0.1f);
     // First frame: gain 1, the delay ring is empty.
     CHECK(frame.render(EJOC_CORE_CHANNELS, EJOC_CORE_CHANNELS, 0u, 1u, true, 0u, 1.0));
-    for (int sample = 0; sample < JOC_LFE_DELAY_SAMPLES; ++sample) {
+    for (int sample = 0; sample < DEKOPHONY_LFE_DELAY_SAMPLES; ++sample) {
         CHECK(frame.at(0, sample) == 0.0f);
     }
-    for (int sample = JOC_LFE_DELAY_SAMPLES; sample < EJOC_FRAME_SAMPLES; ++sample) {
+    for (int sample = DEKOPHONY_LFE_DELAY_SAMPLES; sample < EJOC_FRAME_SAMPLES; ++sample) {
         CHECK(frame.at(0, sample) == 0.1f);
     }
     // Second frame: gain 2 ramps over the frame-local first 256 samples before the
     // delay; the read-out of the first frame is untouched by the new gain.
     frame.lfe.assign(EJOC_FRAME_SAMPLES, 0.2f);
     CHECK(frame.render(EJOC_CORE_CHANNELS, EJOC_CORE_CHANNELS, 0u, 2u, true, 0u, 2.0));
-    for (int sample = 0; sample < JOC_LFE_DELAY_SAMPLES; ++sample) {
+    for (int sample = 0; sample < DEKOPHONY_LFE_DELAY_SAMPLES; ++sample) {
         CHECK(frame.at(0, sample) == 0.1f);
     }
-    for (int input = 0; input < static_cast<int>(EJOC_FRAME_SAMPLES) - static_cast<int>(JOC_LFE_DELAY_SAMPLES); ++input) {
+    for (int input = 0; input < static_cast<int>(EJOC_FRAME_SAMPLES) - static_cast<int>(DEKOPHONY_LFE_DELAY_SAMPLES); ++input) {
         const double gain = input < 256
                                 ? 1.0 + static_cast<double>(input) * ((2.0 - 1.0) / 256.0)
                                 : 2.0;
         const double scaled = static_cast<double>(frame.lfe[static_cast<std::size_t>(input)]) *
                               gain;
         const double clipped = scaled < -1.0 ? -1.0 : (scaled > 1.0 ? 1.0 : scaled);
-        CHECK(frame.at(0, JOC_LFE_DELAY_SAMPLES + input) ==
+        CHECK(frame.at(0, DEKOPHONY_LFE_DELAY_SAMPLES + input) ==
               static_cast<float>(clipped));
     }
     // A held frame (invalid status while normal) reuses the held clipgain: the
     // analysis scalar was 2, so the LFE gain stays 2 with no new ramp.
     frame.lfe.assign(EJOC_FRAME_SAMPLES, 0.3f);
     CHECK(frame.render(EJOC_CORE_CHANNELS, EJOC_CORE_CHANNELS, 5u, 3u, true, 0u, 2.0));
-    for (int sample = 0; sample < JOC_LFE_DELAY_SAMPLES; ++sample) {
+    for (int sample = 0; sample < DEKOPHONY_LFE_DELAY_SAMPLES; ++sample) {
         CHECK(frame.at(0, sample) == 0.4f);
     }
-    for (int sample = JOC_LFE_DELAY_SAMPLES; sample < EJOC_FRAME_SAMPLES; ++sample) {
+    for (int sample = DEKOPHONY_LFE_DELAY_SAMPLES; sample < EJOC_FRAME_SAMPLES; ++sample) {
         CHECK(frame.at(0, sample) == 0.6f);
     }
 }
@@ -2165,10 +2168,10 @@ void test_joc_passthrough_8_plane_layout() {
                 frame.bed[static_cast<std::size_t>(channel) * EJOC_FRAME_SAMPLES];
         }
         for (int channel = 0; channel < 8; ++channel) {
-            for (int sample = 0; sample < JOC_LFE_DELAY_SAMPLES; ++sample) {
+            for (int sample = 0; sample < DEKOPHONY_LFE_DELAY_SAMPLES; ++sample) {
                 CHECK(frame.at(channel, sample) == 0.0f);
             }
-            for (int sample = JOC_LFE_DELAY_SAMPLES; sample < EJOC_FRAME_SAMPLES; ++sample) {
+            for (int sample = DEKOPHONY_LFE_DELAY_SAMPLES; sample < EJOC_FRAME_SAMPLES; ++sample) {
                 CHECK(frame.at(channel, sample) == expected[channel]);
             }
         }
@@ -2192,10 +2195,10 @@ void test_joc_passthrough_8_plane_layout() {
         previous[4] = 0.4f;
         previous[5] = 0.5f;
         for (int channel = 0; channel < 8; ++channel) {
-            for (int sample = 0; sample < JOC_LFE_DELAY_SAMPLES; ++sample) {
+            for (int sample = 0; sample < DEKOPHONY_LFE_DELAY_SAMPLES; ++sample) {
                 CHECK(frame.at(channel, sample) == previous[channel]);
             }
-            for (int sample = JOC_LFE_DELAY_SAMPLES; sample < EJOC_FRAME_SAMPLES; ++sample) {
+            for (int sample = DEKOPHONY_LFE_DELAY_SAMPLES; sample < EJOC_FRAME_SAMPLES; ++sample) {
                 CHECK(frame.at(channel, sample) == current[channel]);
             }
         }
@@ -2215,7 +2218,7 @@ void test_joc_passthrough_8_plane_layout() {
                 frame.bed[static_cast<std::size_t>(channel) * EJOC_FRAME_SAMPLES];
         }
         for (int channel = 0; channel < 8; ++channel) {
-            for (int sample = JOC_LFE_DELAY_SAMPLES; sample < EJOC_FRAME_SAMPLES; ++sample) {
+            for (int sample = DEKOPHONY_LFE_DELAY_SAMPLES; sample < EJOC_FRAME_SAMPLES; ++sample) {
                 CHECK(frame.at(channel, sample) == expected[channel]);
             }
         }
@@ -2350,9 +2353,9 @@ void test_joc_frame_state_machine() {
         CHECK(frame.render(EJOC_MAX_CORE_CHANNELS, EJOC_MAX_CORE_CHANNELS, 0u, 3u, true, 1u,
                            1.0));
         CHECK(near(frame.at(0, 0), 1.0f, 1.0e-6f));
-        CHECK(near(frame.at(0, JOC_LFE_DELAY_SAMPLES), 1.0f, 1.0e-6f));
+        CHECK(near(frame.at(0, DEKOPHONY_LFE_DELAY_SAMPLES), 1.0f, 1.0e-6f));
         // Samples past the 256-sample ramp use the frame's own gain again.
-        CHECK(near(frame.at(0, JOC_LFE_DELAY_SAMPLES + 300), 0.5f, 1.0e-6f));
+        CHECK(near(frame.at(0, DEKOPHONY_LFE_DELAY_SAMPLES + 300), 0.5f, 1.0e-6f));
     }
 }
 
@@ -2369,7 +2372,7 @@ void test_joc_truncated_frame_holds_previous_matrix() {
     configure_passthrough_object(&frame);
     CHECK(frame.render(EJOC_CORE_CHANNELS, EJOC_CORE_CHANNELS, 0u, 1u, true, 1u, 1.0));
     CHECK(object_peak(frame, 1) > 1.0e-3f);
-    CHECK(frame.render(EJOC_CORE_CHANNELS, EJOC_CORE_CHANNELS, JOC_FRAME_STATUS_TRUNCATED, 2u,
+    CHECK(frame.render(EJOC_CORE_CHANNELS, EJOC_CORE_CHANNELS, DEKOPHONY_FRAME_STATUS_TRUNCATED, 2u,
                        true, 1u, 1.0));
     CHECK(object_peak(frame, 1) > 1.0e-3f);
     CHECK(frame.render(EJOC_CORE_CHANNELS, EJOC_CORE_CHANNELS, 0u, 3u, true, 1u, 1.0));
@@ -2503,7 +2506,7 @@ void test_binaural_timeline_full_frame_state() {
     double wide_positions[17][3] = {};
     CHECK(wide.positions_at(0, &wide_positions[0][0], 17).ok());
     CHECK(wide.positions_at(0, &wide_positions[0][0], 18).code() ==
-          JOC_ERR_INVALID_ARGUMENT);
+          DEKOPHONY_ERR_INVALID_ARGUMENT);
 
     // Pure-dynamic two-object payload (lfe_present=0): track 0 receives object 0's
     // coordinates (qx=10570) rather than shifting to object 1.
@@ -2530,7 +2533,7 @@ void test_binaural_timeline_full_frame_state() {
 void test_joc_layout_change_on_hold_frame() {
     for (const std::uint32_t middle_status :
          {static_cast<std::uint32_t>(EJOC_FRAME_STATUS_NO_METADATA),
-          static_cast<std::uint32_t>(JOC_FRAME_STATUS_TRUNCATED)}) {
+          static_cast<std::uint32_t>(DEKOPHONY_FRAME_STATUS_TRUNCATED)}) {
         const bool middle_has_meta = (middle_status != EJOC_FRAME_STATUS_NO_METADATA);
         FrameCase actual;
         actual.create();
@@ -2583,7 +2586,7 @@ void test_joc_layout_change_on_hold_frame() {
         CHECK(frame.render(EJOC_CORE_CHANNELS, EJOC_CORE_CHANNELS, 0u, 1u, true, 1u, 1.0));
         CHECK(object_peak(frame, 1) > 1.0e-3f);
         CHECK(frame.render(EJOC_CORE_CHANNELS, EJOC_CORE_CHANNELS,
-                           JOC_FRAME_STATUS_OBJECTS_CLAMPED, 2u, true, 1u, 1.0));
+                           DEKOPHONY_FRAME_STATUS_OBJECTS_CLAMPED, 2u, true, 1u, 1.0));
         CHECK(object_peak(frame, 1) > 1.0e-3f);
     }
 }
@@ -2610,14 +2613,14 @@ void test_metadata_frame_count() {
     const auto core = wrap_eac3_51({});
     auto metadata = wrap_eac3_51(make_joc_emdf_container(
         from_hex("0304680004545313880D45301000"), make_id14_payload(Id14Spec{})));
-    joc_task_config config{};
+    dekophony_task_config config{};
     config.struct_size = sizeof(config);
-    config.struct_version = JOC_TASK_CONFIG_VERSION;
+    config.struct_version = DEKOPHONY_TASK_CONFIG_VERSION;
     config.input_path = "test_metadata_count.ec3";
     config.output_path = "test_metadata_count.wav";
     config.metadata_json_path = "test_metadata_count.json";
-    config.operation = JOC_OP_ADM_BWF;
-    config.flags = JOC_TASK_F_METADATA_ONLY | JOC_TASK_F_QUIET;
+    config.operation = DEKOPHONY_OP_ADM_BWF;
+    config.flags = DEKOPHONY_TASK_F_METADATA_ONLY | DEKOPHONY_TASK_F_QUIET;
     for (bool dependent : {false, true}) {
         if (dependent) { metadata[2] |= 0x40u; }  // strmtyp = 1
         {
@@ -2630,7 +2633,7 @@ void test_metadata_frame_count() {
         }
         for (const unsigned limit : {0u, 3u}) {
             config.duration_frames = limit;
-            joc_task_result result{};
+            dekophony_task_result result{};
             auto decoder = dekophony::decoder::make_default_decoder();
             CHECK(dekophony::task::run(config, nullptr, &result, *decoder).ok());
             const auto expected = limit ? limit : 4u;
@@ -2663,14 +2666,14 @@ void test_injected_pcm_decoder() {
         unsigned frames = 0;
         dekophony::Status open(const dekophony::decoder::DecodeRequest& request) override {
             if (request.frame_count != 1 || request.layout != dekophony::audio::CoreLayout::Surround51) {
-                return dekophony::Status::fail(JOC_ERR_INPUT_FORMAT, "test", "unexpected request");
+                return dekophony::Status::fail(DEKOPHONY_ERR_INPUT_FORMAT, "test", "unexpected request");
             }
             opened = true;
             frames = 0;
             return dekophony::Status::success();
         }
         dekophony::Status read(dekophony::audio::CorePcmFrame& out, bool& eof) override {
-            if (!opened) { return dekophony::Status::fail(JOC_ERR_STATE, "test", "closed"); }
+            if (!opened) { return dekophony::Status::fail(DEKOPHONY_ERR_STATE, "test", "closed"); }
             eof = frames != 0;
             if (!eof) {
                 out.layout = dekophony::audio::CoreLayout::Surround51;
@@ -2686,45 +2689,45 @@ void test_injected_pcm_decoder() {
 
     const auto bytes = wrap_eac3_51(make_joc_emdf_container(
         from_hex("0304680004545313880D45301000"), make_id14_payload(Id14Spec{})));
-    joc_task_config config{};
+    dekophony_task_config config{};
     config.struct_size = sizeof(config);
-    config.struct_version = JOC_TASK_CONFIG_VERSION;
+    config.struct_version = DEKOPHONY_TASK_CONFIG_VERSION;
     config.input_path = "test_injected_pcm.ec3";
     config.output_path = "test_injected_pcm.wav";
     config.ffmpeg_path = "dekophony_no_such_program_9f2c";
-    config.operation = JOC_OP_ADM_BWF;
-    config.flags = JOC_TASK_F_QUIET | JOC_TASK_F_KEEP_INTERMEDIATE;
+    config.operation = DEKOPHONY_OP_ADM_BWF;
+    config.flags = DEKOPHONY_TASK_F_QUIET | DEKOPHONY_TASK_F_KEEP_INTERMEDIATE;
     {
         auto input = dekophony::fs_utf8::open_output(config.input_path);
         input.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
         CHECK(input.good());
     }
-    joc_task_result result{};
+    dekophony_task_result result{};
     CHECK(dekophony::task::run(config, nullptr, &result, decoder).ok());
     CHECK(decoder.frames == 1 && !decoder.opened);
-    CHECK(result.input_frames == 1 && result.output_samples == JOC_FRAME_SAMPLES);
+    CHECK(result.input_frames == 1 && result.output_samples == DEKOPHONY_FRAME_SAMPLES);
     CHECK(result.output_peak == 0.25 && result.output_over_unity_values == 0);
     // Check the interleaved object output itself, including the reference delay.
     const std::string raw = std::string(config.output_path) + ".objects16.f32le";
     {
         auto output = dekophony::fs_utf8::open_input(raw);
-        std::vector<float> pcm(16 * JOC_FRAME_SAMPLES);
+        std::vector<float> pcm(16 * DEKOPHONY_FRAME_SAMPLES);
         output.read(reinterpret_cast<char*>(pcm.data()), pcm.size() * sizeof(float));
         CHECK(output.good());
         CHECK(pcm[16 * 1217] == 0.25f);
-        CHECK(std::count(pcm.begin(), pcm.end(), 0.0f) == 16 * JOC_FRAME_SAMPLES - 1);
+        CHECK(std::count(pcm.begin(), pcm.end(), 0.0f) == 16 * DEKOPHONY_FRAME_SAMPLES - 1);
     }
     CHECK(dekophony::fs_utf8::remove(raw) == 0);
     CHECK(dekophony::fs_utf8::remove(config.output_path) == 0);
 
     // The same injected decoder drives the DAMF path. The 0.1 bed puts
     // the unchanged LFE impulse on the first CAF track.
-    config.operation = JOC_OP_DAMF;
+    config.operation = DEKOPHONY_OP_DAMF;
     config.output_path = "test_injected_pcm.atmos";
-    config.flags = JOC_TASK_F_QUIET;
+    config.flags = DEKOPHONY_TASK_F_QUIET;
     CHECK(dekophony::task::run(config, nullptr, &result, decoder).ok());
     CHECK(decoder.frames == 1 && !decoder.opened);
-    CHECK(result.output_samples == JOC_FRAME_SAMPLES && result.t_render_dsp == 0.0);
+    CHECK(result.output_samples == DEKOPHONY_FRAME_SAMPLES && result.t_render_dsp == 0.0);
     const std::string damf = config.output_path;
     {
         auto caf = dekophony::fs_utf8::open_input(damf + ".audio");
@@ -2738,14 +2741,14 @@ void test_injected_pcm_decoder() {
     // Drive the same pulse above full scale. The master must ignore the WAV
     // abort policy, preserve the raw signal and report the actual reduction.
     config.gain_db = 20.0 * std::log10(8.0);
-    config.flags |= JOC_TASK_F_KEEP_INTERMEDIATE;
-    config.clip_action = JOC_CLIP_ABORT;
+    config.flags |= DEKOPHONY_TASK_F_KEEP_INTERMEDIATE;
+    config.clip_action = DEKOPHONY_CLIP_ABORT;
     std::string notice;
-    joc_event_sink sink{};
+    dekophony_event_sink sink{};
     sink.struct_size = sizeof(sink);
     sink.user = &notice;
-    sink.callback = [](void* user, const joc_event* event) {
-        if (event->type == JOC_EV_WARNING) { *static_cast<std::string*>(user) += event->message; }
+    sink.callback = [](void* user, const dekophony_event* event) {
+        if (event->type == DEKOPHONY_EV_WARNING) { *static_cast<std::string*>(user) += event->message; }
     };
     atmos::Statistics levels;
     CHECK(dekophony::task::run(config, &sink, &result, decoder, &levels).ok());
@@ -2800,126 +2803,126 @@ void test_stream_truncated_leading_frame_defers_bed_plan() {
     const std::vector<std::uint8_t> frame1 =
         wrap_eac3_51(make_joc_emdf_container(valid_oamd, good_joc));
 
-    joc_stream_config cfg{};
+    dekophony_stream_config cfg{};
     cfg.struct_size = sizeof(cfg);
-    cfg.struct_version = JOC_ABI_VERSION;
-    cfg.input = JOC_STREAM_IN_EAC3;
-    cfg.output = JOC_STREAM_OUT_PCM_OBJECTS16;
-    joc_stream* stream = nullptr;
-    CHECK(joc_stream_create(&cfg, &stream) == JOC_OK);
+    cfg.struct_version = DEKOPHONY_ABI_VERSION;
+    cfg.input = DEKOPHONY_STREAM_IN_EAC3;
+    cfg.output = DEKOPHONY_STREAM_OUT_PCM_OBJECTS16;
+    dekophony_stream* stream = nullptr;
+    CHECK(dekophony_stream_create(&cfg, &stream) == DEKOPHONY_OK);
     CHECK(stream != nullptr);
 
     auto push_eac3_buf = [&](const std::vector<std::uint8_t>& bytes) {
-        joc_stream_buffer buf{};
+        dekophony_stream_buffer buf{};
         buf.struct_size = sizeof(buf);
-        buf.struct_version = JOC_ABI_VERSION;
-        buf.kind = JOC_STREAM_IN_EAC3;
+        buf.struct_version = DEKOPHONY_ABI_VERSION;
+        buf.kind = DEKOPHONY_STREAM_IN_EAC3;
         buf.bytes = bytes.data();
         buf.byte_count = static_cast<std::uint32_t>(bytes.size());
-        return joc_stream_push(stream, &buf, nullptr, nullptr);
+        return dekophony_stream_push(stream, &buf, nullptr, nullptr);
     };
-    CHECK(push_eac3_buf(frame0) == JOC_OK);
-    CHECK(push_eac3_buf(frame1) == JOC_OK);
-    std::vector<float> bed6(static_cast<std::size_t>(JOC_FRAME_SAMPLES) * 6u * 2u, 0.1f);
+    CHECK(push_eac3_buf(frame0) == DEKOPHONY_OK);
+    CHECK(push_eac3_buf(frame1) == DEKOPHONY_OK);
+    std::vector<float> bed6(static_cast<std::size_t>(DEKOPHONY_FRAME_SAMPLES) * 6u * 2u, 0.1f);
     {
-        joc_stream_buffer buf{};
+        dekophony_stream_buffer buf{};
         buf.struct_size = sizeof(buf);
-        buf.struct_version = JOC_ABI_VERSION;
-        buf.kind = JOC_STREAM_IN_CORE_PCM;
+        buf.struct_version = DEKOPHONY_ABI_VERSION;
+        buf.kind = DEKOPHONY_STREAM_IN_CORE_PCM;
         buf.channels = 6u;
         buf.pcm = bed6.data();
-        buf.sample_count = JOC_FRAME_SAMPLES * 2u;
+        buf.sample_count = DEKOPHONY_FRAME_SAMPLES * 2u;
         buf.sample_rate = 44100u;
-        CHECK(joc_stream_push(stream, &buf, nullptr, nullptr) == JOC_ERR_INVALID_ARGUMENT);
+        CHECK(dekophony_stream_push(stream, &buf, nullptr, nullptr) == DEKOPHONY_ERR_INVALID_ARGUMENT);
         buf.sample_rate = 48000u;
-        CHECK(joc_stream_push(stream, &buf, nullptr, nullptr) == JOC_OK);
+        CHECK(dekophony_stream_push(stream, &buf, nullptr, nullptr) == DEKOPHONY_OK);
     }
-    CHECK(joc_stream_flush(stream) == JOC_OK);
+    CHECK(dekophony_stream_flush(stream) == DEKOPHONY_OK);
 
-    joc_stream_status_info st{};
+    dekophony_stream_status_info st{};
     st.struct_size = sizeof(st);
-    st.struct_version = JOC_ABI_VERSION;
-    CHECK(joc_stream_status(stream, &st) == JOC_OK);
+    st.struct_version = DEKOPHONY_ABI_VERSION;
+    CHECK(dekophony_stream_status(stream, &st) == DEKOPHONY_OK);
     CHECK(st.truncated_joc_frames == 1u);
     CHECK(st.frames_in == 2u);
 
     // Flush must account for both inputs. Reset must discard a partial
     // frame and restore the PCM and metadata clocks to the same origin.
-    CHECK(joc_stream_reset(stream) == JOC_OK);
-    CHECK(push_eac3_buf(frame1) == JOC_OK);
-    CHECK(joc_stream_flush(stream) == JOC_ERR_INPUT_FORMAT);
-    CHECK(joc_stream_reset(stream) == JOC_OK);
-    joc_stream_buffer pcm{};
+    CHECK(dekophony_stream_reset(stream) == DEKOPHONY_OK);
+    CHECK(push_eac3_buf(frame1) == DEKOPHONY_OK);
+    CHECK(dekophony_stream_flush(stream) == DEKOPHONY_ERR_INPUT_FORMAT);
+    CHECK(dekophony_stream_reset(stream) == DEKOPHONY_OK);
+    dekophony_stream_buffer pcm{};
     pcm.struct_size = sizeof(pcm);
-    pcm.struct_version = JOC_ABI_VERSION;
-    pcm.kind = JOC_STREAM_IN_CORE_PCM;
+    pcm.struct_version = DEKOPHONY_ABI_VERSION;
+    pcm.kind = DEKOPHONY_STREAM_IN_CORE_PCM;
     pcm.pcm = bed6.data();
     pcm.sample_count = 1u;
-    CHECK(joc_stream_push(stream, &pcm, nullptr, nullptr) == JOC_OK);
-    CHECK(joc_stream_flush(stream) == JOC_ERR_INPUT_FORMAT);
+    CHECK(dekophony_stream_push(stream, &pcm, nullptr, nullptr) == DEKOPHONY_OK);
+    CHECK(dekophony_stream_flush(stream) == DEKOPHONY_ERR_INPUT_FORMAT);
 
-    CHECK(joc_stream_reset(stream) == JOC_OK);
-    CHECK(joc_stream_push(stream, &pcm, nullptr, nullptr) == JOC_OK);
-    CHECK(push_eac3_buf(frame1) == JOC_OK);
-    pcm.sample_count = JOC_FRAME_SAMPLES - 1u;
+    CHECK(dekophony_stream_reset(stream) == DEKOPHONY_OK);
+    CHECK(dekophony_stream_push(stream, &pcm, nullptr, nullptr) == DEKOPHONY_OK);
+    CHECK(push_eac3_buf(frame1) == DEKOPHONY_OK);
+    pcm.sample_count = DEKOPHONY_FRAME_SAMPLES - 1u;
     pcm.pcm += 6;
-    CHECK(joc_stream_push(stream, &pcm, nullptr, nullptr) == JOC_OK);
-    CHECK(joc_stream_flush(stream) == JOC_OK);
-    CHECK(joc_stream_status(stream, &st) == JOC_OK);
+    CHECK(dekophony_stream_push(stream, &pcm, nullptr, nullptr) == DEKOPHONY_OK);
+    CHECK(dekophony_stream_flush(stream) == DEKOPHONY_OK);
+    CHECK(dekophony_stream_status(stream, &st) == DEKOPHONY_OK);
     CHECK(st.frames_in == 1u && st.truncated_joc_frames == 0u);
-    joc_stream_destroy(stream);
+    dekophony_stream_destroy(stream);
 }
 
 void test_master_task_config() {
-    joc_task_config cfg{};
+    dekophony_task_config cfg{};
     cfg.struct_size = sizeof(cfg);
-    cfg.struct_version = JOC_TASK_CONFIG_VERSION;
-    cfg.flags = JOC_TASK_F_METADATA_ONLY;
+    cfg.struct_version = DEKOPHONY_TASK_CONFIG_VERSION;
+    cfg.flags = DEKOPHONY_TASK_F_METADATA_ONLY;
     cfg.input_path = "test_layout.ec3";
     std::ofstream(cfg.input_path) << "fixture";
     cfg.output_path = "fixture.wav";
-    auto validate = [&] { return joc_task_validate(&cfg, nullptr, 0, nullptr); };
-    cfg.operation = JOC_OP_ADM_BWF;
+    auto validate = [&] { return dekophony_task_validate(&cfg, nullptr, 0, nullptr); };
+    cfg.operation = DEKOPHONY_OP_ADM_BWF;
     cfg.bed_layout = "0.1";
-    CHECK(validate() == JOC_ERR_INVALID_CONFIG);
+    CHECK(validate() == DEKOPHONY_ERR_INVALID_CONFIG);
     cfg.adm_binaural_mode = 5;
     cfg.trajectory_mode = 2;
     std::uint32_t count = 0;
-    joc_validation_issue issues[3]{};
-    CHECK(joc_task_validate(&cfg, issues, 3, &count) == JOC_ERR_INVALID_CONFIG);
+    dekophony_validation_issue issues[3]{};
+    CHECK(dekophony_task_validate(&cfg, issues, 3, &count) == DEKOPHONY_ERR_INVALID_CONFIG);
     CHECK(count == 3);
     CHECK(std::strcmp(issues[0].field, "bed_layout") == 0);
     CHECK(std::strcmp(issues[1].field, "adm_binaural_mode") == 0);
     CHECK(std::strcmp(issues[2].field, "trajectory_mode") == 0);
-    cfg.adm_binaural_mode = JOC_BINAURAL_MID;
-    cfg.trajectory_mode = JOC_TRAJECTORY_COMPACT;
-    cfg.operation = JOC_OP_DAMF;
+    cfg.adm_binaural_mode = DEKOPHONY_BINAURAL_MID;
+    cfg.trajectory_mode = DEKOPHONY_TRAJECTORY_COMPACT;
+    cfg.operation = DEKOPHONY_OP_DAMF;
     cfg.output_path = "fixture";
-    CHECK(validate() == JOC_OK);
+    CHECK(validate() == DEKOPHONY_OK);
     cfg.metadata_json_path = "./fixture.atmos.audio";
-    CHECK(validate() == JOC_ERR_INVALID_CONFIG);
+    CHECK(validate() == DEKOPHONY_ERR_INVALID_CONFIG);
     cfg.metadata_json_path = nullptr;
     cfg.bed_layout = "9.1.6";
-    CHECK(validate() == JOC_ERR_INVALID_CONFIG);
-    cfg.operation = JOC_OP_SPEAKER;
+    CHECK(validate() == DEKOPHONY_ERR_INVALID_CONFIG);
+    cfg.operation = DEKOPHONY_OP_SPEAKER;
     cfg.speaker_layout_name = "5.1";
     cfg.bed_layout = "5.1";
-    CHECK(validate() == JOC_ERR_INVALID_CONFIG);
-    cfg.operation = JOC_OP_ADM_BWF;
+    CHECK(validate() == DEKOPHONY_ERR_INVALID_CONFIG);
+    cfg.operation = DEKOPHONY_OP_ADM_BWF;
     cfg.struct_version = 4;
-    cfg.struct_size = offsetof(joc_task_config, bed_layout);
+    cfg.struct_size = offsetof(dekophony_task_config, bed_layout);
     cfg.bed_layout = "invalid"; // outside the v4 allocation
-    CHECK(validate() == JOC_OK);
+    CHECK(validate() == DEKOPHONY_OK);
     --cfg.struct_size;
-    CHECK(validate() == JOC_ERR_INVALID_ARGUMENT);
+    CHECK(validate() == DEKOPHONY_ERR_INVALID_ARGUMENT);
     CHECK(std::filesystem::remove(cfg.input_path));
 }
 
 // Reuse a single metadata + core PCM stream after draining its room tail.
 void test_binaural_stream_reset(const char* model_path) {
     dekophony::stream::Config config;
-    config.input = JOC_STREAM_IN_EAC3;
-    config.output = JOC_STREAM_OUT_BINAURAL;
+    config.input = DEKOPHONY_STREAM_IN_EAC3;
+    config.output = DEKOPHONY_STREAM_OUT_BINAURAL;
     config.personalized_headphone_path = model_path;
     config.tail_seconds = 0.02;
     dekophony::stream::Stream stream;
@@ -2932,11 +2935,11 @@ void test_binaural_stream_reset(const char* model_path) {
     spec.present = true;
     const auto frame = wrap_eac3_51(make_joc_emdf_container(
         from_hex("0304680004545313880D45301000"), make_id14_payload(spec)));
-    std::vector<float> core(JOC_FRAME_SAMPLES * 6, 0.0f);
+    std::vector<float> core(DEKOPHONY_FRAME_SAMPLES * 6, 0.0f);
     core[3] = 0.25f;
     const auto render = [&]() {
         CHECK(stream.push_eac3(frame.data(), frame.size(), nullptr).ok());
-        CHECK(stream.push_core_pcm(core.data(), JOC_FRAME_SAMPLES, 6, nullptr).ok());
+        CHECK(stream.push_core_pcm(core.data(), DEKOPHONY_FRAME_SAMPLES, 6, nullptr).ok());
         CHECK(stream.flush().ok());
         CHECK(stream.info().frames_in == 1u);
         const auto samples = stream.buffered_samples();

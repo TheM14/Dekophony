@@ -10,7 +10,7 @@ namespace dekophony::multichannel {
 namespace {
 
 Status invalid(const char* message) {
-    return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kMultichannelPcm, message);
+    return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kMultichannelPcm, message);
 }
 
 bool is_normalized_position(const Position& p) {
@@ -89,7 +89,7 @@ void PcmSource::reset() {
 
 Status PcmSource::push(std::span<const float> interleaved) {
     if (!layout_ || finished_) {
-        return Status::fail(JOC_ERR_STATE, stage::kMultichannelPcm, "PCM input is not open");
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kMultichannelPcm, "PCM input is not open");
     }
     if (interleaved.size() % plane_by_channel_.size()) {
         return invalid("incomplete interleaved PCM sample group");
@@ -100,7 +100,7 @@ Status PcmSource::push(std::span<const float> interleaved) {
 
 Status PcmSource::finish() {
     if (!layout_) {
-        return Status::fail(JOC_ERR_STATE, stage::kMultichannelPcm, "PCM input is not open");
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kMultichannelPcm, "PCM input is not open");
     }
     finished_ = true;
     return Status::success();
@@ -114,7 +114,7 @@ bool PcmSource::ready() const {
 
 Status PcmSource::pull(audio::ObjectAudioFrame& output) {
     if (!ready()) {
-        return Status::fail(JOC_ERR_STATE, stage::kMultichannelPcm, "no PCM frame ready");
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kMultichannelPcm, "no PCM frame ready");
     }
     const std::size_t channels = plane_by_channel_.size();
     const auto count = std::min<std::size_t>(audio::kFrameSamples,

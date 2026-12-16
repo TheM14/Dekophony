@@ -83,19 +83,19 @@ int main(int argc, char** argv) {
     }
     std::unique_ptr<dekophony::binaural::Renderer> renderer;
     dekophony::rosella::Options options;
-    CHECK(dekophony::rosella::create(options, renderer).code() == JOC_ERR_INVALID_ARGUMENT);
+    CHECK(dekophony::rosella::create(options, renderer).code() == DEKOPHONY_ERR_INVALID_ARGUMENT);
     options.model_path = "missing-file-for-test.personalized_headphone";
-    CHECK(dekophony::rosella::create(options, renderer).code() == JOC_ERR_HRTF_NOT_FOUND);
+    CHECK(dekophony::rosella::create(options, renderer).code() == DEKOPHONY_ERR_HRTF_NOT_FOUND);
     options.model_path = "truncated.personalized_headphone";
-    CHECK(dekophony::rosella::create(options, renderer).code() == JOC_ERR_HRTF_FORMAT);
+    CHECK(dekophony::rosella::create(options, renderer).code() == DEKOPHONY_ERR_HRTF_FORMAT);
     options.filterbank = static_cast<dekophony::rosella::Filterbank>(0);
-    CHECK(dekophony::rosella::create(options, renderer).code() == JOC_ERR_INVALID_ARGUMENT);
+    CHECK(dekophony::rosella::create(options, renderer).code() == DEKOPHONY_ERR_INVALID_ARGUMENT);
     options.filterbank = dekophony::rosella::Filterbank::Public;
     options.profile = static_cast<dekophony::rosella::Profile>(-1);
-    CHECK(dekophony::rosella::create(options, renderer).code() == JOC_ERR_INVALID_ARGUMENT);
+    CHECK(dekophony::rosella::create(options, renderer).code() == DEKOPHONY_ERR_INVALID_ARGUMENT);
     options.profile = dekophony::rosella::Profile::Near;
     options.tail_seconds = std::numeric_limits<double>::infinity();
-    CHECK(dekophony::rosella::create(options, renderer).code() == JOC_ERR_INVALID_ARGUMENT);
+    CHECK(dekophony::rosella::create(options, renderer).code() == DEKOPHONY_ERR_INVALID_ARGUMENT);
     CHECK(!renderer);
     return 0;
 }

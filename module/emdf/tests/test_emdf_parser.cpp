@@ -52,7 +52,7 @@ void test_variable_bits() {
     }
     dekophony::bits::BitReader endless_reader(endless.bytes().data(), endless.bytes().size());
     CHECK(!dekophony::emdf::variable_bits(endless_reader, 8, 8, &value));
-    CHECK(endless_reader.error() == JOC_ERR_EMDF_SYNTAX);
+    CHECK(endless_reader.error() == DEKOPHONY_ERR_EMDF_SYNTAX);
 }
 
 // A container with a single, non-JOC payload at an arbitrary bit offset.

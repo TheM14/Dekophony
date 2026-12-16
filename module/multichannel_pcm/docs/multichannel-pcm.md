@@ -39,7 +39,7 @@ options.positions = {{-1, 1, 0}, {1, 1, 0}, {0, 1, 0},
 4. `finish()` 标记输入结束，重复调用安全。继续读到 `ready()` 为假。最后不足 1536 点时按实际长度交付，整帧结束或空输入均不追加空帧。
 5. `reset()` 保留布局、位置及增益，清空缓冲并重置采样计数。下一帧重新提供场景。更换布局调用 `open`。
 
-所有返回 `dekophony::Status` 的方法均应检查 `ok()`。配置错、非整组输入返回 `JOC_ERR_INVALID_ARGUMENT`。打开前操作、结束后继续写入或未就绪时读取返回 `JOC_ERR_STATE`。可用 `stage()` 和 `message()` 定位错误。各实例的缓冲独立，同一实例按顺序调用。
+所有返回 `dekophony::Status` 的方法均应检查 `ok()`。配置错、非整组输入返回 `DEKOPHONY_ERR_INVALID_ARGUMENT`。打开前操作、结束后继续写入或未就绪时读取返回 `DEKOPHONY_ERR_STATE`。可用 `stage()` 和 `message()` 定位错误。各实例的缓冲独立，同一实例按顺序调用。
 
 ## 对象帧和元数据
 
@@ -51,8 +51,8 @@ options.positions = {{-1, 1, 0}, {1, 1, 0}, {0, 1, 0},
 
 ## 现有入口的适配
 
-- [C 流接口](../../../include/joc_stream.h)选择 `JOC_STREAM_IN_PCM_LAYOUT`。`pcm_layout` 描述输入，`speaker_layout_name` 描述扬声器输出。每次推送填写 `channels`、`sample_rate = 48000` 和每声道的 `sample_count`。`consumed_samples` 计入本次已接收但尚未组成整帧的采样。自定义位置目前通过 C++ 接口提供。
-- [流适配层](../../../core/stream/stream.cpp)将短尾帧的各平面补至 1536 点再交给[杜比等功率扬声器渲染器](../../dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer.md)，因此元数据偏移可以落在补零段。[Rosella 双耳渲染器](../../rosella_binaural_renderer/docs/rosella-binaural.md)使用实际平面数，C 流同样补齐尾帧。`JOC_STREAM_OUT_PCM_OBJECTS16` 按固定的 `[16][1536]` 适配，未用平面和尾帧余量补零。`samples_in` 在排空后只计真实输入。固定 PCM 位置的两项默认元数据延迟均为 0，显式非零配置仍生效。
+- [C 流接口](../../../include/dekophony_stream.h)选择 `DEKOPHONY_STREAM_IN_PCM_LAYOUT`。`pcm_layout` 描述输入，`speaker_layout_name` 描述扬声器输出。每次推送填写 `channels`、`sample_rate = 48000` 和每声道的 `sample_count`。`consumed_samples` 计入本次已接收但尚未组成整帧的采样。自定义位置目前通过 C++ 接口提供。
+- [流适配层](../../../core/stream/stream.cpp)将短尾帧的各平面补至 1536 点再交给[杜比等功率扬声器渲染器](../../dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer.md)，因此元数据偏移可以落在补零段。[Rosella 双耳渲染器](../../rosella_binaural_renderer/docs/rosella-binaural.md)使用实际平面数，C 流同样补齐尾帧。`DEKOPHONY_STREAM_OUT_PCM_OBJECTS16` 按固定的 `[16][1536]` 适配，未用平面和尾帧余量补零。`samples_in` 在排空后只计真实输入。固定 PCM 位置的两项默认元数据延迟均为 0，显式非零配置仍生效。
 - 开启 `DEKOPHONY_BUILD_TESTS` 或 `DEKOPHONY_BUILD_DEVTOOLS` 时，根工程可构建 [`joc_multichannel`](../../../core/cli/multichannel/joc_multichannel.cpp)。此 WAV 工具通过同一条流路径调用 Rosella Binaural Renderer，需要 `.personalized_headphone` 模型。非 48 kHz 文件的[重采样](../../../core/cli/multichannel/pcm_resampler.cpp)由该工具完成，核心库和 PCM 音源均不包含 WAV 输入适配代码。
 
 ```sh

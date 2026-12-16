@@ -16,7 +16,7 @@
 #include <vector>
 
 #include "foundation/fs_utf8.h"
-#include "joc_core.h"
+#include "dekophony_core.h"
 #include "dekophony/eac3_file_input.h"
 #include "task/task.h"
 #include "dekophony/atmos_master_exporter.h"
@@ -344,17 +344,17 @@ std::string resolve_headphone_model(const Options& options, const std::string& p
 }
 
 std::uint32_t binaural_mode_value(const std::string& name) {
-    if (name == "off") { return JOC_BINAURAL_OFF; }
-    if (name == "near") { return JOC_BINAURAL_NEAR; }
-    if (name == "far") { return JOC_BINAURAL_FAR; }
-    return JOC_BINAURAL_MID;
+    if (name == "off") { return DEKOPHONY_BINAURAL_OFF; }
+    if (name == "near") { return DEKOPHONY_BINAURAL_NEAR; }
+    if (name == "far") { return DEKOPHONY_BINAURAL_FAR; }
+    return DEKOPHONY_BINAURAL_MID;
 }
 
 std::uint32_t clip_action_value(const std::string& name) {
-    if (name == "continue") { return JOC_CLIP_CONTINUE; }
-    if (name == "float32") { return JOC_CLIP_FLOAT32; }
-    if (name == "abort") { return JOC_CLIP_ABORT; }
-    return JOC_CLIP_ASK;
+    if (name == "continue") { return DEKOPHONY_CLIP_CONTINUE; }
+    if (name == "float32") { return DEKOPHONY_CLIP_FLOAT32; }
+    if (name == "abort") { return DEKOPHONY_CLIP_ABORT; }
+    return DEKOPHONY_CLIP_ASK;
 }
 
 std::string format_eta(double seconds) {
@@ -366,13 +366,13 @@ std::string format_eta(double seconds) {
     return buffer;
 }
 
-void JOC_CALL on_event(void* user, const joc_event* event) {
+void DEKOPHONY_CALL on_event(void* user, const dekophony_event* event) {
     const Options* options = static_cast<const Options*>(user);
     if (event == nullptr) {
         return;
     }
     switch (event->type) {
-        case JOC_EV_PROGRESS: {
+        case DEKOPHONY_EV_PROGRESS: {
             if (options->quiet) {
                 return;
             }
@@ -386,23 +386,23 @@ void JOC_CALL on_event(void* user, const joc_event* event) {
             std::fflush(stdout);
             return;
         }
-        case JOC_EV_LOG: {
-            if (options->quiet || event->log_level < JOC_LOG_INFO || event->message[0] == '\0') {
+        case DEKOPHONY_EV_LOG: {
+            if (options->quiet || event->log_level < DEKOPHONY_LOG_INFO || event->message[0] == '\0') {
                 return;
             }
             std::printf("[%s] %s\n", event->stage_name, event->message);
             std::fflush(stdout);
             return;
         }
-        case JOC_EV_WARNING:
+        case DEKOPHONY_EV_WARNING:
             std::printf("[warning] %s\n", event->message);
             return;
-        case JOC_EV_ERROR:
+        case DEKOPHONY_EV_ERROR:
             std::fprintf(stderr, "[error] %s (%s)\n", event->message,
-                         joc_error_name(event->error_code));
+                         dekophony_error_name(event->error_code));
             return;
         default:
-            if (options->quiet || event->log_level < JOC_LOG_INFO || event->message[0] == '\0') {
+            if (options->quiet || event->log_level < DEKOPHONY_LOG_INFO || event->message[0] == '\0') {
                 return;
             }
             std::printf("[%s] %s\n", event->stage_name, event->message);
@@ -423,8 +423,8 @@ int main(int argc, char** argv) {
         return 2;
     }
     if (options.version) {
-        std::printf("joc_cli %s (joc_core ABI %u)\n", joc_version_string(),
-                    static_cast<unsigned>(joc_abi_version()));
+        std::printf("joc_cli %s (dekophony_core ABI %u)\n", dekophony_version_string(),
+                    static_cast<unsigned>(dekophony_abi_version()));
         return 0;
     }
     if (options.help) {
@@ -518,7 +518,7 @@ int main(int argc, char** argv) {
             fail("metadata sidecar 在本构建中不可用（始终直接扫描 EMDF）");
         }
         if (!options.native_library.empty()) {
-            std::fprintf(stderr, "[info] --native-library 在本构建中忽略（单一 joc_core.dll）\n");
+            std::fprintf(stderr, "[info] --native-library 在本构建中忽略（单一 dekophony_core.dll）\n");
         }
         if (!fs_utf8::exists(options.input)) {
             fail("输入文件不存在: " + options.input);
@@ -540,9 +540,9 @@ int main(int argc, char** argv) {
     std::error_code directory_error;
     fs::create_directories(fs_utf8::to_path(output_path).parent_path(), directory_error);
 
-    joc_task_config config{};
+    dekophony_task_config config{};
     config.struct_size = sizeof(config);
-    config.struct_version = JOC_TASK_CONFIG_VERSION;
+    config.struct_version = DEKOPHONY_TASK_CONFIG_VERSION;
     config.input_path = options.input.c_str();
     config.output_path = output_path.c_str();
     config.ffmpeg_path = options.ffmpeg.empty() ? nullptr : options.ffmpeg.c_str();
@@ -551,13 +551,13 @@ int main(int argc, char** argv) {
     config.eac3_drc_scale = options.eac3_drc_scale;
     config.eac3_target_level = options.eac3_target_level;
     config.operation =
-        binaural_mode ? JOC_OP_BINAURAL : speaker_mode ? JOC_OP_SPEAKER
-        : options.damf ? JOC_OP_DAMF : JOC_OP_ADM_BWF;
+        binaural_mode ? DEKOPHONY_OP_BINAURAL : speaker_mode ? DEKOPHONY_OP_SPEAKER
+        : options.damf ? DEKOPHONY_OP_DAMF : DEKOPHONY_OP_ADM_BWF;
     config.bed_layout = options.bed_layout.empty() ? nullptr : options.bed_layout.c_str();
     const std::string& requested_format =
         binaural_mode ? options.binaural_format : options.speaker_format;
     config.output_format =
-        requested_format == "int24" ? JOC_FORMAT_PCM24 : JOC_FORMAT_FLOAT32;
+        requested_format == "int24" ? DEKOPHONY_FORMAT_PCM24 : DEKOPHONY_FORMAT_FLOAT32;
     config.clip_action = clip_action_value(options.clip_action);
     config.speaker_layout_name = speaker_mode ? options.speaker_layout.c_str() : nullptr;
     config.speaker_metadata_offset = static_cast<std::uint32_t>(options.speaker_metadata_offset);
@@ -569,7 +569,7 @@ int main(int argc, char** argv) {
     config.binaural_chunk_frames = static_cast<std::uint32_t>(options.binaural_chunk_frames);
     config.object_delay_samples = static_cast<std::uint32_t>(options.object_delay_samples);
     config.trajectory_mode =
-        options.trajectory_mode == "dense64" ? JOC_TRAJECTORY_DENSE64 : JOC_TRAJECTORY_COMPACT;
+        options.trajectory_mode == "dense64" ? DEKOPHONY_TRAJECTORY_DENSE64 : DEKOPHONY_TRAJECTORY_COMPACT;
     config.gain_db = options.gain_db;
     config.progress_interval_frames = static_cast<std::uint32_t>(options.progress_every);
     config.native_threads =
@@ -585,10 +585,10 @@ int main(int argc, char** argv) {
                   std::ceil(options.duration * kRate / static_cast<double>(kFrameSamples)))
             : 0u;
     config.flags = 0u;
-    if (options.skip_sha256) { config.flags |= JOC_TASK_F_SKIP_SHA256; }
-    if (options.keep_raw) { config.flags |= JOC_TASK_F_KEEP_INTERMEDIATE; }
-    if (options.metadata_only) { config.flags |= JOC_TASK_F_METADATA_ONLY; }
-    if (options.quiet) { config.flags |= JOC_TASK_F_QUIET; }
+    if (options.skip_sha256) { config.flags |= DEKOPHONY_TASK_F_SKIP_SHA256; }
+    if (options.keep_raw) { config.flags |= DEKOPHONY_TASK_F_KEEP_INTERMEDIATE; }
+    if (options.metadata_only) { config.flags |= DEKOPHONY_TASK_F_METADATA_ONLY; }
+    if (options.quiet) { config.flags |= DEKOPHONY_TASK_F_QUIET; }
 
     std::string personalized_path;
     if (binaural_mode) {
@@ -605,7 +605,7 @@ int main(int argc, char** argv) {
     auto decoder = options.bed.empty()
                        ? dekophony::decoder::make_ffmpeg_decoder(options.ffmpeg, options.work_dir)
                        : dekophony::decoder::make_pcm_reader(options.bed);
-    std::vector<joc_validation_issue> issues;
+    std::vector<dekophony_validation_issue> issues;
     std::uint32_t errors = 0;
     const auto validated = dekophony::task::validate(config, &issues, &errors, *decoder);
     const auto issue_count = static_cast<std::uint32_t>(issues.size());
@@ -626,7 +626,7 @@ int main(int argc, char** argv) {
         return 0;
     }
 
-    joc_event_sink sink{};
+    dekophony_event_sink sink{};
     sink.struct_size = sizeof(sink);
     sink.callback = &on_event;
     sink.user = &options;
@@ -639,9 +639,9 @@ int main(int argc, char** argv) {
         std::fflush(stdout);
     }
 
-    joc_task_result result{};
+    dekophony_task_result result{};
     dekophony::atmos::Statistics master_stats;
-    const joc_error status = dekophony::task::run(config, &sink, &result, *decoder, &master_stats).code();
+    const dekophony_error status = dekophony::task::run(config, &sink, &result, *decoder, &master_stats).code();
 
     const std::string report_path =
         options.report_json_set ? options.report_json : (output_path + ".report.json");
@@ -656,9 +656,9 @@ int main(int argc, char** argv) {
         }
     }
 
-    std::printf("\nresult: %s\n", status == JOC_OK ? "ok" : joc_error_name(status));
+    std::printf("\nresult: %s\n", status == DEKOPHONY_OK ? "ok" : dekophony_error_name(status));
     std::printf("  output        : %s\n", output_path.c_str());
-    if (options.damf && status == JOC_OK) {
+    if (options.damf && status == DEKOPHONY_OK) {
         std::printf("  audio         : %s.audio\n  metadata      : %s.metadata\n",
                     output_path.c_str(), output_path.c_str());
     }
@@ -669,7 +669,7 @@ int main(int argc, char** argv) {
     std::printf(options.damf ? "  manifest bytes: %llu\n" : "  output bytes  : %llu\n",
                 static_cast<unsigned long long>(result.output_file_bytes));
     std::printf("  format        : %s\n",
-                result.output_format_actual == JOC_FORMAT_PCM24 ? "int24" : "float32");
+                result.output_format_actual == DEKOPHONY_FORMAT_PCM24 ? "int24" : "float32");
     std::printf("  peak          : %.9g (%llu sample frame(s) above full scale)\n", result.output_peak,
                 static_cast<unsigned long long>(result.output_over_unity_values));
     std::printf(options.damf ? "  manifest SHA  : %s\n" : "  sha256        : %s\n",
@@ -682,8 +682,8 @@ int main(int argc, char** argv) {
                 " (stage times, concurrent), total %.2fs\n",
                 result.t_decode_bed, result.t_render, result.t_render_dsp, result.t_write_file,
                 result.t_total);
-    if (status != JOC_OK) {
+    if (status != DEKOPHONY_OK) {
         std::fprintf(stderr, "joc_cli: error: %s: %s\n", result.error_stage, result.error_message);
     }
-    return status == JOC_OK ? 0 : 1;
+    return status == DEKOPHONY_OK ? 0 : 1;
 }

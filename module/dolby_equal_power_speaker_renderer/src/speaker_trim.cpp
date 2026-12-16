@@ -39,7 +39,7 @@ int trim_config_index(const LayoutInfo& layout) {
 Status parameters_from_oamd(const audio::ProgramTrim* trim, const LayoutInfo& layout,
                             ejoc_speaker_controls* out) {
     if (out == nullptr) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kRender,
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kRender,
                             "null speaker controls");
     }
     ejoc_speaker_controls controls{};
@@ -53,7 +53,7 @@ Status parameters_from_oamd(const audio::ProgramTrim* trim, const LayoutInfo& la
         }
     }
     if (controls.warp_mode > 3u) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kRender,
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kRender,
                             "speaker: invalid warp mode " +
                                 std::to_string(controls.warp_mode));
     }
@@ -69,7 +69,7 @@ Status parameters_from_oamd(const audio::ProgramTrim* trim, const LayoutInfo& la
         return Status::success();
     }
     if (mode > 2u) {
-        return Status::fail(JOC_ERR_NOT_SUPPORTED, stage::kRender,
+        return Status::fail(DEKOPHONY_ERR_NOT_SUPPORTED, stage::kRender,
                             "speaker: trim_mode_not_implemented: OAMD global trim mode " +
                                 std::to_string(mode) + " is reserved");
     }
@@ -87,12 +87,12 @@ Status parameters_from_oamd(const audio::ProgramTrim* trim, const LayoutInfo& la
         }
         if (!std::isfinite(record.centre) || !std::isfinite(record.surround) ||
             !std::isfinite(record.height)) {
-            return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kRender,
+            return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kRender,
                                 "speaker: trim levels must be finite");
         }
         for (const double balance : {record.balance_listener, record.balance_overhead}) {
             if (!std::isfinite(balance) || balance < -1.0 || balance > 1.0) {
-                return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kRender,
+                return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kRender,
                                     "speaker: balance must be finite and in [-1,1]");
             }
         }

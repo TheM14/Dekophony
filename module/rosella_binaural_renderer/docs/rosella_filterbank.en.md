@@ -7,8 +7,8 @@ The default Public bank and the Captured bank are built into the
 ## Which bank runs
 
 `--rosella-filterbank 1|2` selects the bank for the `.personalized_headphone`
-path; `joc_task_config::rosella_filterbank` and
-`joc_stream_config::rosella_filterbank` carry the same value, with `0` meaning
+path; `dekophony_task_config::rosella_filterbank` and
+`dekophony_stream_config::rosella_filterbank` carry the same value, with `0` meaning
 the default.
 
 | Value | Bank | Low-band hybrid | High-band delay | Latency |

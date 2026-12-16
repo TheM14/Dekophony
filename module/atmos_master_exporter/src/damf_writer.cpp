@@ -39,7 +39,7 @@ void write_header(std::ostream& out, std::uint32_t tracks, std::uint64_t samples
 }
 
 Status write_error(const fs::path& path) {
-    return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput,
+    return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput,
                         "cannot write DAMF file " + fs_utf8::from_path(path));
 }
 
@@ -80,20 +80,20 @@ DamfWriter::~DamfWriter() {
 
 Status DamfWriter::open(const std::string& path, const BedLayout& bed) {
     if (!staging_.empty()) {
-        return Status::fail(JOC_ERR_STATE, stage::kOutput, "DAMF writer already used");
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kOutput, "DAMF writer already used");
     }
     path_ = fs_utf8::to_path(path);
     bed_ = bed;
     std::error_code ec;
     const auto dir = fs_utf8::to_path(path + ".writing");
     if (!fs::create_directory(dir, ec)) {
-        return Status::fail(JOC_ERR_OUTPUT_OPEN, stage::kOutput,
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_OPEN, stage::kOutput,
                             "cannot create DAMF staging directory " + path + ".writing");
     }
     staging_ = dir;
     audio_.open(staging_ / "new.audio", std::ios::binary);
     if (!audio_) {
-        return Status::fail(JOC_ERR_OUTPUT_OPEN, stage::kOutput, "cannot open " + path + ".audio");
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_OPEN, stage::kOutput, "cannot open " + path + ".audio");
     }
     return Status::success();
 }
@@ -150,7 +150,7 @@ Status DamfWriter::publish() {
         for (std::size_t i = 0; i < 3; ++i) {
             if (saved[i]) { fs::rename(backup(i), dest(i), ec); }
         }
-        return Status::fail(JOC_ERR_OUTPUT_WRITE, stage::kOutput,
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput,
                             "cannot publish DAMF " + base + ": " + reason);
     }
     for (std::size_t i = 0; i < 3; ++i) {

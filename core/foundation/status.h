@@ -2,12 +2,12 @@
 
 #include "foundation/stages.h"
 #include "dekophony/status.h"
-#include "joc_core.h"
+#include "dekophony_core.h"
 
 namespace dekophony {
 
 // Structured detail of the most recent failing call, as returned by
-// joc_last_error_detail().  It is one instance per thread across the whole
+// dekophony_last_error_detail().  It is one instance per thread across the whole
 // library, so every C entry point -- the task API and the streaming API alike --
 // reports through the same string.  Defined in status.cpp: a thread_local with
 // dynamic initialisation defined in a header emits a TLS initialisation routine

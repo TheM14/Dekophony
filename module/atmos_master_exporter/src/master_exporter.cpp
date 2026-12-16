@@ -16,25 +16,25 @@ namespace dekophony::atmos {
 std::vector<Status> validation_errors(const Options& options) {
     std::vector<Status> errors;
     if (options.format != Format::AdmBwf && options.format != Format::Damf) {
-        errors.push_back(Status::fail(JOC_ERR_INVALID_CONFIG, "format", "expected ADM BWF or DAMF"));
+        errors.push_back(Status::fail(DEKOPHONY_ERR_INVALID_CONFIG, "format", "expected ADM BWF or DAMF"));
     } else if (!resolve_bed(options)) {
         const char* message = options.format == Format::Damf
                                   ? "DAMF bed layout must be 0.1, 5.1, 7.1 or 7.1.2"
                                   : "ADM BWF bed layout must be 5.1, 7.1 or 7.1.2";
-        errors.push_back(Status::fail(JOC_ERR_LAYOUT_UNSUPPORTED, "bed_layout", message));
+        errors.push_back(Status::fail(DEKOPHONY_ERR_LAYOUT_UNSUPPORTED, "bed_layout", message));
     }
     if (options.binaural_mode > BinauralMode::Unspecified) {
-        errors.push_back(Status::fail(JOC_ERR_INVALID_CONFIG, "binaural_mode",
+        errors.push_back(Status::fail(DEKOPHONY_ERR_INVALID_CONFIG, "binaural_mode",
                                       "master binaural mode must be off/near/far/mid/unspecified"));
     }
     if (options.trajectory_mode > TrajectoryMode::Dense64) {
-        errors.push_back(Status::fail(JOC_ERR_INVALID_CONFIG, "trajectory_mode",
+        errors.push_back(Status::fail(DEKOPHONY_ERR_INVALID_CONFIG, "trajectory_mode",
                                       "trajectory mode must be compact or dense64"));
     } else if (options.format == Format::Damf && options.trajectory_mode == TrajectoryMode::Dense64) {
-        errors.push_back(Status::fail(JOC_ERR_INVALID_CONFIG, "trajectory_mode", "dense64 is only for ADM BWF"));
+        errors.push_back(Status::fail(DEKOPHONY_ERR_INVALID_CONFIG, "trajectory_mode", "dense64 is only for ADM BWF"));
     }
     if (options.format == Format::Damf && options.adm_trim) {
-        errors.push_back(Status::fail(JOC_ERR_INVALID_CONFIG, "adm_trim", "programme trim is only for ADM BWF"));
+        errors.push_back(Status::fail(DEKOPHONY_ERR_INVALID_CONFIG, "adm_trim", "programme trim is only for ADM BWF"));
     }
     return errors;
 }
@@ -50,10 +50,10 @@ MasterExporter::~MasterExporter() = default;
 
 Status MasterExporter::open(const std::string& path, const Options& options) {
     if (state_) {
-        return Status::fail(JOC_ERR_STATE, stage::kOutput, "a master is already open");
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kOutput, "a master is already open");
     }
     if (path.empty() || path.find('\0') != std::string::npos) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, "output_path", "invalid master path");
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, "output_path", "invalid master path");
     }
     const auto errors = validation_errors(options);
     if (!errors.empty()) { return errors.front(); }
@@ -67,7 +67,7 @@ Status MasterExporter::open(const std::string& path, const Options& options) {
     std::error_code ec;
     if (!parent.empty()) { std::filesystem::create_directories(parent, ec); }
     if (ec) {
-        return Status::fail(JOC_ERR_OUTPUT_OPEN, stage::kOutput,
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_OPEN, stage::kOutput,
                             "cannot create master output directory " + fs_utf8::from_path(parent));
     }
     // Reserve the scratch file before the ADM writer can truncate any existing WAV.
@@ -82,7 +82,7 @@ Status MasterExporter::open(const std::string& path, const Options& options) {
 
 Status MasterExporter::write(const audio::ObjectAudioFrame& frame) {
     if (!state_ || frame.pts_samples != stats_.samples) {
-        return Status::fail(JOC_ERR_STATE, stage::kOutput, "master closed or non-contiguous PCM");
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kOutput, "master closed or non-contiguous PCM");
     }
     // The metadata clock is signed. Leave room for a block offset, delay,
     // ramp and rounding to the next processing boundary.
@@ -90,12 +90,12 @@ Status MasterExporter::write(const audio::ObjectAudioFrame& frame) {
                            4LL * std::numeric_limits<std::uint32_t>::max();
     if (frame.pts_samples > static_cast<std::uint64_t>(limit) ||
         frame.outer_offset < -limit || frame.outer_offset > limit - static_cast<std::int64_t>(frame.pts_samples)) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOutput, "metadata time out of range");
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOutput, "metadata time out of range");
     }
     const auto status = state_->pcm_spool.append(frame, stats_);
     if (status.ok()) {
         std::visit([&](auto& writer) { writer.submit_metadata(frame); }, state_->writer);
-    } else if (status.code() == JOC_ERR_OUTPUT_WRITE) {
+    } else if (status.code() == DEKOPHONY_ERR_OUTPUT_WRITE) {
         abort();
     }
     return status;
@@ -103,7 +103,7 @@ Status MasterExporter::write(const audio::ObjectAudioFrame& frame) {
 
 Status MasterExporter::finalize() {
     if (!state_ || !stats_.samples) {
-        return Status::fail(JOC_ERR_STATE, stage::kOutput, "no open master with audio to finalize");
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kOutput, "no open master with audio to finalize");
     }
     auto current = std::move(state_);
     auto completed = stats_;

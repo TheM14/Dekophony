@@ -7,7 +7,7 @@
 
 #include "eac3joc_core.h"
 #include "foundation/status.h"
-#include "joc_core.h"
+#include "dekophony_core.h"
 
 namespace dekophony::joc {
 
@@ -23,7 +23,7 @@ namespace dekophony::joc {
 // frame with metadata, params.status selects normal reconstruction or the invalid
 // frame path (hold / hard cut), and params.seq_count drives the state machine.
 // gain is the user output gain (not joc_clipgain).
-Status rebuild_object_frame(ejoc_renderer_handle handle, const joc_frame_params& params,
+Status rebuild_object_frame(ejoc_renderer_handle handle, const dekophony_frame_params& params,
                          const float* bed_planar, const float* lfe,
                          std::uint32_t core_channel_count, bool has_metadata, float gain,
                          std::vector<float>* out16, std::string* error);

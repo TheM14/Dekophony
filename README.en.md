@@ -6,7 +6,7 @@ Dekophony is an open-source C++20 framework for decoding and rendering object au
 
 Modules exchange audio, scene data and sample positions in memory through [`ObjectAudioFrame`](include/dekophony/object_audio.h). Use the command line to process a file, or link individual components into an application and supply your own sources or renderers.
 
-> The current build uses `joc_cli`, `joc_core` and the `dekophony::` namespace. The help text still identifies the program as JustOneCacophony. The commands and API names below match this build.
+> The current build uses `joc_cli`, `dekophony_core` and the `dekophony::` namespace. The help text still identifies the program as JustOneCacophony. The commands and API names below match this build.
 
 ## Build and run
 
@@ -102,7 +102,7 @@ The [E-AC-3 Decoder](module/eac3_decoder/README.md), [EMDF](module/emdf/README.m
 
 - **Sources and exporters** share the [object frame contract](docs/object-audio.md). A source supplies contiguous timestamps, planar PCM and a scene. An exporter maps them into a target format. The current master exporter expects 15 full-band slots plus LFE. Both renderers can consume the smaller frames produced by a conventional multichannel source.
 - **Custom renderers** implement [`dekophony::speaker::Renderer`](include/dekophony/speaker_renderer.h) or [`dekophony::binaural::Renderer`](include/dekophony/binaural_renderer.h). A replacement core decoder implements [`dekophony::decoder::Decoder`](module/eac3_decoder/include/dekophony/eac3_decoder.h). Choose your own component name and select the implementation in the calling application. See [module integration](module/README.md).
-- **Host applications** can run file tasks through [`joc_core.h`](include/joc_core.h) or push compressed data and matched PCM and pull audio through [`joc_stream.h`](include/joc_stream.h). Use the C++ interfaces for access to the full scene. The [integration guide](docs/integration.md) includes CMake and C examples.
+- **Host applications** can run file tasks through [`dekophony_core.h`](include/dekophony_core.h) or push compressed data and matched PCM and pull audio through [`dekophony_stream.h`](include/dekophony_stream.h). Use the C++ interfaces for access to the full scene. The [integration guide](docs/integration.md) includes CMake and C examples.
 
 ## License and references
 

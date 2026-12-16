@@ -1,5 +1,5 @@
 /*
- * joc_stream.h -- streaming (push/pull) interface of the JustOneCacophony core.
+ * dekophony_stream.h -- streaming (push/pull) interface of the Dekophony core.
  *
  * Choose EAC3 for paired elementary stream bytes and decoded core PCM,
  * PCM_LAYOUT for interleaved programme channels, or PCM_OBJECTS16 for
@@ -14,38 +14,38 @@
  *     of the stream; there is no seek in this version;
  *   - Rosella compensates its own filterbank delay (961 or 448 samples).
  *     It buffers audio in batches. Pull may return zero until a batch is ready.
- *     Call joc_stream_flush() at EOF to release pending audio and the room tail.
+ *     Call dekophony_stream_flush() at EOF to release pending audio and the room tail.
  */
 #pragma once
 
-#include "joc_core.h"
+#include "dekophony_core.h"
 
-/* JOC_STATIC (building the sources directly into an application): joc_core.h above already installs the empty JOC_API. */
-#if defined(JOC_STATIC) && !defined(JOC_API)
-  #define JOC_API
-  #define JOC_CALL __cdecl
+/* DEKOPHONY_STATIC (building the sources directly into an application): dekophony_core.h above already installs the empty DEKOPHONY_API. */
+#if defined(DEKOPHONY_STATIC) && !defined(DEKOPHONY_API)
+  #define DEKOPHONY_API
+  #define DEKOPHONY_CALL __cdecl
 #endif
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-typedef struct joc_stream joc_stream;
+typedef struct dekophony_stream dekophony_stream;
 
-typedef enum joc_stream_input {
-    JOC_STREAM_IN_EAC3 = 0,          /* bare E-AC-3 syncframes (the metadata stream) */
-    JOC_STREAM_IN_PCM_OBJECTS16 = 1, /* objects16 frames, planar [16][1536] each    */
-    JOC_STREAM_IN_CORE_PCM = 3,      /* interleaved 48 kHz core PCM, 6 or 8 channels */
-    JOC_STREAM_IN_PCM_LAYOUT = 4     /* interleaved 48k f32, mapped by pcm_layout */
-} joc_stream_input;
+typedef enum dekophony_stream_input {
+    DEKOPHONY_STREAM_IN_EAC3 = 0,          /* bare E-AC-3 syncframes (the metadata stream) */
+    DEKOPHONY_STREAM_IN_PCM_OBJECTS16 = 1, /* objects16 frames, planar [16][1536] each    */
+    DEKOPHONY_STREAM_IN_CORE_PCM = 3,      /* interleaved 48 kHz core PCM, 6 or 8 channels */
+    DEKOPHONY_STREAM_IN_PCM_LAYOUT = 4     /* interleaved 48k f32, mapped by pcm_layout */
+} dekophony_stream_input;
 
-typedef enum joc_stream_output {
-    JOC_STREAM_OUT_PCM_OBJECTS16 = 0, /* objects16 frames, planar [16][1536] each    */
-    JOC_STREAM_OUT_SPEAKER = 1,       /* interleaved [samples][channels] f32         */
-    JOC_STREAM_OUT_BINAURAL = 2       /* interleaved [samples][2] f32                */
-} joc_stream_output;
+typedef enum dekophony_stream_output {
+    DEKOPHONY_STREAM_OUT_PCM_OBJECTS16 = 0, /* objects16 frames, planar [16][1536] each    */
+    DEKOPHONY_STREAM_OUT_SPEAKER = 1,       /* interleaved [samples][channels] f32         */
+    DEKOPHONY_STREAM_OUT_BINAURAL = 2       /* interleaved [samples][2] f32                */
+} dekophony_stream_output;
 
-typedef struct joc_stream_config {
+typedef struct dekophony_stream_config {
     uint32_t struct_size;
     uint32_t struct_version;
     uint32_t input;
@@ -58,17 +58,17 @@ typedef struct joc_stream_config {
     uint32_t object_delay_samples;    /* default 0 for PCM_LAYOUT, otherwise 1473 */
     double gain_db;                   /* default 0 */
     uint32_t native_threads;
-    uint32_t rosella_filterbank;      /* joc_rosella_filterbank; Rosella input, 0 = PUBLIC */
+    uint32_t rosella_filterbank;      /* dekophony_rosella_filterbank; Rosella input, 0 = PUBLIC */
     const char* personalized_headphone_path; /* Rosella .personalized_headphone input */
     uint32_t reserved_binaural_flags; /* keep zero */
     /* PCM_LAYOUT input: "2.0", "5.1", "7.1", or NULL/"" to infer by channels. */
     const char* pcm_layout;
-} joc_stream_config;
+} dekophony_stream_config;
 
-typedef struct joc_stream_buffer {
+typedef struct dekophony_stream_buffer {
     uint32_t struct_size;
     uint32_t struct_version;
-    uint32_t kind;         /* which joc_stream_input/output this buffer carries */
+    uint32_t kind;         /* which dekophony_stream_input/output this buffer carries */
     uint32_t channels;
     uint32_t sample_rate;
     uint32_t sample_count; /* in: capacity / out: produced (per channel) */
@@ -78,9 +78,9 @@ typedef struct joc_stream_buffer {
     const float* pcm;      /* PCM input */
     uint8_t* out_bytes;    /* reserved for encoded outputs */
     float* out_pcm;        /* PCM output */
-} joc_stream_buffer;
+} dekophony_stream_buffer;
 
-typedef struct joc_stream_status_info {
+typedef struct dekophony_stream_status_info {
     uint32_t struct_size;
     uint32_t struct_version;
     uint64_t frames_in;
@@ -104,38 +104,38 @@ typedef struct joc_stream_status_info {
     uint64_t bed_mask_mismatch_frames;
     uint32_t output_channels;
     uint32_t ended; /* 1 after flush() */
-    /* Appended field: joc_stream_status() accepts the size that ends at `ended`
+    /* Appended field: dekophony_stream_status() accepts the size that ends at `ended`
      * as well, so a caller built against the previous header keeps working. */
     uint64_t truncated_joc_frames;
-} joc_stream_status_info;
+} dekophony_stream_status_info;
 
-JOC_API joc_error JOC_CALL joc_stream_create(const joc_stream_config* config, joc_stream** out);
+DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_stream_create(const dekophony_stream_config* config, dekophony_stream** out);
 
 /* Feeds EAC3 bytes, their core PCM, objects16, or ordinary PCM_LAYOUT audio.
  * consumed_samples counts accepted samples per channel from this call,
  * including samples buffered until a complete frame is available. */
-JOC_API joc_error JOC_CALL joc_stream_push(joc_stream* stream, const joc_stream_buffer* input,
+DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_stream_push(dekophony_stream* stream, const dekophony_stream_buffer* input,
                                            uint32_t* consumed_samples, uint32_t* consumed_bytes);
 
 /* Set sample_count to the per-channel capacity before each pull. This call
  * overwrites it with the produced count. For PCM_OBJECTS16 read multiples of
  * 1536 or reassemble the flat output into whole [16][1536] frames. Zero means
  * no buffered output is available, including after the tail is exhausted. */
-JOC_API joc_error JOC_CALL joc_stream_pull(joc_stream* stream, joc_stream_buffer* output,
+DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_stream_pull(dekophony_stream* stream, dekophony_stream_buffer* output,
                                            uint32_t* produced_samples);
 
 /* Marks the end of input and drains pending frames and the binaural tail.
  * A final partial PCM_LAYOUT frame is zero-padded to 1536 per channel.
  * samples_in excludes padding. Pull the remaining samples afterwards. */
-JOC_API joc_error JOC_CALL joc_stream_flush(joc_stream* stream);
+DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_stream_flush(dekophony_stream* stream);
 
 /* Returns the instance to its initial state (kernel, ramps, timeline, room,
  * parser, counters) so the same stream can be reused for another pass. */
-JOC_API joc_error JOC_CALL joc_stream_reset(joc_stream* stream);
+DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_stream_reset(dekophony_stream* stream);
 
-JOC_API joc_error JOC_CALL joc_stream_status(const joc_stream* stream,
-                                             joc_stream_status_info* out);
-JOC_API joc_error JOC_CALL joc_stream_destroy(joc_stream* stream);
+DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_stream_status(const dekophony_stream* stream,
+                                             dekophony_stream_status_info* out);
+DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_stream_destroy(dekophony_stream* stream);
 
 #ifdef __cplusplus
 } /* extern "C" */

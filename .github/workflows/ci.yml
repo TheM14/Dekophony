@@ -33,9 +33,9 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         shell: bash
         run: |
-          declared=$(sed -n 's/.*JOC_VERSION_STRING *"\([^"]*\)".*/\1/p' include/joc_version.h)
+          declared=$(sed -n 's/.*DEKOPHONY_VERSION_STRING *"\([^"]*\)".*/\1/p' include/dekophony_version.h)
           if [ -z "$declared" ] || [ "$GITHUB_REF_NAME" != "v$declared" ]; then
-            echo "the tag $GITHUB_REF_NAME does not match JOC_VERSION_STRING (${declared:-unset})" >&2
+            echo "the tag $GITHUB_REF_NAME does not match DEKOPHONY_VERSION_STRING (${declared:-unset})" >&2
             exit 1
           fi
 

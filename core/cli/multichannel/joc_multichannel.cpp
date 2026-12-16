@@ -134,14 +134,14 @@ int main(int argc, char** argv) {
     const std::size_t frames = pcm48.size() / wav.channels;
 
     dekophony::stream::Config config;
-    config.input = JOC_STREAM_IN_PCM_LAYOUT;
-    config.output = JOC_STREAM_OUT_BINAURAL;
+    config.input = DEKOPHONY_STREAM_IN_PCM_LAYOUT;
+    config.output = DEKOPHONY_STREAM_OUT_BINAURAL;
     config.pcm_layout = layout->name;
     config.personalized_headphone_path = model_path;
-    config.binaural_mode = (mode == "near") ? JOC_BINAURAL_NEAR
-                         : (mode == "far") ? JOC_BINAURAL_FAR : JOC_BINAURAL_MID;
-    config.rosella_filterbank = filterbank == 2 ? JOC_ROSELLA_FILTERBANK_CAPTURED
-                                              : JOC_ROSELLA_FILTERBANK_PUBLIC;
+    config.binaural_mode = (mode == "near") ? DEKOPHONY_BINAURAL_NEAR
+                         : (mode == "far") ? DEKOPHONY_BINAURAL_FAR : DEKOPHONY_BINAURAL_MID;
+    config.rosella_filterbank = filterbank == 2 ? DEKOPHONY_ROSELLA_FILTERBANK_CAPTURED
+                                              : DEKOPHONY_ROSELLA_FILTERBANK_PUBLIC;
     config.tail_seconds = tail_seconds;
     config.object_delay_samples = 0;
     dekophony::stream::Stream stream;

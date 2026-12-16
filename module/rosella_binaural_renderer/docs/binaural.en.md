@@ -29,10 +29,10 @@ Zero for either tail option selects its default in the file pipeline. The standa
 ## Integration
 
 - **C++** — Link `rosella_binaural_renderer` and call `dekophony::rosella::create` to get a `dekophony::binaural::Renderer`. Submit consecutive object frames, collecting the interleaved doubles from each `render` and the final `finish`. The input plane count stays fixed within each programme. See the [example](../README.md).
-- **File tasks** — Set `joc_task_config.operation = JOC_OP_BINAURAL` and supply `personalized_headphone_path`. The task handles reconstruction, rendering and WAV output.
-- **Streaming** — Set `joc_stream_config.output = JOC_STREAM_OUT_BINAURAL` and supply `personalized_headphone_path`. Feed E-AC-3 and matched core PCM, fixed object planes or [multichannel PCM](../../multichannel_pcm/docs/multichannel-pcm.md). A pull may yield zero while the renderer is buffering. At EOF call `joc_stream_flush` and keep pulling until empty.
+- **File tasks** — Set `dekophony_task_config.operation = DEKOPHONY_OP_BINAURAL` and supply `personalized_headphone_path`. The task handles reconstruction, rendering and WAV output.
+- **Streaming** — Set `dekophony_stream_config.output = DEKOPHONY_STREAM_OUT_BINAURAL` and supply `personalized_headphone_path`. Feed E-AC-3 and matched core PCM, fixed object planes or [multichannel PCM](../../multichannel_pcm/docs/multichannel-pcm.md). A pull may yield zero while the renderer is buffering. At EOF call `dekophony_stream_flush` and keep pulling until empty.
 
-Both C configurations take a UTF-8 model path. Values 1, 2 and 3 for `binaural_mode` select Near, Far and Mid respectively. Zero selects Mid. A zero `rosella_filterbank` selects Public. Zero-initialize reserved fields. The high-level `joc_*` ABI remains at 7.
+Both C configurations take a UTF-8 model path. Values 1, 2 and 3 for `binaural_mode` select Near, Far and Mid respectively. Zero selects Mid. A zero `rosella_filterbank` selects Public. Zero-initialize reserved fields. The high-level `dekophony_*` ABI is 8.
 
 The low-level [`ejoc_*` ABI](../../../include/eac3joc_core.h) is now 6. The binaural functions that accepted directional fields, complex gains or room coefficients directly have been removed. Hosts using those functions must migrate to the file, streaming or standalone C++ interface above, supply a Rosella model and relink.
 

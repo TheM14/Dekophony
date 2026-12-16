@@ -55,7 +55,7 @@ std::string tail_of(const std::string& text, std::size_t limit) {
 
 Status run_process(const std::vector<std::string>& argv, ProcessResult* out) {
     if (out == nullptr || argv.empty()) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOutput, "empty command");
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOutput, "empty command");
     }
     out->output.clear();
     out->exit_code = 0;
@@ -110,7 +110,7 @@ Status run_process(const std::vector<std::string>& argv, ProcessResult* out) {
         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, &attributes, CREATE_ALWAYS,
         FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
     if (log_handle == INVALID_HANDLE_VALUE) {
-        return Status::fail(JOC_ERR_IO, stage::kOutput, "cannot create the process log file");
+        return Status::fail(DEKOPHONY_ERR_IO, stage::kOutput, "cannot create the process log file");
     }
 
     // A delete-on-close file cannot be reopened by name (it is delete-pending), so
@@ -144,7 +144,7 @@ Status run_process(const std::vector<std::string>& argv, ProcessResult* out) {
                                         CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process);
     if (!started) {
         CloseHandle(log_handle);  // delete-on-close removes the file
-        return Status::fail(JOC_ERR_LIBRARY_MISSING, stage::kOutput,
+        return Status::fail(DEKOPHONY_ERR_LIBRARY_MISSING, stage::kOutput,
                             "cannot start " + argv[0] + " (is it on PATH?)");
     }
     WaitForSingleObject(process.hProcess, INFINITE);
@@ -176,7 +176,7 @@ Status run_process(const std::vector<std::string>& argv, ProcessResult* out) {
 #endif
 
     if (out->exit_code != 0) {
-        return Status::fail(JOC_ERR_INPUT_FORMAT, stage::kOutput,
+        return Status::fail(DEKOPHONY_ERR_INPUT_FORMAT, stage::kOutput,
                             argv[0] + " failed with exit code " + std::to_string(out->exit_code) +
                                 (out->output.empty() ? "" : ": " + tail_of(out->output, 400)));
     }

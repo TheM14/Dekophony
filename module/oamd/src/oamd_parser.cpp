@@ -97,12 +97,12 @@ constexpr audio::BedChannel kNonStandardBedBits[kBedLabelCount] = {
 };
 
 Status variant(const std::string& name, const std::string& message) {
-    return Status::fail(JOC_ERR_OAMD_UNSUPPORTED_VARIANT, stage::kOamd,
+    return Status::fail(DEKOPHONY_ERR_OAMD_UNSUPPORTED_VARIANT, stage::kOamd,
                         name + ": " + message);
 }
 
 Status syntax(const std::string& message) {
-    return Status::fail(JOC_ERR_OAMD_SYNTAX, stage::kOamd, message);
+    return Status::fail(DEKOPHONY_ERR_OAMD_SYNTAX, stage::kOamd, message);
 }
 
 bool variable_bits_max(bits::BitReader& reader, unsigned width, unsigned max_groups,
@@ -962,7 +962,7 @@ Status check_padding(const bits::BitReader& reader) {
     while (tail.remaining_bits() > 0) {
         const std::size_t chunk = tail.remaining_bits() > 32u ? 32u : tail.remaining_bits();
         if (tail.read(static_cast<unsigned>(chunk)) != 0u || tail.failed()) {
-            return Status::fail(JOC_ERR_BITSTREAM_PADDING, stage::kOamd,
+            return Status::fail(DEKOPHONY_ERR_BITSTREAM_PADDING, stage::kOamd,
                                 "OAMD payload padding is not zero (from bit " +
                                     std::to_string(start) + ")");
         }
@@ -1226,7 +1226,7 @@ Status parse_full(const std::uint8_t* payload, std::size_t payload_size, OamdUpd
 Status parse_payload(const std::uint8_t* payload, std::size_t payload_size, OamdUpdate* out,
                      ParseTrace* trace, bool require_legacy_shape) {
     if (payload == nullptr || out == nullptr) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOamd, "null payload or output");
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOamd, "null payload or output");
     }
     if (payload_size == 0) {
         return variant("header_truncated", "OAMD payload is empty");
@@ -1329,7 +1329,7 @@ Status parse_id11(const std::uint8_t* payload, std::size_t payload_size, OamdUpd
 Status parse_id11_state(const std::uint8_t* payload, std::size_t payload_size,
                         OamdUpdate* out) {
     if (payload == nullptr || out == nullptr) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOamd, "null payload or output");
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOamd, "null payload or output");
     }
     if (payload_size == 0) {
         return variant("header_truncated", "OAMD payload is empty");
@@ -1340,7 +1340,7 @@ Status parse_id11_state(const std::uint8_t* payload, std::size_t payload_size,
 Status parse_id11_verbose(const std::uint8_t* payload, std::size_t payload_size,
                           OamdUpdate* out, ParseTrace* trace) {
     if (payload == nullptr || out == nullptr) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOamd, "null payload or output");
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOamd, "null payload or output");
     }
     if (payload_size == 0) {
         return variant("header_truncated", "OAMD payload is empty");
@@ -1351,7 +1351,7 @@ Status parse_id11_verbose(const std::uint8_t* payload, std::size_t payload_size,
 Status parse_id11_bed_assignments(const std::uint8_t* payload, std::size_t payload_size,
                                   std::vector<BedAssignment>* out) {
     if (payload == nullptr || out == nullptr) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOamd, "null payload or output");
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOamd, "null payload or output");
     }
     if (payload_size == 0) {
         return variant("header_truncated", "OAMD payload is empty");
@@ -1371,7 +1371,7 @@ Status parse_id11_bed_assignments(const std::uint8_t* payload, std::size_t paylo
 Status parse_trim(const std::uint8_t* payload, std::size_t payload_size, OamdTrim* out,
                   bool* present) {
     if (payload == nullptr || out == nullptr || present == nullptr) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOamd, "null payload or output");
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOamd, "null payload or output");
     }
     *present = false;
     if (payload_size == 0) {

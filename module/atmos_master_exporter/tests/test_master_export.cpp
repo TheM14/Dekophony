@@ -285,7 +285,7 @@ void check_lifecycle(const audio::ObjectAudioFrame& frame) {
     ex::MasterExporter writer;
     ex::Options options;
     options.bed_layout = "0.1";
-    CHECK(writer.open("invalid.wav", options).code() == JOC_ERR_LAYOUT_UNSUPPORTED);
+    CHECK(writer.open("invalid.wav", options).code() == DEKOPHONY_ERR_LAYOUT_UNSUPPORTED);
     CHECK(!fs::exists("invalid.wav"));
     options.format = ex::Format::Damf;
     options.bed_layout = "";
@@ -301,7 +301,7 @@ void check_lifecycle(const audio::ObjectAudioFrame& frame) {
         const std::string path = damf ? "cancel.atmos" : "cancel.wav";
         const auto spool = path + ".spool.f32";
         std::ofstream(spool, std::ios::binary) << "prior";
-        CHECK(writer.open(path, options).code() == JOC_ERR_OUTPUT_OPEN);
+        CHECK(writer.open(path, options).code() == DEKOPHONY_ERR_OUTPUT_OPEN);
         CHECK(read_file(spool) == "prior" && fs::remove(spool));
         CHECK(writer.open(path, options).ok());
         CHECK(writer.stats().bed_layout == (damf ? "0.1" : "5.1"));
@@ -323,7 +323,7 @@ void check_lifecycle(const audio::ObjectAudioFrame& frame) {
         bad.pcm_planar.front() = 12.0f;
         for (float value : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
             bad.pcm_planar.back() = value;
-            CHECK(writer.write(bad).code() == JOC_ERR_INVALID_ARGUMENT);
+            CHECK(writer.write(bad).code() == DEKOPHONY_ERR_INVALID_ARGUMENT);
         }
         CHECK(writer.stats().samples == 0 && writer.stats().input_peak == 0.0);
         CHECK(writer.write(frame).ok());

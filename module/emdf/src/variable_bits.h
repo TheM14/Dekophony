@@ -27,7 +27,7 @@ inline bool variable_bits(bits::BitReader& reader, unsigned width, unsigned max_
     }
     // An extension chain that never terminates is a syntax error, not a
     // truncation.
-    reader.fail(JOC_ERR_EMDF_SYNTAX, "variable_bits extension groups exceeded");
+    reader.fail(DEKOPHONY_ERR_EMDF_SYNTAX, "variable_bits extension groups exceeded");
     return false;
 }
 

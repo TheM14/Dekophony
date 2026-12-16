@@ -10,25 +10,25 @@
 #include "dekophony/rebuilder.h"
 #include "foundation/status.h"
 #include "dekophony/binaural_renderer.h"
-#include "joc_core.h"
-#include "joc_stream.h"
+#include "dekophony_core.h"
+#include "dekophony_stream.h"
 #include "dekophony/speaker_renderer.h"
 
 namespace dekophony::stream {
 
 struct Config {
-    std::uint32_t input = JOC_STREAM_IN_EAC3;
-    std::uint32_t output = JOC_STREAM_OUT_PCM_OBJECTS16;
+    std::uint32_t input = DEKOPHONY_STREAM_IN_EAC3;
+    std::uint32_t output = DEKOPHONY_STREAM_OUT_PCM_OBJECTS16;
     std::string layout;
     std::uint32_t metadata_offset = 1473;
-    std::uint32_t binaural_mode = JOC_BINAURAL_MID;
+    std::uint32_t binaural_mode = DEKOPHONY_BINAURAL_MID;
     double tail_seconds = 5.0;
     std::uint32_t object_delay_samples = 1473;
     double gain_db = 0.0;
     std::uint32_t native_threads = 0;
     std::string personalized_headphone_path;
     std::string pcm_layout;
-    std::uint32_t rosella_filterbank = JOC_ROSELLA_FILTERBANK_PUBLIC;
+    std::uint32_t rosella_filterbank = DEKOPHONY_ROSELLA_FILTERBANK_PUBLIC;
 };
 
 struct Info {

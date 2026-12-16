@@ -21,7 +21,7 @@ int score_container_as_joc(const std::uint8_t* data, std::size_t size,
     bool parses = false;
     std::vector<std::uint8_t> bytes;
     if (emdf::extract_payload_bytes(data, size, *payload, &bytes).ok()) {
-        joc_frame_params params;
+        dekophony_frame_params params;
         FrameSymbols symbols;
         if (parse_id14(bytes.data(), bytes.size(), &params, &symbols).ok()) {
             // The reference scores a payload by the frame status: an unsupported
@@ -29,9 +29,9 @@ int score_container_as_joc(const std::uint8_t* data, std::size_t size,
             // payload that ends inside joc_data (7) must not win the container
             // choice, because another candidate may carry the frame's complete
             // metadata.
-            parses = params.status != JOC_FRAME_STATUS_UNSUPPORTED_DMX &&
-                     params.status != JOC_FRAME_STATUS_BAD_PARAMETER_BAND &&
-                     params.status != JOC_FRAME_STATUS_TRUNCATED;
+            parses = params.status != DEKOPHONY_FRAME_STATUS_UNSUPPORTED_DMX &&
+                     params.status != DEKOPHONY_FRAME_STATUS_BAD_PARAMETER_BAND &&
+                     params.status != DEKOPHONY_FRAME_STATUS_TRUNCATED;
         }
     }
     const bool associated = oamd->has_group_id != 0u && payload->has_group_id != 0u &&
@@ -47,7 +47,7 @@ int score_container_as_joc(const std::uint8_t* data, std::size_t size,
 Status find_joc_emdf(const std::uint8_t* data, std::size_t size, Container* out,
                      bool* present, bool* ignored_extra) {
     if (data == nullptr || out == nullptr) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kEmdf, "null buffer or output");
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kEmdf, "null buffer or output");
     }
     if (ignored_extra) { *ignored_extra = false; }
     std::vector<std::size_t> offsets;
@@ -83,7 +83,7 @@ Status find_joc_emdf(const std::uint8_t* data, std::size_t size, Container* out,
         if (!first_parse_error.empty()) {
             message += "; first candidate error " + first_parse_error;
         }
-        return Status::fail(JOC_ERR_EMDF_TRANSPORT, stage::kEmdf, message);
+        return Status::fail(DEKOPHONY_ERR_EMDF_TRANSPORT, stage::kEmdf, message);
     }
 
     std::sort(matches.begin(), matches.end(),
@@ -126,7 +126,7 @@ Status find_joc_emdf(const std::uint8_t* data, std::size_t size, Container* out,
             *out = *winner;
             return Status::success();
         }
-        return Status::fail(JOC_ERR_EMDF_TRANSPORT, stage::kEmdf,
+        return Status::fail(DEKOPHONY_ERR_EMDF_TRANSPORT, stage::kEmdf,
                             "multiple top-level JOC EMDF containers (" +
                                 std::to_string(top_level.size()) +
                                 "); automatic selection is not defined");

@@ -40,15 +40,15 @@
 
 | 情况 | 状态与处理 |
 | --- | --- |
-| 选项无效、帧形状或时间不连续、节目中途换平面数 | `JOC_ERR_INVALID_ARGUMENT`。在提交场景前被拒绝的输入可修正后重交。 |
-| 模型找不到、读取失败、数据错误、表型不支持 | 分别为 `JOC_ERR_HRTF_NOT_FOUND`、`JOC_ERR_IO`、`JOC_ERR_HRTF_FORMAT`、`JOC_ERR_NOT_SUPPORTED`。 |
-| 编码事件倒退、斜坡重叠、首场景过晚 | `JOC_ERR_OAMD_UNSUPPORTED_VARIANT`。时间线可能已部分更新，修正后从复位状态重新送入。 |
-| 结束后继续输入，或场景调度失败后未复位 | `JOC_ERR_STATE`。失败调用的音频不得使用。 |
+| 选项无效、帧形状或时间不连续、节目中途换平面数 | `DEKOPHONY_ERR_INVALID_ARGUMENT`。在提交场景前被拒绝的输入可修正后重交。 |
+| 模型找不到、读取失败、数据错误、表型不支持 | 分别为 `DEKOPHONY_ERR_HRTF_NOT_FOUND`、`DEKOPHONY_ERR_IO`、`DEKOPHONY_ERR_HRTF_FORMAT`、`DEKOPHONY_ERR_NOT_SUPPORTED`。 |
+| 编码事件倒退、斜坡重叠、首场景过晚 | `DEKOPHONY_ERR_OAMD_UNSUPPORTED_VARIANT`。时间线可能已部分更新，修正后从复位状态重新送入。 |
+| 结束后继续输入，或场景调度失败后未复位 | `DEKOPHONY_ERR_STATE`。失败调用的音频不得使用。 |
 
 ## 4　缓冲与宿主适配
 
 Rosella 按 98304 点一批运行。比如每次传入 1536 点，前 63 次可能都没有输出，第 64 次才返回首批扣除滤波器延迟后的数据。`finish` 排空不足一批的节目和尾声。最后一个控制块若不足 512 点，内部补零量会在整段输出末尾扣除。具体长度见[数学说明第 9 节](rosella-binaural-math.md)。
 
-文件任务将输出转换为 float32 后按尾部阈值决定写盘长度，默认阈值 $10^{-8}$。C 流先按原约定将多声道 PCM 的短末帧补到 1536 点，`samples_in` 只计实际输入。`joc_stream_flush` 排空剩余数据，`joc_stream_pull` 按容量读出交错 float32。C 配置中的零值使用宿主默认值，包括 Mid、Public 及 5 秒尾声。CLI 同样经文件任务解释参数，`--binaural-tail-seconds 0` 和 `--binaural-tail-threshold 0` 分别沿用 5 秒与 $10^{-8}$。直接调用 C++ 工厂才可显式传入 `tail_seconds=0`。C++ 工厂的枚举须使用上表中的有效值。
+文件任务将输出转换为 float32 后按尾部阈值决定写盘长度，默认阈值 $10^{-8}$。C 流先按原约定将多声道 PCM 的短末帧补到 1536 点，`samples_in` 只计实际输入。`dekophony_stream_flush` 排空剩余数据，`dekophony_stream_pull` 按容量读出交错 float32。C 配置中的零值使用宿主默认值，包括 Mid、Public 及 5 秒尾声。CLI 同样经文件任务解释参数，`--binaural-tail-seconds 0` 和 `--binaural-tail-threshold 0` 分别沿用 5 秒与 $10^{-8}$。直接调用 C++ 工厂才可显式传入 `tail_seconds=0`。C++ 工厂的枚举须使用上表中的有效值。
 
 [独立调用示例](../README.md) · [文件和 C 流入口](binaural.md) · [回归测试](../tests/test_rosella_binaural.cpp)

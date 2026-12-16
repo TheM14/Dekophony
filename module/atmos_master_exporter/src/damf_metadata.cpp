@@ -9,7 +9,7 @@
 #include "foundation/bed_channels.h"
 #include "foundation/geometry.h"
 #include "foundation/metadata_timing.h"
-#include "joc_version.h"
+#include "dekophony_version.h"
 
 namespace dekophony::atmos {
 namespace {
@@ -69,7 +69,7 @@ void write_damf_manifest(std::ostream& out, const std::string& filename, const B
         << "    audio: " << quoted_filename(filename + ".audio") << '\n'
         << "    offset: 0\n    fps: 24\n";
     if (bed.count == 1) { out << "    scBedConfiguration: [3]\n"; }
-    out << "    creationTool: JustOneCacophony\n    creationToolVersion: " JOC_VERSION_STRING "\n"
+    out << "    creationTool: JustOneCacophony\n    creationToolVersion: " DEKOPHONY_VERSION_STRING "\n"
         << "    bedInstances:\n      - channels:\n";
     for (std::uint32_t i = 0; i < bed.count; ++i) {
         out << "          - channel: " << bed[i].label << "\n            ID: " << bed_id(bed, i) << '\n';

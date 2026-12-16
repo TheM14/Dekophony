@@ -38,7 +38,7 @@ constexpr std::uint32_t kSpecialLfeLowBits[16] = {
     0x3D996821u, 0xBC16B3A0u, 0x3B64BAF1u, 0xBC81ECFDu, 0xBA3D892Fu, 0x3AF6A9F0u,
     0xB9DD1C5Fu, 0x380A193Fu, 0x38052059u, 0x351BCB34u};
 
-Status render_fail(joc_error code, const std::string& message) {
+Status render_fail(dekophony_error code, const std::string& message) {
     return Status::fail(code, stage::kRender, message);
 }
 
@@ -538,7 +538,7 @@ public:
 
     Status process_slot(const Complex* room_send, Complex* output) {
         if (static_cast<double>(model_.table_a_scalar) >= 0.5) {
-            return render_fail(JOC_ERR_NOT_SUPPORTED, "alternate Rosella table-A room mode");
+            return render_fail(DEKOPHONY_ERR_NOT_SUPPORTED, "alternate Rosella table-A room mode");
         }
         const std::size_t bands = static_cast<std::size_t>(bands_);
         std::vector<double> input_real(bands, 0.0);
@@ -876,7 +876,7 @@ public:
         field_right_ = &field_right;
         room_ = std::make_unique<RoomFir>(model, room_impulse_slots);
         if (!room_->valid()) {
-            return render_fail(JOC_ERR_NOT_SUPPORTED, "alternate Rosella table-A room mode");
+            return render_fail(DEKOPHONY_ERR_NOT_SUPPORTED, "alternate Rosella table-A room mode");
         }
         return Status::success();
     }
@@ -1175,21 +1175,21 @@ public:
     Status open(const rosella::Options& config, std::string* summary) {
         if (config.profile != RosellaProfile::Near && config.profile != RosellaProfile::Mid &&
             config.profile != RosellaProfile::Far) {
-            return render_fail(JOC_ERR_INVALID_ARGUMENT, "unknown Rosella profile");
+            return render_fail(DEKOPHONY_ERR_INVALID_ARGUMENT, "unknown Rosella profile");
         }
         if (config.filterbank != RosellaBankKind::Public &&
             config.filterbank != RosellaBankKind::Captured) {
-            return render_fail(JOC_ERR_INVALID_ARGUMENT, "unknown Rosella filterbank");
+            return render_fail(DEKOPHONY_ERR_INVALID_ARGUMENT, "unknown Rosella filterbank");
         }
         const double samples = config.tail_seconds * audio::kSampleRate +
                                rosella_bank_latency(config.filterbank) + kBlockSamples;
         const double blocks = std::ceil(samples / kBlockSamples);
         if (!std::isfinite(samples) || config.tail_seconds < 0.0 ||
             blocks > std::numeric_limits<std::uint32_t>::max() / kBlockSamples) {
-            return render_fail(JOC_ERR_INVALID_ARGUMENT, "invalid Rosella tail length");
+            return render_fail(DEKOPHONY_ERR_INVALID_ARGUMENT, "invalid Rosella tail length");
         }
         if (config.model_path.empty()) {
-            return render_fail(JOC_ERR_INVALID_ARGUMENT, "a personalized headphone model is required");
+            return render_fail(DEKOPHONY_ERR_INVALID_ARGUMENT, "a personalized headphone model is required");
         }
         Status status = load_personalized_headphone(config.model_path, &model);
         if (!status.ok()) { return status; }
@@ -1208,7 +1208,7 @@ public:
     Status render(const audio::ObjectAudioFrame& frame, std::vector<double>& stereo) override {
         stereo.clear();
         if (finished || failed) {
-            return render_fail(JOC_ERR_STATE, "reset Rosella before starting a new programme");
+            return render_fail(DEKOPHONY_ERR_STATE, "reset Rosella before starting a new programme");
         }
         const std::size_t channels = static_cast<std::size_t>(frame.object_count) + 1u;
         const auto max_sample = static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
@@ -1217,7 +1217,7 @@ public:
             channels > static_cast<std::size_t>(std::numeric_limits<int>::max()) ||
             channels > buffer.max_size() / chunk_samples() ||
             (source_channels != 0 && source_channels != channels)) {
-            return render_fail(JOC_ERR_INVALID_ARGUMENT,
+            return render_fail(DEKOPHONY_ERR_INVALID_ARGUMENT,
                                "expected consecutive 48 kHz frames with a stable plane count");
         }
         if (!analysis_bank) {
@@ -1266,7 +1266,7 @@ public:
 
     Status finish(std::vector<double>& stereo) override {
         stereo.clear();
-        if (failed) { return render_fail(JOC_ERR_STATE, "reset Rosella after a rendering error"); }
+        if (failed) { return render_fail(DEKOPHONY_ERR_STATE, "reset Rosella after a rendering error"); }
         if (finished) { return Status::success(); }
         finished = true;
         if (!input_samples) { return Status::success(); }

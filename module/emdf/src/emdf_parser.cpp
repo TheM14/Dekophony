@@ -11,11 +11,11 @@ namespace dekophony::emdf {
 namespace {
 
 Status syntax_fail(const std::string& message) {
-    return Status::fail(JOC_ERR_EMDF_SYNTAX, stage::kEmdf, message);
+    return Status::fail(DEKOPHONY_ERR_EMDF_SYNTAX, stage::kEmdf, message);
 }
 
 Status truncated_fail(const bits::BitReader& reader) {
-    return Status::fail(JOC_ERR_BITSTREAM_TRUNCATED, stage::kEmdf,
+    return Status::fail(DEKOPHONY_ERR_BITSTREAM_TRUNCATED, stage::kEmdf,
                         std::string("EMDF bitstream truncated: ") + reader.error_message());
 }
 
@@ -23,7 +23,7 @@ Status truncated_fail(const bits::BitReader& reader) {
 
 Status parse_at(const std::uint8_t* data, std::size_t size, std::size_t start_bit, Container* out) {
     if (data == nullptr || out == nullptr) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kEmdf, "null buffer or output");
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kEmdf, "null buffer or output");
     }
     if (start_bit + 16u > size * 8u) {
         return syntax_fail("EMDF syncword position beyond buffer");
@@ -48,7 +48,7 @@ Status parse_at(const std::uint8_t* data, std::size_t size, std::size_t start_bi
     if (version == 3u) {
         std::uint32_t extra = 0;
         if (!variable_bits(reader, 2, 8, &extra)) {
-            return reader.error() == JOC_ERR_BITSTREAM_TRUNCATED ? truncated_fail(reader)
+            return reader.error() == DEKOPHONY_ERR_BITSTREAM_TRUNCATED ? truncated_fail(reader)
                                                                  : syntax_fail(reader.error_message());
         }
         version += extra;
@@ -57,7 +57,7 @@ Status parse_at(const std::uint8_t* data, std::size_t size, std::size_t start_bi
     if (key_id == 7u) {
         std::uint32_t extra = 0;
         if (!variable_bits(reader, 3, 8, &extra)) {
-            return reader.error() == JOC_ERR_BITSTREAM_TRUNCATED ? truncated_fail(reader)
+            return reader.error() == DEKOPHONY_ERR_BITSTREAM_TRUNCATED ? truncated_fail(reader)
                                                                  : syntax_fail(reader.error_message());
         }
         key_id += extra;
@@ -88,7 +88,7 @@ Status parse_at(const std::uint8_t* data, std::size_t size, std::size_t start_bi
         if (payload_id == 0x1Fu) {
             std::uint32_t extra = 0;
             if (!variable_bits(reader, 5, 8, &extra)) {
-                return reader.error() == JOC_ERR_BITSTREAM_TRUNCATED ? truncated_fail(reader)
+                return reader.error() == DEKOPHONY_ERR_BITSTREAM_TRUNCATED ? truncated_fail(reader)
                                                                      : syntax_fail(reader.error_message());
             }
             payload_id += extra;
@@ -107,7 +107,7 @@ Status parse_at(const std::uint8_t* data, std::size_t size, std::size_t start_bi
         if (has_sample_offset != 0u) {
             std::uint32_t value = 0;
             if (!variable_bits(reader, 11, 8, &value)) {
-                return reader.error() == JOC_ERR_BITSTREAM_TRUNCATED
+                return reader.error() == DEKOPHONY_ERR_BITSTREAM_TRUNCATED
                            ? truncated_fail(reader)
                            : syntax_fail(reader.error_message());
             }
@@ -116,7 +116,7 @@ Status parse_at(const std::uint8_t* data, std::size_t size, std::size_t start_bi
         if (reader.read(1) != 0u) {
             std::uint32_t ignored = 0;
             if (!variable_bits(reader, 11, 8, &ignored)) {
-                return reader.error() == JOC_ERR_BITSTREAM_TRUNCATED ? truncated_fail(reader)
+                return reader.error() == DEKOPHONY_ERR_BITSTREAM_TRUNCATED ? truncated_fail(reader)
                                                                      : syntax_fail(reader.error_message());
             }
         }
@@ -125,7 +125,7 @@ Status parse_at(const std::uint8_t* data, std::size_t size, std::size_t start_bi
         if (reader.read(1) != 0u) {
             std::uint32_t value = 0;
             if (!variable_bits(reader, 2, 8, &value)) {
-                return reader.error() == JOC_ERR_BITSTREAM_TRUNCATED ? truncated_fail(reader)
+                return reader.error() == DEKOPHONY_ERR_BITSTREAM_TRUNCATED ? truncated_fail(reader)
                                                                      : syntax_fail(reader.error_message());
             }
             group_id = static_cast<std::uint8_t>(value);
@@ -158,7 +158,7 @@ Status parse_at(const std::uint8_t* data, std::size_t size, std::size_t start_bi
 
         std::uint32_t payload_bytes = 0;
         if (!variable_bits(reader, 8, 8, &payload_bytes)) {
-            return reader.error() == JOC_ERR_BITSTREAM_TRUNCATED ? truncated_fail(reader)
+            return reader.error() == DEKOPHONY_ERR_BITSTREAM_TRUNCATED ? truncated_fail(reader)
                                                                  : syntax_fail(reader.error_message());
         }
         const std::size_t payload_bits = static_cast<std::size_t>(payload_bytes) * 8u;
@@ -233,7 +233,7 @@ void extract_container_bytes(const std::uint8_t* data, std::size_t size, const C
 Status extract_payload_bytes(const std::uint8_t* data, std::size_t size, const Payload& payload,
                              std::vector<std::uint8_t>* out) {
     if (data == nullptr || out == nullptr) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kEmdf, "null buffer or output");
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kEmdf, "null buffer or output");
     }
     out->assign(payload.size, 0u);
     if (out->empty()) {
@@ -242,7 +242,7 @@ Status extract_payload_bytes(const std::uint8_t* data, std::size_t size, const P
     bits::BitReader reader;
     reader.reset(data, size, payload.bit_offset);
     if (!reader.read_bytes(out->data(), out->size())) {
-        return Status::fail(JOC_ERR_BITSTREAM_TRUNCATED, stage::kEmdf,
+        return Status::fail(DEKOPHONY_ERR_BITSTREAM_TRUNCATED, stage::kEmdf,
                             "payload bytes extend past the syncframe");
     }
     return Status::success();
