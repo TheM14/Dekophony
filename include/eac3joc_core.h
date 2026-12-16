@@ -26,7 +26,7 @@ extern "C" {
 #endif
 
 enum {
-    EJOC_ABI_VERSION = 5,
+    EJOC_ABI_VERSION = 6,
     EJOC_FRAME_SAMPLES = 1536,
     EJOC_TIMESLOTS = 24,
     EJOC_SUBBANDS = 64,
@@ -40,12 +40,7 @@ enum {
     EJOC_MAX_PARAMETER_BANDS = 23,
     EJOC_SPEAKER_BLOCK_SAMPLES = 32,
     EJOC_SPEAKER_COORDINATES = 3,
-    EJOC_SPEAKER_CONTROLS_VERSION = 1,
-    EJOC_BINAURAL_BLOCK_SAMPLES = 512,
-    EJOC_BINAURAL_INPUT_CHANNELS = 16,
-    EJOC_BINAURAL_OUTPUT_CHANNELS = 2,
-    EJOC_BINAURAL_QMF_BANDS = 64,
-    EJOC_BINAURAL_HYBRID_BANDS = 77
+    EJOC_SPEAKER_CONTROLS_VERSION = 1
 };
 
 /* Per-frame status of ejoc_renderer_render_frame().  A status outside 0..6 is
@@ -65,7 +60,6 @@ enum {
 
 typedef void* ejoc_renderer_handle;
 typedef void* ejoc_speaker_renderer_handle;
-typedef void* ejoc_binaural_renderer_handle;
 
 /*
 Fixed array layouts used by ejoc_renderer_process():
@@ -260,44 +254,6 @@ EJOC_API int EJOC_CALL ejoc_speaker_renderer_process(
     const double* object_gains,
     const ejoc_speaker_controls* controls,
     double* output_interleaved);
-
-EJOC_API ejoc_binaural_renderer_handle EJOC_CALL ejoc_binaural_renderer_create(void);
-EJOC_API void EJOC_CALL ejoc_binaural_renderer_destroy(ejoc_binaural_renderer_handle handle);
-EJOC_API int EJOC_CALL ejoc_binaural_renderer_reset(ejoc_binaural_renderer_handle handle);
-EJOC_API const char* EJOC_CALL ejoc_binaural_renderer_last_error(
-    ejoc_binaural_renderer_handle handle);
-EJOC_API int EJOC_CALL ejoc_binaural_renderer_configure_kernels(
-    ejoc_binaural_renderer_handle handle,
-    const double* qmf_analysis,
-    const double* hybrid_low,
-    const int16_t* hybrid_indices,
-    const double* hybrid_values,
-    uint32_t hybrid_count,
-    const double* qmf_basis,
-    const double* qmf_taps);
-EJOC_API int EJOC_CALL ejoc_binaural_renderer_configure_room(
-    ejoc_binaural_renderer_handle handle,
-    uint32_t bands,
-    uint32_t allpass_count,
-    const uint32_t* allpass_delays,
-    const double* allpass_gains,
-    const uint32_t* fdn_delays,
-    const double* fdn_matrix,
-    uint32_t output_tap_delay,
-    const double* feedback_complex,
-    const double* output_taps,
-    const double* output_complex,
-    uint32_t extra_count,
-    const uint32_t* extra_delays,
-    const double* extra_fields_complex,
-    const double* extra_matrices);
-EJOC_API int EJOC_CALL ejoc_binaural_renderer_process(
-    ejoc_binaural_renderer_handle handle,
-    const double* input16_interleaved,
-    const double* gains_complex,
-    const double* room_sends,
-    double output_gain,
-    double* output_stereo_interleaved);
 
 #ifdef __cplusplus
 }

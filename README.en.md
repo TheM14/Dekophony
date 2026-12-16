@@ -205,10 +205,10 @@ drains the binaural room tail.
 
 ```text
 include/     public C ABI: joc_core.h (engine/file task), joc_stream.h (streaming),
-             eac3joc_core.h (low-level ABI 5)
+             eac3joc_core.h (low-level ABI 6)
 include/joc/ public C++20 interfaces and frame types
 src/         eac3_decoder, emdf, joc_bitstream, joc_rebuilder, multichannel_pcm, oamd,
-             speaker, rosella_binaural_renderer, binaural, atmos_master_exporter, io, telemetry,
+             speaker, rosella_binaural_renderer, atmos_master_exporter, io, telemetry,
              task, stream, api, cli, simd
 tests/       unit tests (CTest, self-contained, no external data)
 docs/        mathematics, the binaural rendering flow and SIMD dispatch

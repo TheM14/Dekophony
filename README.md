@@ -170,10 +170,10 @@ joc_stream_destroy(stream);
 ## 目录
 
 ```text
-include/     公共 C ABI：joc_core.h（引擎/文件任务）、joc_stream.h（流式）、eac3joc_core.h（低层 ABI 5）
+include/     公共 C ABI：joc_core.h（引擎/文件任务）、joc_stream.h（流式）、eac3joc_core.h（低层 ABI 6）
 include/joc/ 公共 C++20 接口和帧类型
 src/         eac3_decoder、emdf、joc_bitstream、joc_rebuilder、multichannel_pcm、oamd、speaker、
-             rosella_binaural_renderer、binaural、atmos_master_exporter、io、telemetry、task、stream、api、cli、simd
+             rosella_binaural_renderer、atmos_master_exporter、io、telemetry、task、stream、api、cli、simd
 tests/       单元测试（CTest，自足，不需要外部素材）
 docs/        数学说明、双耳渲染流程与 SIMD 派发
 ```

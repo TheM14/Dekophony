@@ -71,12 +71,6 @@ if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja" AND NOT CMAKE_CL_SHOWINCLUDES_PREFIX
         "messages in the language CMake probes for.")
 endif()
 
-# The generic low-level binaural C kernel remains an unmodified upstream
-# source. See THIRD_PARTY_NOTICES.md for the other derived files.
-set(JOC_REUSED_SOURCES
-    src/binaural/binaural_renderer.cpp
-)
-
 include(cmake/JocNative.cmake)
 if(JOC_BUILD_TESTS)
     enable_testing()
@@ -101,7 +95,7 @@ set(JOC_INTERNAL_SOURCES
 
 # The CLI assembles the C++ pipeline in-process. Keep C++ containers and
 # ownership on one side of the DLL boundary even with a static MSVC runtime.
-add_library(joc_core_impl STATIC ${JOC_INTERNAL_SOURCES} ${JOC_REUSED_SOURCES})
+add_library(joc_core_impl STATIC ${JOC_INTERNAL_SOURCES})
 target_include_directories(joc_core_impl PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(joc_core_impl PUBLIC joc_rebuilder eac3_decoder multichannel_pcm
     speaker_renderer rosella_binaural_renderer atmos_master_exporter Threads::Threads)
@@ -130,7 +124,6 @@ add_library(joc_core SHARED
     $<TARGET_OBJECTS:speaker_renderer_objects>
     $<TARGET_OBJECTS:speaker_renderer_kernel>
     ${JOC_INTERNAL_SOURCES}
-    ${JOC_REUSED_SOURCES}
 )
 target_include_directories(joc_core
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
