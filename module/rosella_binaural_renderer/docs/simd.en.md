@@ -5,8 +5,8 @@
 The Rosella Public filterbank uses dispatched QMF analysis, synthesis and low-band hybrid kernels. Room convolution uses FFT and complex multiplication. Each kernel selects a supported instruction set at runtime while preserving byte-identical output.
 
 ```text
-JOC_SIMD=auto|scalar|sse2|avx2|avx512|neon      pin one tier (used for verification)
-JOC_SIMD_LOG=1                                  report the ISA each kernel actually got
+DEKOPHONY_SIMD=auto|scalar|sse2|avx2|avx512|neon      pin one tier (used for verification)
+DEKOPHONY_SIMD_LOG=1                                  report the ISA each kernel actually got
 ```
 
 ## Why the split has to happen per translation unit
@@ -18,7 +18,7 @@ MSVC has no function-level attribute like `__attribute__((target("avx2")))`: one
 dispatcher itself, the CPU probe and the scalar reference — carry **no** `/arch` at
 all and stay on the SSE2 that x86-64 guarantees.
 
-A trap from the history of this tree: `JOC_ENABLE_AVX2` used to be global, so
+A trap from the history of this tree: `DEKOPHONY_ENABLE_AVX2` used to be global, so
 turning it on put AVX2 instructions into the very code paths that exist for older
 CPUs. It now only selects whether the AVX2 unit is compiled in.
 
@@ -33,7 +33,7 @@ probe in its own `cpu.c`).
 module/rosella_binaural_renderer/src/simd/
     simd.h                     the contract: Isa / Kernel / Kernels / dimensions
     cpu_probe.{h,cpp}          "can this machine run ISA X": CPUID+XGETBV / __builtin_cpu_supports / getauxval
-    dispatch.cpp               policy: JOC_SIMD, the fallback ladder, the table, the log
+    dispatch.cpp               policy: DEKOPHONY_SIMD, the fallback ladder, the table, the log
     kernels_scalar.cpp         the reference (Isa::scalar; always built, always selectable)
     kernels_intrin_avx2.cpp    /arch:AVX2     -mavx2
     kernels_intrin_avx512.cpp  /arch:AVX512   -mavx512f
@@ -63,13 +63,13 @@ when the layout changes.
 
 ## Runtime selection
 
-The [dispatcher](../src/simd/dispatch.cpp) reads `JOC_SIMD` on first use. Automatic selection checks `avx512 → avx2 → sse2 → neon → scalar` against the build and the host. A supported explicit choice sets a ceiling. Each kernel can fall back to a lower tier. Unknown, uncompiled or unavailable settings produce a diagnostic and select automatic dispatch. Start a new process to change settings.
+The [dispatcher](../src/simd/dispatch.cpp) reads `DEKOPHONY_SIMD` on first use. Automatic selection checks `avx512 → avx2 → sse2 → neon → scalar` against the build and the host. A supported explicit choice sets a ceiling. Each kernel can fall back to a lower tier. Unknown, uncompiled or unavailable settings produce a diagnostic and select automatic dispatch. Start a new process to change settings.
 
 The [platform probe](../src/simd/cpu_probe.cpp) checks CPU and OS support on x86. Linux AArch64 checks ASIMD with `getauxval(AT_HWCAP)`. Other AArch64 builds assume it is available. On x86-64 the `sse2` tier returns the reference function table from `kernels_scalar.cpp`. A dispatch log identifies the tier even when it shares that implementation.
 
 ## Historical measurements
 
-30-second reference cases, one binary with only `JOC_SIMD` switched (DSP stage,
+30-second reference cases, one binary with only `DEKOPHONY_SIMD` switched (DSP stage,
 `t_render_dsp`):
 
 | Case | `scalar` | `auto` | DSP speed-up | End-to-end wall clock |
@@ -82,10 +82,10 @@ The original measurements showed speedups of 5.89× for the synthesis basis, 4.5
 ## Verifying a change
 
 ```powershell
-$env:JOC_SIMD_LOG='1'
-$env:JOC_SIMD='scalar'
+$env:DEKOPHONY_SIMD_LOG='1'
+$env:DEKOPHONY_SIMD='scalar'
 ctest --test-dir build -C Release -R rosella -V
-$env:JOC_SIMD='auto'
+$env:DEKOPHONY_SIMD='auto'
 ctest --test-dir build -C Release -R rosella -V
 ```
 
@@ -94,8 +94,8 @@ ctest --test-dir build -C Release -R rosella -V
 1. Write `kernels_intrin_<isa>.cpp`, implementing the slots you have and leaving the
    rest `nullptr` — the dispatcher falls back per kernel (that is how
    `qmf_synthesis_basis` is handled in the AVX-512 unit).
-2. Add it to `JOC_SIMD_SOURCES` in `module/rosella_binaural_renderer/src/simd/CMakeLists.txt` with `JOC_SIMD_HAVE_<ISA>=1` and
+2. Add it to `DEKOPHONY_SIMD_SOURCES` in `module/rosella_binaural_renderer/src/simd/CMakeLists.txt` with `DEKOPHONY_SIMD_HAVE_<ISA>=1` and
    its flag, and extend `Isa`, `isa_rank`, `isa_compiled`, `isa_supported` and the
-   `JOC_SIMD` name table in `simd.h` / `dispatch.cpp`.
+   `DEKOPHONY_SIMD` name table in `simd.h` / `dispatch.cpp`.
 3. Verify: the kernel digests must match the scalar unit byte for byte, and the
    reference renders must keep their SHA-256 on every tier.

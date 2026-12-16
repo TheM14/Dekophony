@@ -23,8 +23,8 @@ Windows 下可直接运行 `.\build\joc_cli.exe`。使用 Visual Studio 等多�
 
 - **解码 E-AC-3** 需要 FFmpeg。当前 [E-AC-3 Decoder](module/eac3_decoder/README.md) 封装 FFmpeg 命令行，项目尚未自主实现基础 E-AC-3 解码算法。CLI 依次使用 `--ffmpeg PATH`、环境变量 `FFMPEG` 和 `PATH` 中的 `ffmpeg`。容器输入会提取第一条音轨。
 - **双耳渲染** 需要自备 `.personalized_headphone` 文件。Rosella 从中读取听者的方向响应、距离参数和房间模型。其他输出无需此文件。
-- **安装** CLI 和共享库可执行 `cmake --install build --config Release --prefix stage`。集成时从仓库的 [`include/`](include/) 引用头文件。仅构建运行产物可在配置时传 `-DJOC_BUILD_TESTS=OFF`。
-- **可选测试**随配置启用。CMake 找到 FFmpeg 后，CTest 会验证实际解码。可用 `-DJOC_TEST_FFMPEG:FILEPATH=...` 指定可执行文件。另可用 `-DJOC_TEST_ROSELLA_MODEL:FILEPATH=...` 指定模型，启用双耳渲染和流复位测试。
+- **安装** CLI 和共享库可执行 `cmake --install build --config Release --prefix stage`。集成时从仓库的 [`include/`](include/) 引用头文件。仅构建运行产物可在配置时传 `-DDEKOPHONY_BUILD_TESTS=OFF`。
+- **可选测试**随配置启用。CMake 找到 FFmpeg 后，CTest 会验证实际解码。可用 `-DDEKOPHONY_TEST_FFMPEG:FILEPATH=...` 指定可执行文件。另可用 `-DDEKOPHONY_TEST_ROSELLA_MODEL:FILEPATH=...` 指定模型，启用双耳渲染和流复位测试。
 
 ## 处理一首歌
 

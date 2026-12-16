@@ -991,19 +991,19 @@ void test_utf8_paths() {
     std::FILE* file = dekophony::fs_utf8::fopen(path, "wb");
     CHECK(file != nullptr);
     if (file != nullptr) {
-        const char payload[] = "joc-utf8";
+        const char payload[] = "dekophony-utf8";
         CHECK(std::fwrite(payload, 1, sizeof(payload) - 1u, file) == sizeof(payload) - 1u);
         std::fclose(file);
     }
     CHECK(dekophony::fs_utf8::exists(path));
     std::error_code error;
-    CHECK(dekophony::fs_utf8::file_size(path, error) == sizeof("joc-utf8") - 1u);
+    CHECK(dekophony::fs_utf8::file_size(path, error) == sizeof("dekophony-utf8") - 1u);
 
     std::ifstream input = dekophony::fs_utf8::open_input(path);
     CHECK(input.good());
-    std::string content(sizeof("joc-utf8") - 1u, '\0');
+    std::string content(sizeof("dekophony-utf8") - 1u, '\0');
     input.read(content.data(), static_cast<std::streamsize>(content.size()));
-    CHECK(content == "joc-utf8");
+    CHECK(content == "dekophony-utf8");
     input.close();
 
     std::ofstream output = dekophony::fs_utf8::open_output(path + ".copy");
@@ -1048,15 +1048,15 @@ void test_find_executable() {
     // An already concrete path is kept verbatim instead of being searched for again.
     CHECK(dekophony::fs_utf8::find_executable(resolved) == resolved);
     CHECK(dekophony::fs_utf8::find_executable("").empty());
-    CHECK(dekophony::fs_utf8::find_executable("joc_no_such_program_9f2c").empty());
+    CHECK(dekophony::fs_utf8::find_executable("dekophony_no_such_program_9f2c").empty());
     // A reference with a directory separator names a location, so it is never answered
     // by a same-named program found somewhere else.
-    CHECK(dekophony::fs_utf8::find_executable("joc_no_such_dir/joc_no_such_program_9f2c").empty());
+    CHECK(dekophony::fs_utf8::find_executable("dekophony_no_such_dir/dekophony_no_such_program_9f2c").empty());
 #if !defined(_WIN32)
     // Without the execute bit the kernel refuses the file, so it is not a match.
     const std::string plain = dekophony::fs_utf8::from_path(
         dekophony::fs_utf8::to_path(dekophony::fs_utf8::temp_directory()) /
-        dekophony::fs_utf8::to_path("joc_not_executable_9f2c"));
+        dekophony::fs_utf8::to_path("dekophony_not_executable_9f2c"));
     std::FILE* file = dekophony::fs_utf8::fopen(plain, "wb");
     CHECK(file != nullptr);
     if (file != nullptr) {
@@ -1112,7 +1112,7 @@ void test_npy_and_zip_writers() {
     CHECK(decoded == text);
 
     // The ZIP container round-trips through the archive reader.
-    const std::string path = dekophony::fs_utf8::temp_directory() + "/joc_writer_test.npz";
+    const std::string path = dekophony::fs_utf8::temp_directory() + "/dekophony_writer_test.npz";
     std::vector<NpyMember> members;
     NpyMember member;
     member.name = "band_center_frequencies_hz";
@@ -1155,11 +1155,11 @@ void test_rosella_model_errors() {
     // What can be checked without one is that every malformed input is reported
     // instead of being half-loaded.
     dekophony::hrtf::RosellaModel model;
-    const std::string missing = dekophony::fs_utf8::temp_directory() + "/joc_absent.headphone";
+    const std::string missing = dekophony::fs_utf8::temp_directory() + "/dekophony_absent.headphone";
     CHECK(!dekophony::hrtf::load_personalized_headphone(missing, &model).ok());
     CHECK(!dekophony::hrtf::load_personalized_headphone(missing, nullptr).ok());
 
-    const std::string raw = dekophony::fs_utf8::temp_directory() + "/joc_raw.headphone";
+    const std::string raw = dekophony::fs_utf8::temp_directory() + "/dekophony_raw.headphone";
     {
         std::ofstream stream = dekophony::fs_utf8::open_output(raw);
         stream << "rp binary model, not JSON";
@@ -1169,7 +1169,7 @@ void test_rosella_model_errors() {
     CHECK(raw_status.message().find("JSON") != std::string::npos);
     CHECK(dekophony::fs_utf8::remove(raw) == 0);
 
-    const std::string empty = dekophony::fs_utf8::temp_directory() + "/joc_empty.headphone";
+    const std::string empty = dekophony::fs_utf8::temp_directory() + "/dekophony_empty.headphone";
     {
         std::ofstream stream = dekophony::fs_utf8::open_output(empty);
         stream << "{}";
@@ -1177,7 +1177,7 @@ void test_rosella_model_errors() {
     CHECK(!dekophony::hrtf::load_personalized_headphone(empty, &model).ok());
     CHECK(dekophony::fs_utf8::remove(empty) == 0);
 
-    const std::string no_coefficients = dekophony::fs_utf8::temp_directory() + "/joc_no_coeff.headphone";
+    const std::string no_coefficients = dekophony::fs_utf8::temp_directory() + "/dekophony_no_coeff.headphone";
     {
         std::ofstream stream = dekophony::fs_utf8::open_output(no_coefficients);
         stream << "{\"personalized_hrtf\":{\"virtualizer_parameters\":{}}}";
@@ -2691,7 +2691,7 @@ void test_injected_pcm_decoder() {
     config.struct_version = JOC_TASK_CONFIG_VERSION;
     config.input_path = "test_injected_pcm.ec3";
     config.output_path = "test_injected_pcm.wav";
-    config.ffmpeg_path = "joc_no_such_program_9f2c";
+    config.ffmpeg_path = "dekophony_no_such_program_9f2c";
     config.operation = JOC_OP_ADM_BWF;
     config.flags = JOC_TASK_F_QUIET | JOC_TASK_F_KEEP_INTERMEDIATE;
     {

@@ -30,11 +30,11 @@ project(joc_core VERSION "${JOC_VERSION_MAJOR}.${JOC_VERSION_MINOR}.${JOC_VERSIO
 #                   include/joc_stream.h  embedder-facing streaming surface
 #
 # Options
-#   JOC_BUILD_TESTS     unit tests (CTest), on by default
-#   JOC_BUILD_DEVTOOLS  in-tree verification tools, off: those sources live in
+#   DEKOPHONY_BUILD_TESTS     unit tests (CTest), on by default
+#   DEKOPHONY_BUILD_DEVTOOLS  in-tree verification tools, off: those sources live in
 #                       devtools/, which is not part of the repository
-#   JOC_ENABLE_AVX2     build the runtime-dispatched AVX2 kernels, on by default
-#   JOC_ENABLE_AVX512   build the runtime-dispatched AVX-512 kernels, on by default
+#   DEKOPHONY_ENABLE_AVX2     build the runtime-dispatched AVX2 kernels, on by default
+#   DEKOPHONY_ENABLE_AVX512   build the runtime-dispatched AVX-512 kernels, on by default
 #
 # Only the MSVC toolchain is validated locally; other platforms are built by CI.
 # The floating-point flags of the original native library are preserved on
@@ -42,8 +42,8 @@ project(joc_core VERSION "${JOC_VERSION_MAJOR}.${JOC_VERSION_MINOR}.${JOC_VERSIO
 # that no redistributable is required.
 # ---------------------------------------------------------------------------
 
-option(JOC_BUILD_TESTS "Build the unit tests" ON)
-option(JOC_BUILD_DEVTOOLS "Build the in-tree verification tools (needs devtools/)" OFF)
+option(DEKOPHONY_BUILD_TESTS "Build the unit tests" ON)
+option(DEKOPHONY_BUILD_DEVTOOLS "Build the in-tree verification tools (needs devtools/)" OFF)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -71,11 +71,11 @@ if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja" AND NOT CMAKE_CL_SHOWINCLUDES_PREFIX
         "messages in the language CMake probes for.")
 endif()
 
-include(cmake/JocNative.cmake)
-if(JOC_BUILD_TESTS)
+include(cmake/DekophonyNative.cmake)
+if(DEKOPHONY_BUILD_TESTS)
     enable_testing()
 endif()
-set(JOC_BUILD_SHARED_KERNEL ON)
+set(DEKOPHONY_BUILD_SHARED_KERNEL ON)
 add_subdirectory(module/eac3_decoder)
 add_subdirectory(module/emdf)
 add_subdirectory(module/oamd)
@@ -85,7 +85,7 @@ add_subdirectory(module/dolby_equal_power_speaker_renderer)
 add_subdirectory(module/rosella_binaural_renderer)
 add_subdirectory(module/atmos_master_exporter)
 
-set(JOC_INTERNAL_SOURCES
+set(DEKOPHONY_INTERNAL_SOURCES
     core/foundation/status.cpp
     core/stream/stream.cpp
     core/task/task.cpp
@@ -95,21 +95,21 @@ set(JOC_INTERNAL_SOURCES
 
 # The CLI assembles the C++ pipeline in-process. Keep C++ containers and
 # ownership on one side of the DLL boundary even with a static MSVC runtime.
-add_library(joc_core_impl STATIC ${JOC_INTERNAL_SOURCES})
+add_library(joc_core_impl STATIC ${DEKOPHONY_INTERNAL_SOURCES})
 target_include_directories(joc_core_impl PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
 target_link_libraries(joc_core_impl PUBLIC joc_rebuilder eac3_decoder multichannel_pcm
     dolby_equal_power_speaker_renderer rosella_binaural_renderer atmos_master_exporter Threads::Threads)
 target_compile_definitions(joc_core_impl PUBLIC EJOC_STATIC)
 
-if(JOC_BUILD_TESTS OR JOC_BUILD_DEVTOOLS)
+if(DEKOPHONY_BUILD_TESTS OR DEKOPHONY_BUILD_DEVTOOLS)
     # WAV input and resampling belong to the optional PCM tool.
-    add_library(joc_pcm_resampler OBJECT core/cli/multichannel/pcm_resampler.cpp)
-    joc_component(joc_pcm_resampler)
+    add_library(dekophony_pcm_resampler OBJECT core/cli/multichannel/pcm_resampler.cpp)
+    dekophony_component(dekophony_pcm_resampler)
     add_executable(joc_multichannel
         core/cli/multichannel/joc_multichannel.cpp
         core/cli/multichannel/wav_pcm.cpp
-        $<TARGET_OBJECTS:joc_pcm_resampler>)
-    joc_component(joc_multichannel)
+        $<TARGET_OBJECTS:dekophony_pcm_resampler>)
+    dekophony_component(joc_multichannel)
     target_link_libraries(joc_multichannel PRIVATE joc_core_impl)
     if(WIN32)
         target_link_libraries(joc_multichannel PRIVATE shell32)
@@ -124,7 +124,7 @@ add_library(joc_core SHARED
     $<TARGET_OBJECTS:joc_rebuilder_kernel>
     $<TARGET_OBJECTS:dolby_equal_power_objects>
     $<TARGET_OBJECTS:dolby_equal_power_kernel>
-    ${JOC_INTERNAL_SOURCES}
+    ${DEKOPHONY_INTERNAL_SOURCES}
 )
 target_include_directories(joc_core
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
@@ -145,9 +145,9 @@ set_target_properties(joc_core PROPERTIES
 
 # File reports use these utilities independently of the chosen renderer.
 foreach(target IN ITEMS joc_core_impl joc_core)
-    joc_use_utf8_paths(${target})
-    joc_use_shared_object(${target} joc_mini_json core/foundation/mini_json.cpp)
-    joc_use_shared_object(${target} joc_sha256 core/foundation/sha256.cpp)
+    dekophony_use_utf8_paths(${target})
+    dekophony_use_shared_object(${target} dekophony_mini_json core/foundation/mini_json.cpp)
+    dekophony_use_shared_object(${target} dekophony_sha256 core/foundation/sha256.cpp)
 endforeach()
 
 add_executable(joc_cli core/cli/joc_cli.cpp)
@@ -169,59 +169,59 @@ if(UNIX)
     endif()
 endif()
 
-if(JOC_BUILD_TESTS)
-    add_executable(joc_tests tests/test_core.cpp
+if(DEKOPHONY_BUILD_TESTS)
+    add_executable(dekophony_tests tests/test_core.cpp
         tests/support/io/hdf5.cpp
         tests/support/io/inflate.cpp
         tests/support/io/npy.cpp
         tests/support/io/npy_writer.cpp
         tests/support/io/zip_reader.cpp
-        $<TARGET_OBJECTS:joc_pcm_resampler>)
+        $<TARGET_OBJECTS:dekophony_pcm_resampler>)
     # The stream tests reach the core the shared library exports, so the static
     # library alone is not enough to link them.
     # Resolve the low-level C kernels from the static archives before the DLL import library.
-    target_link_libraries(joc_tests PRIVATE joc_core_impl joc_rebuilder
+    target_link_libraries(dekophony_tests PRIVATE joc_core_impl joc_rebuilder
         dolby_equal_power_speaker_renderer joc_core)
-    target_include_directories(joc_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core"
+    target_include_directories(dekophony_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core"
         module/eac3_decoder/src
         module/joc_rebuilder/src
         module/dolby_equal_power_speaker_renderer/src
         module/rosella_binaural_renderer/src
         module/atmos_master_exporter/src
         module/emdf/include module/oamd/include)
-    add_test(NAME core COMMAND joc_tests)
-    if(JOC_TEST_ROSELLA_MODEL)
+    add_test(NAME core COMMAND dekophony_tests)
+    if(DEKOPHONY_TEST_ROSELLA_MODEL)
         add_test(NAME stream_binaural_reset
-            COMMAND joc_tests --binaural-reset "${JOC_TEST_ROSELLA_MODEL}")
+            COMMAND dekophony_tests --binaural-reset "${DEKOPHONY_TEST_ROSELLA_MODEL}")
     endif()
     # The public headers must stay valid C and C++: these targets exist to prove it.
-    add_library(joc_headers_c OBJECT tests/test_headers.c)
-    target_include_directories(joc_headers_c PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
-    add_library(joc_headers_cpp OBJECT tests/test_headers.cpp)
-    target_link_libraries(joc_headers_cpp PRIVATE joc_core)
+    add_library(dekophony_headers_c OBJECT tests/test_headers.c)
+    target_include_directories(dekophony_headers_c PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+    add_library(dekophony_headers_cpp OBJECT tests/test_headers.cpp)
+    target_link_libraries(dekophony_headers_cpp PRIVATE joc_core)
 endif()
 
-if(JOC_BUILD_DEVTOOLS)
-    add_executable(joc_dump devtools/joc_dump/main.cpp)
-    target_link_libraries(joc_dump PRIVATE joc_core joc_core_impl)
-    target_include_directories(joc_dump PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
+if(DEKOPHONY_BUILD_DEVTOOLS)
+    add_executable(dekophony_dump devtools/dekophony_dump/main.cpp)
+    target_link_libraries(dekophony_dump PRIVATE joc_core joc_core_impl)
+    target_include_directories(dekophony_dump PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
     # Rosella model probe: the C++ side of devtools/checks/check_rosella.py.
-    add_executable(joc_rosella_probe devtools/rosella_probe/main.cpp)
-    target_link_libraries(joc_rosella_probe PRIVATE joc_core_impl)
-    target_include_directories(joc_rosella_probe PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
+    add_executable(dekophony_rosella_probe devtools/rosella_probe/main.cpp)
+    target_link_libraries(dekophony_rosella_probe PRIVATE joc_core_impl)
+    target_include_directories(dekophony_rosella_probe PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
     # Probe for the streaming surface: the acceptance harness and the usage
     # example for joc_stream.h.  Not shipped: a player integrates the library.
-    add_executable(joc_stream_probe devtools/joc_stream/main.cpp)
-    target_link_libraries(joc_stream_probe PRIVATE joc_core)
+    add_executable(dekophony_stream_probe devtools/dekophony_stream/main.cpp)
+    target_link_libraries(dekophony_stream_probe PRIVATE joc_core)
 endif()
 
-set(JOC_NATIVE_TARGETS joc_core joc_cli joc_core_impl)
-if(JOC_BUILD_TESTS)
-    list(APPEND JOC_NATIVE_TARGETS joc_tests
-         joc_headers_c joc_headers_cpp)
+set(DEKOPHONY_NATIVE_TARGETS joc_core joc_cli joc_core_impl)
+if(DEKOPHONY_BUILD_TESTS)
+    list(APPEND DEKOPHONY_NATIVE_TARGETS dekophony_tests
+         dekophony_headers_c dekophony_headers_cpp)
 endif()
-foreach(target IN LISTS JOC_NATIVE_TARGETS)
-    joc_native_settings(${target})
+foreach(target IN LISTS DEKOPHONY_NATIVE_TARGETS)
+    dekophony_native_settings(${target})
 endforeach()
 if(MSVC)
     target_link_options(joc_core PRIVATE /INCREMENTAL:NO /OPT:REF /OPT:ICF)

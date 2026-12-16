@@ -9,7 +9,7 @@
 在仓库根目录执行以下命令。需要 CMake 3.20 或更高版本、C++20 编译器和仓库公共头文件。无需 FFmpeg、JOC 码流、渲染器或 HRTF 资源。
 
 ```sh
-cmake -S module/multichannel_pcm -B build/pcm-source -DJOC_BUILD_TESTS=ON
+cmake -S module/multichannel_pcm -B build/pcm-source -DDEKOPHONY_BUILD_TESTS=ON
 cmake --build build/pcm-source --config Release
 ctest --test-dir build/pcm-source -C Release --output-on-failure
 ```

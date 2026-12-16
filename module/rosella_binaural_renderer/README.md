@@ -12,7 +12,7 @@ cmake --build build/rosella --config Release
 ctest --test-dir build/rosella -C Release --output-on-failure
 ```
 
-实际渲染需要自行提供受支持的 48 kHz 模型。配置时追加 `-DJOC_TEST_ROSELLA_MODEL:FILEPATH="/path/to/binaural.personalized_headphone"` 可启用双滤波器组的端到端测试。项目不附带听者的个性化文件。
+实际渲染需要自行提供受支持的 48 kHz 模型。配置时追加 `-DDEKOPHONY_TEST_ROSELLA_MODEL:FILEPATH="/path/to/binaural.personalized_headphone"` 可启用双滤波器组的端到端测试。项目不附带听者的个性化文件。
 
 ## 最小调用
 

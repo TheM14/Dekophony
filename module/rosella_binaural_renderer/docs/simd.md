@@ -5,8 +5,8 @@
 Rosella 的 Public 滤波器组使用向量化的 QMF 分析、合成与低频混合子带计算。房间卷积使用 FFT 和复数乘法。运行时按 CPU 能力为各个内核选择实现，保持输出逐字节一致。
 
 ```text
-JOC_SIMD=auto|scalar|sse2|avx2|avx512|neon      强制某一层（验收用）
-JOC_SIMD_LOG=1                                  打印每个 kernel 实际生效的 ISA
+DEKOPHONY_SIMD=auto|scalar|sse2|avx2|avx512|neon      强制某一层（验收用）
+DEKOPHONY_SIMD_LOG=1                                  打印每个 kernel 实际生效的 ISA
 ```
 
 ## 为什么必须"按编译单元分 ISA"
@@ -17,7 +17,7 @@ MSVC 没有 `__attribute__((target("avx2")))` 这类函数级多版本能力，�
 基线单元（含派发器本身、CPU 探测、标量参考实现）**不带任何 `/arch`**，它们只使用
 x86-64 架构保证的 SSE2。
 
-历史坑：早先的 `JOC_ENABLE_AVX2` 是**全局**的，一旦打开，连"给老 CPU 用"的基线路径
+历史坑：早先的 `DEKOPHONY_ENABLE_AVX2` 是**全局**的，一旦打开，连"给老 CPU 用"的基线路径
 都带 AVX2 指令。现在这个选项只决定是否把 AVX2 单元编进二进制。
 
 ## 目录布局
@@ -30,7 +30,7 @@ x86-64 架构保证的 SSE2。
 module/rosella_binaural_renderer/src/simd/
     simd.h                     唯一契约头：Isa / Kernel / Kernels / 维度常量
     cpu_probe.{h,cpp}          "这台机器能不能跑 ISA X"：CPUID+XGETBV / __builtin_cpu_supports / getauxval
-    dispatch.cpp               策略：JOC_SIMD 解析、回退阶梯、填函数表、日志
+    dispatch.cpp               策略：DEKOPHONY_SIMD 解析、回退阶梯、填函数表、日志
     kernels_scalar.cpp         参考实现（Isa::scalar，永远编译、永远可选中）
     kernels_intrin_avx2.cpp    /arch:AVX2     -mavx2
     kernels_intrin_avx512.cpp  /arch:AVX512   -mavx512f
@@ -54,13 +54,13 @@ module/rosella_binaural_renderer/src/simd/
 
 ## 运行时选择
 
-[派发器](../src/simd/dispatch.cpp)首次使用时读取 `JOC_SIMD`。自动模式在当前构建与主机均支持的档位中按 `avx512 → avx2 → sse2 → neon → scalar` 选择。显式指定可用档位设置了上限，每个内核仍可回退到较低档位。未知、未编译或本机不可用的选项会打印诊断并恢复自动选择。更改设置后要启动新进程。
+[派发器](../src/simd/dispatch.cpp)首次使用时读取 `DEKOPHONY_SIMD`。自动模式在当前构建与主机均支持的档位中按 `avx512 → avx2 → sse2 → neon → scalar` 选择。显式指定可用档位设置了上限，每个内核仍可回退到较低档位。未知、未编译或本机不可用的选项会打印诊断并恢复自动选择。更改设置后要启动新进程。
 
 [平台探测](../src/simd/cpu_probe.cpp)在 x86 上检查处理器能力和操作系统对向量状态的支持。Linux AArch64 通过 `getauxval(AT_HWCAP)` 检查 ASIMD，其他 AArch64 构建按可用处理。x86-64 的 `sse2` 档位复用 `kernels_scalar.cpp` 的函数表。日志中的档位名表示派发选择，项目没有单独的 SSE2 实现文件。
 
 ## 历史测量
 
-30 s 参考用例，同一二进制只切 `JOC_SIMD`（DSP 阶段 `t_render_dsp`）：
+30 s 参考用例，同一二进制只切 `DEKOPHONY_SIMD`（DSP 阶段 `t_render_dsp`）：
 
 | 用例 | `scalar` | `auto` | DSP 加速 | 端到端墙钟 |
 |---|---|---|---|---|
@@ -72,10 +72,10 @@ module/rosella_binaural_renderer/src/simd/
 ## 验证
 
 ```powershell
-$env:JOC_SIMD_LOG='1'
-$env:JOC_SIMD='scalar'
+$env:DEKOPHONY_SIMD_LOG='1'
+$env:DEKOPHONY_SIMD='scalar'
 ctest --test-dir build -C Release -R rosella -V
-$env:JOC_SIMD='auto'
+$env:DEKOPHONY_SIMD='auto'
 ctest --test-dir build -C Release -R rosella -V
 ```
 
@@ -83,7 +83,7 @@ ctest --test-dir build -C Release -R rosella -V
 
 1. 写 `kernels_intrin_<isa>.cpp`，实现能实现的槽位，其余留 `nullptr`——派发器会逐
    kernel 回退（AVX-512 单元里的 `qmf_synthesis_basis` 就是这么处理的）。
-2. 在 `module/rosella_binaural_renderer/src/simd/CMakeLists.txt` 里加进 `JOC_SIMD_SOURCES`、`JOC_SIMD_HAVE_<ISA>=1` 和它的编译
+2. 在 `module/rosella_binaural_renderer/src/simd/CMakeLists.txt` 里加进 `DEKOPHONY_SIMD_SOURCES`、`DEKOPHONY_SIMD_HAVE_<ISA>=1` 和它的编译
    开关，并在 `simd.h` / `dispatch.cpp` 里补上 `Isa`、`isa_rank`、`isa_compiled`、
-   `isa_supported` 与 `JOC_SIMD` 名字表。
+   `isa_supported` 与 `DEKOPHONY_SIMD` 名字表。
 3. 验证：kernel 摘要必须与标量逐字节相同，参考渲染在每个档位上的 SHA-256 都不能变。

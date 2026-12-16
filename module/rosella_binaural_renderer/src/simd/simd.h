@@ -8,7 +8,7 @@
 //
 //   simd.h                    this contract -- the only header a caller includes
 //   cpu_probe.{h,cpp}         "can this CPU and OS run ISA X", no policy
-//   dispatch.cpp              JOC_SIMD + the ladder + the kernel table
+//   dispatch.cpp              DEKOPHONY_SIMD + the ladder + the kernel table
 //   kernels_scalar.cpp        the reference implementation, Isa::scalar
 //   kernels_intrin_avx2.cpp   /arch:AVX2     -mavx2    -- exactly the
 //   kernels_intrin_avx512.cpp /arch:AVX512   -mavx512f -- `kernels_intrin_*`
@@ -18,7 +18,7 @@
 // arithmetic: a vector path may only compute *independent* outputs in parallel
 // lanes.  It may never reassociate an accumulation, contract a multiply into an
 // FMA, or change the order in which one output's terms are summed, so every ISA
-// path reproduces the scalar bits exactly and JOC_SIMD=scalar is a valid
+// path reproduces the scalar bits exactly and DEKOPHONY_SIMD=scalar is a valid
 // reference for any of them.  Kernel-level layout changes (AoS -> SoA inside a
 // kernel, for instance) are fine as long as each individual output value is
 // still produced by the same sequence of roundings.
@@ -88,7 +88,7 @@ const char* isa_name(Isa isa) noexcept;
 // answer never changes, so it is computed once.
 bool isa_supported(Isa isa) noexcept;
 
-// The ISA the dispatcher settled on, after applying a JOC_SIMD override.  This
+// The ISA the dispatcher settled on, after applying a DEKOPHONY_SIMD override.  This
 // is the widest ISA considered, not necessarily the one that serves every
 // kernel: active_isa() answers that per kernel.
 Isa selected_isa() noexcept;

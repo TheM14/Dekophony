@@ -1,6 +1,6 @@
 # Keep the same floating-point policy and runtime for the DLL, the standalone
 # libraries and their test programs. ISA flags stay on individual SIMD sources.
-function(joc_native_settings target)
+function(dekophony_native_settings target)
     if(MSVC)
         set_property(TARGET ${target} PROPERTY
             MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -15,31 +15,31 @@ function(joc_native_settings target)
 endfunction()
 
 # Compile shared implementation files once and embed them in each standalone archive.
-function(joc_use_shared_object target name source)
+function(dekophony_use_shared_object target name source)
     if(NOT TARGET ${name})
         add_library(${name} OBJECT "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../${source}")
-        joc_component(${name})
+        dekophony_component(${name})
     endif()
     target_sources(${target} PRIVATE $<TARGET_OBJECTS:${name}>)
 endfunction()
 
-function(joc_use_utf8_paths target)
-    joc_use_shared_object(${target} joc_fs_utf8 core/foundation/fs_utf8.cpp)
+function(dekophony_use_utf8_paths target)
+    dekophony_use_shared_object(${target} dekophony_fs_utf8 core/foundation/fs_utf8.cpp)
     if(WIN32)
         target_link_libraries(${target} PRIVATE shell32)
     endif()
 endfunction()
 
 # Export only the module's public headers. Its src/ stays private to the target.
-function(joc_module target)
-    joc_component(${target})
+function(dekophony_module target)
+    dekophony_component(${target})
     target_include_directories(${target}
         PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
         PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 endfunction()
 
-function(joc_component target)
-    joc_native_settings(${target})
+function(dekophony_component target)
+    dekophony_native_settings(${target})
     target_include_directories(${target}
         PUBLIC "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../include"
         PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../core")

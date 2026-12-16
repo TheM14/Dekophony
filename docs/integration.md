@@ -17,7 +17,7 @@
 ```cmake
 cmake_minimum_required(VERSION 3.20)
 project(monitor LANGUAGES CXX)
-set(JOC_BUILD_TESTS OFF)
+set(DEKOPHONY_BUILD_TESTS OFF)
 add_subdirectory(vendor/audio/module/multichannel_pcm)
 add_subdirectory(vendor/audio/module/dolby_equal_power_speaker_renderer)
 add_executable(monitor monitor.cpp)

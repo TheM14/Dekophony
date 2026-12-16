@@ -23,8 +23,8 @@ On Windows, the explicit executable path is `.\build\joc_cli.exe`. With a multi-
 
 - **E-AC-3 decoding** requires FFmpeg. The [E-AC-3 Decoder](module/eac3_decoder/README.md) wraps the FFmpeg command line. An in-house core decoder has yet to be implemented. The CLI checks `--ffmpeg PATH`, then the `FFMPEG` environment variable, then `ffmpeg` on `PATH`. Container input uses the first audio track.
 - **Binaural rendering** requires a `.personalized_headphone` file. Rosella reads direction-dependent responses, distance parameters and the room model from this file. Other output modes work without it.
-- Run `cmake --install build --config Release --prefix stage` to install the CLI and shared library. Use headers from [`include/`](include/) in the source tree. To skip tests and their utilities, configure with `-DJOC_BUILD_TESTS=OFF`.
-- **Optional tests** exercise decoding when CMake finds FFmpeg. You can specify the executable with `-DJOC_TEST_FFMPEG:FILEPATH=...`. Set `-DJOC_TEST_ROSELLA_MODEL:FILEPATH=...` to a model file to enable the binaural rendering and stream reset tests.
+- Run `cmake --install build --config Release --prefix stage` to install the CLI and shared library. Use headers from [`include/`](include/) in the source tree. To skip tests and their utilities, configure with `-DDEKOPHONY_BUILD_TESTS=OFF`.
+- **Optional tests** exercise decoding when CMake finds FFmpeg. You can specify the executable with `-DDEKOPHONY_TEST_FFMPEG:FILEPATH=...`. Set `-DDEKOPHONY_TEST_ROSELLA_MODEL:FILEPATH=...` to a model file to enable the binaural rendering and stream reset tests.
 
 ## Process a track
 

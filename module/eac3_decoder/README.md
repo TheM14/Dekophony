@@ -11,7 +11,7 @@
 从仓库根目录独立构建并测试
 
 ```sh
-cmake -S module/eac3_decoder -B build/decoder -DCMAKE_BUILD_TYPE=Release -DJOC_BUILD_TESTS=ON
+cmake -S module/eac3_decoder -B build/decoder -DCMAKE_BUILD_TYPE=Release -DDEKOPHONY_BUILD_TESTS=ON
 cmake --build build/decoder --config Release --target eac3_decoder_tests
 ctest --test-dir build/decoder -C Release -R "^decoder_" --output-on-failure
 ```

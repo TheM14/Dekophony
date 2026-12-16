@@ -42,7 +42,7 @@ Status create_private_directory(const std::string& work_dir, std::string& result
     if (!ec) {
         std::random_device random;
         for (int attempt = 0; attempt < 8; ++attempt) {
-            auto dir = base / ("joc_input_" + std::to_string(random()));
+            auto dir = base / ("dekophony_input_" + std::to_string(random()));
             if (fs::create_directory(dir, ec)) {
                 result = fs_utf8::from_path(dir);
                 return Status::success();

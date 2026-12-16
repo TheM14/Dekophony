@@ -62,7 +62,7 @@ current block length, including a short final block.
 From the repository root, build and run the standalone filter-bank checks.
 
 ```sh
-cmake -S module/rosella_binaural_renderer -B build/rosella -DCMAKE_BUILD_TYPE=Release -DJOC_BUILD_TESTS=ON
+cmake -S module/rosella_binaural_renderer -B build/rosella -DCMAKE_BUILD_TYPE=Release -DDEKOPHONY_BUILD_TESTS=ON
 cmake --build build/rosella --config Release --parallel
 ctest --test-dir build/rosella -C Release -R rosella_filterbank --output-on-failure
 ```

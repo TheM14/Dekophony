@@ -5,7 +5,7 @@
 // run ISA X at all" belongs to cpu_probe.cpp, and the implementations themselves
 // belong to the one ISA unit per ISA (kernels_scalar.cpp / kernels_intrin_*.cpp).
 //
-// JOC_SIMD=auto|scalar|sse2|avx2|avx512|neon.  A forced ISA that this build or
+// DEKOPHONY_SIMD=auto|scalar|sse2|avx2|avx512|neon.  A forced ISA that this build or
 // this machine cannot provide is reported on stderr and then ignored -- forcing a
 // path the CPU lacks would fault instead of verifying anything.
 //
@@ -23,17 +23,17 @@
 
 // Which ISA units the build system put into this binary.  An ISA that was not
 // compiled in has no entry point to reference at all.
-#if !defined(JOC_SIMD_HAVE_SSE2)
-#define JOC_SIMD_HAVE_SSE2 0
+#if !defined(DEKOPHONY_SIMD_HAVE_SSE2)
+#define DEKOPHONY_SIMD_HAVE_SSE2 0
 #endif
-#if !defined(JOC_SIMD_HAVE_AVX2)
-#define JOC_SIMD_HAVE_AVX2 0
+#if !defined(DEKOPHONY_SIMD_HAVE_AVX2)
+#define DEKOPHONY_SIMD_HAVE_AVX2 0
 #endif
-#if !defined(JOC_SIMD_HAVE_AVX512)
-#define JOC_SIMD_HAVE_AVX512 0
+#if !defined(DEKOPHONY_SIMD_HAVE_AVX512)
+#define DEKOPHONY_SIMD_HAVE_AVX512 0
 #endif
-#if !defined(JOC_SIMD_HAVE_NEON)
-#define JOC_SIMD_HAVE_NEON 0
+#if !defined(DEKOPHONY_SIMD_HAVE_NEON)
+#define DEKOPHONY_SIMD_HAVE_NEON 0
 #endif
 
 namespace dekophony::hrtf::simd {
@@ -42,13 +42,13 @@ namespace dekophony::hrtf::simd {
 // name carries the ISA (FLAC's `*_intrin_<isa>.c` convention), and the CMake list
 // gives exactly those units their wider /arch or -m flag.
 const Kernels& kernels_scalar() noexcept;
-#if JOC_SIMD_HAVE_AVX2
+#if DEKOPHONY_SIMD_HAVE_AVX2
 const Kernels& kernels_intrin_avx2() noexcept;
 #endif
-#if JOC_SIMD_HAVE_AVX512
+#if DEKOPHONY_SIMD_HAVE_AVX512
 const Kernels& kernels_intrin_avx512() noexcept;
 #endif
-#if JOC_SIMD_HAVE_NEON
+#if DEKOPHONY_SIMD_HAVE_NEON
 const Kernels& kernels_intrin_neon() noexcept;
 #endif
 
@@ -58,7 +58,7 @@ constexpr std::size_t kKernelCount = static_cast<std::size_t>(Kernel::count);
 
 // The probe itself lives in cpu_probe.cpp; all this file needs from it is the
 // cached answer, turned into the two questions the ladder asks: "was it compiled
-// into this binary" (JOC_SIMD_HAVE_*) and "can this machine run it".
+// into this binary" (DEKOPHONY_SIMD_HAVE_*) and "can this machine run it".
 
 struct Resolution {
     Kernels kernels;
@@ -82,10 +82,10 @@ bool isa_compiled(Isa isa) noexcept {
     switch (isa) {
         case Isa::scalar: return true;
         // The x86-64 SSE2 tier shares the reference table in kernels_of().
-        case Isa::sse2: return JOC_SIMD_HAVE_SSE2 != 0;
-        case Isa::avx2: return JOC_SIMD_HAVE_AVX2 != 0;
-        case Isa::avx512: return JOC_SIMD_HAVE_AVX512 != 0;
-        case Isa::neon: return JOC_SIMD_HAVE_NEON != 0;
+        case Isa::sse2: return DEKOPHONY_SIMD_HAVE_SSE2 != 0;
+        case Isa::avx2: return DEKOPHONY_SIMD_HAVE_AVX2 != 0;
+        case Isa::avx512: return DEKOPHONY_SIMD_HAVE_AVX512 != 0;
+        case Isa::neon: return DEKOPHONY_SIMD_HAVE_NEON != 0;
     }
     return false;
 }
@@ -94,13 +94,13 @@ const Kernels& kernels_of(Isa isa) noexcept {
     switch (isa) {
         case Isa::scalar:
         case Isa::sse2: return kernels_scalar();
-#if JOC_SIMD_HAVE_AVX2
+#if DEKOPHONY_SIMD_HAVE_AVX2
         case Isa::avx2: return kernels_intrin_avx2();
 #endif
-#if JOC_SIMD_HAVE_AVX512
+#if DEKOPHONY_SIMD_HAVE_AVX512
         case Isa::avx512: return kernels_intrin_avx512();
 #endif
-#if JOC_SIMD_HAVE_NEON
+#if DEKOPHONY_SIMD_HAVE_NEON
         case Isa::neon: return kernels_intrin_neon();
 #endif
         default: break;
@@ -131,19 +131,19 @@ Resolution resolve() noexcept {
     Isa best = Isa::scalar;
     bool forced = false;
 
-    if (const char* requested = std::getenv("JOC_SIMD");
+    if (const char* requested = std::getenv("DEKOPHONY_SIMD");
         requested != nullptr && requested[0] != '\0' && std::strcmp(requested, "auto") != 0) {
         Isa wanted = Isa::scalar;
         if (!parse_isa(requested, &wanted)) {
             std::fprintf(stderr,
-                         "joc: JOC_SIMD=%s is not one of auto|scalar|sse2|avx2|avx512|neon; "
+                         "dekophony: DEKOPHONY_SIMD=%s is not one of auto|scalar|sse2|avx2|avx512|neon; "
                          "using auto\n",
                          requested);
         } else if (!isa_compiled(wanted)) {
-            std::fprintf(stderr, "joc: JOC_SIMD=%s is not part of this build; using auto\n",
+            std::fprintf(stderr, "dekophony: DEKOPHONY_SIMD=%s is not part of this build; using auto\n",
                          requested);
         } else if (!isa_supported(wanted)) {
-            std::fprintf(stderr, "joc: JOC_SIMD=%s is not supported by this CPU or OS; using auto\n",
+            std::fprintf(stderr, "dekophony: DEKOPHONY_SIMD=%s is not supported by this CPU or OS; using auto\n",
                          requested);
         } else {
             best = wanted;
@@ -217,11 +217,11 @@ Resolution resolve() noexcept {
         }
     }
 
-    if (std::getenv("JOC_SIMD_LOG") != nullptr) {
-        std::fprintf(stderr, "joc: simd selected=%s forced=%d\n", isa_name(resolution.selected),
+    if (std::getenv("DEKOPHONY_SIMD_LOG") != nullptr) {
+        std::fprintf(stderr, "dekophony: simd selected=%s forced=%d\n", isa_name(resolution.selected),
                      resolution.forced ? 1 : 0);
         for (std::size_t index = 0u; index < kKernelCount; ++index) {
-            std::fprintf(stderr, "joc: simd kernel[%u]=%s\n", static_cast<unsigned>(index),
+            std::fprintf(stderr, "dekophony: simd kernel[%u]=%s\n", static_cast<unsigned>(index),
                          isa_name(resolution.active[index]));
         }
     }

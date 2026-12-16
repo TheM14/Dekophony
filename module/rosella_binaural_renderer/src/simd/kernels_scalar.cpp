@@ -2,7 +2,7 @@
 //
 // This unit is compiled with the baseline ISA of the target (no /arch flag on
 // MSVC, no -m flag elsewhere) and is the ground truth every vector path is
-// compared against: JOC_SIMD=scalar selects exactly these functions, and their
+// compared against: DEKOPHONY_SIMD=scalar selects exactly these functions, and their
 // output must be bit-identical to any ISA path's.
 //
 // The arithmetic below is deliberately written with std::complex<double>, which

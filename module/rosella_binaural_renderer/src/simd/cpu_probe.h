@@ -3,7 +3,7 @@
 // "Can this CPU and this operating system actually execute ISA X?"
 //
 // Its own unit and free of policy: it reads CPUID / XGETBV / HWCAP, caches the
-// answer, and knows nothing about JOC_SIMD, the kernel table or which
+// answer, and knows nothing about DEKOPHONY_SIMD, the kernel table or which
 // implementation is preferred.  This is the one place that can fault the process
 // if it is wrong, so it stays small enough to review on its own.
 //
@@ -24,7 +24,7 @@ struct CpuFeatures {
 };
 
 // Probed once, on first use.  Never throws and never reads the environment (the
-// JOC_SIMD override is the dispatcher's business).
+// DEKOPHONY_SIMD override is the dispatcher's business).
 const CpuFeatures& cpu_features() noexcept;
 
 }  // namespace dekophony::hrtf::simd

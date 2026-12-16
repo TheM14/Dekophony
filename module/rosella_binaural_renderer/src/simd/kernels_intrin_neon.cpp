@@ -5,7 +5,7 @@
 //
 // Unlike the x86 units this one needs no feature probe -- ASIMD is architectural
 // for AArch64 -- but it is still only reached through the dispatcher, so
-// JOC_SIMD=scalar, sse2 or neon all stay available on the same binary.
+// DEKOPHONY_SIMD=scalar, sse2 or neon all stay available on the same binary.
 //
 // A NEON register holds two doubles, so a vector carries two lanes where an AVX2
 // vector carries four.  The lanes are the same independent work items as in the

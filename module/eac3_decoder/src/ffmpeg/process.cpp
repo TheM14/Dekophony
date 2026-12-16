@@ -62,7 +62,7 @@ Status run_process(const std::vector<std::string>& argv, ProcessResult* out) {
 
     const std::filesystem::path log_path =
         std::filesystem::temp_directory_path() /
-        ("joc_process_" + std::to_string(std::random_device{}()) + ".log");
+        ("dekophony_process_" + std::to_string(std::random_device{}()) + ".log");
 
     auto read_log = [&]() {
 #if defined(_WIN32)
@@ -104,7 +104,7 @@ Status run_process(const std::vector<std::string>& argv, ProcessResult* out) {
     attributes.bInheritHandle = TRUE;
     // DELETE access plus FILE_FLAG_DELETE_ON_CLOSE means the log disappears when
     // the last handle goes away - including when this process is killed, which
-    // would otherwise leave joc_process_*.log litter in the temp directory.
+    // would otherwise leave dekophony_process_*.log litter in the temp directory.
     HANDLE log_handle = CreateFileW(
         wide_log.c_str(), GENERIC_READ | GENERIC_WRITE | DELETE,
         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, &attributes, CREATE_ALWAYS,

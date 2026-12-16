@@ -23,7 +23,7 @@
 需要 CMake 3.20+ 和 C++20 编译器。在仓库根目录执行以下命令。组件从仓库引用共享头文件及 UTF-8 路径工具，无需 FFmpeg、JOC Rebuilder、渲染器、HRTF 或 Dolby 软件。
 
 ```sh
-cmake -S module/atmos_master_exporter -B build/atmos-standalone -DCMAKE_BUILD_TYPE=Release -DJOC_BUILD_TESTS=ON
+cmake -S module/atmos_master_exporter -B build/atmos-standalone -DCMAKE_BUILD_TYPE=Release -DDEKOPHONY_BUILD_TESTS=ON
 cmake --build build/atmos-standalone --config Release
 ctest --test-dir build/atmos-standalone -C Release --output-on-failure
 ```

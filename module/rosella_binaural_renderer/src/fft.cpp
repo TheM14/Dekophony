@@ -94,7 +94,7 @@ void FftPlan::apply(Container* data) const {
         }
     }
     // The cascade is dispatched for every power-of-two size the kernels can pack
-    // whole groups into a vector (JOC_SIMD pins one tier for verification).  A
+    // whole groups into a vector (DEKOPHONY_SIMD pins one tier for verification).  A
     // kernel only ever puts independent butterflies in the same vector, so every
     // output keeps the operation sequence and the roundings written below; small
     // transforms -- and the caller's own table -- keep the portable loop.

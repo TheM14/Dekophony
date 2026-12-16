@@ -7,7 +7,7 @@
 需要 CMake 3.20+、支持 `std::barrier` 的 C++20 编译器和线程库。从根目录运行
 
 ```sh
-cmake -S module/joc_rebuilder -B build/rebuilder -DCMAKE_BUILD_TYPE=Release -DJOC_BUILD_TESTS=ON
+cmake -S module/joc_rebuilder -B build/rebuilder -DCMAKE_BUILD_TYPE=Release -DDEKOPHONY_BUILD_TESTS=ON
 cmake --build build/rebuilder --config Release --target joc_rebuilder_tests
 ctest --test-dir build/rebuilder -C Release -R "^rebuilder$" --output-on-failure
 ```
