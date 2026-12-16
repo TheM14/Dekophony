@@ -14,11 +14,11 @@ namespace joc::oamd {
 
 namespace {
 
-constexpr int kSampleOffsetIndex[4] = {8, 16, 18, 24};
-constexpr int kRampDurations[3] = {0, 512, 1536};
-constexpr int kRampDurationIndex[16] = {32,  64,   128,  256,  320,  480,
-                                        1000, 1001, 1024, 1600, 1601, 1602,
-                                        1920, 2000, 2002, 2048};
+constexpr int kSampleOffsets[4] = {8, 16, 18, 24};
+constexpr int kShortCodeRampSamples[3] = {0, 512, 1536};
+constexpr int kIndexedRampSamples[16] = {
+    32, 64, 128, 256, 320, 480, 1000, 1001,
+    1024, 1600, 1601, 1602, 1920, 2000, 2002, 2048};
 constexpr int kIsfObjectCounts[6] = {4, 8, 10, 14, 15, 30};
 // ETSI TS 103 420 Table 12 trim levels, 4-bit index, dB; index 15 is the
 // minimum (-36 dB), not silence.
@@ -148,7 +148,7 @@ std::int32_t q15_ratio(int numerator, int denominator) {
 }
 
 // gain_idx/gain_bits -> 整数增益 Qg（单位增益 4096）。
-std::int32_t gain_value(std::uint32_t gain_idx, std::uint32_t gain_bits) {
+std::int32_t decode_gain_q12(std::uint32_t gain_idx, std::uint32_t gain_bits) {
     switch (gain_idx) {
         case 0u:
             return 4096;
@@ -166,7 +166,7 @@ std::int32_t gain_value(std::uint32_t gain_idx, std::uint32_t gain_bits) {
 }
 
 // size_idx 与 5 bit 数值 -> (sx, sy, sz) Q15。
-void size_value(std::uint32_t mode, const std::uint32_t* values, std::uint16_t out[3]) {
+void decode_size_q15(std::uint32_t mode, const std::uint32_t* values, std::uint16_t out[3]) {
     if (mode == 1u) {
         const auto value = static_cast<std::uint16_t>(q15_ratio(static_cast<int>(values[0]), 31));
         out[0] = value;
@@ -376,16 +376,16 @@ Status parse_program_assignment(bits::BitReader& reader, RawProgram* program) {
 }
 
 // 5.5.9 object_info_block：一个对象一个块的完整状态。
-struct RenderWork {
+struct ObjectBlockState {
     ObjectRenderState render;
     int coarse[3] = {31, 31, 0};
 };
 
 Status parse_object_info_block(bits::BitReader& reader, int object_index, int block_index,
-                               ObjectKind kind, const RenderWork* previous,
+                               ObjectKind kind, const ObjectBlockState* previous,
                                const std::vector<ObjectElementState>* earlier_objects,
-                               RenderWork* out) {
-    *out = RenderWork{};
+                               ObjectBlockState* out) {
+    *out = ObjectBlockState{};
     const bool not_active = reader.read(1) != 0u;
     if (reader.failed()) {
         return syntax("object_info_block truncated");
@@ -427,7 +427,7 @@ Status parse_object_info_block(bits::BitReader& reader, int object_index, int bl
                     *value = earlier.not_active ? 0 : earlier.gain_q;
                 }
             } else {
-                *value = gain_value(gain_idx, gain_bits);
+                *value = decode_gain_q12(gain_idx, gain_bits);
             }
             return true;
         };
@@ -571,7 +571,7 @@ Status parse_object_info_block(bits::BitReader& reader, int object_index, int bl
                     values[1] = reader.read(5);
                     values[2] = reader.read(5);
                 }
-                size_value(size_mode, values, render.size_q);
+                decode_size_q15(size_mode, values, render.size_q);
             }
             if (screen_present) {
                 const bool screen_ref = reader.read(1) != 0u;
@@ -635,7 +635,7 @@ Status parse_object_element(bits::BitReader& reader, std::uint32_t object_count,
             break;
         case 1u:
             sample_offset = static_cast<std::uint32_t>(
-                kSampleOffsetIndex[reader.read(2) & 0x3u]);
+                kSampleOffsets[reader.read(2) & 0x3u]);
             break;
         case 2u:
             sample_offset = reader.read(5);
@@ -663,12 +663,12 @@ Status parse_object_element(bits::BitReader& reader, std::uint32_t object_count,
         if (ramp_code == 3u) {
             if (reader.read(1) != 0u) {
                 ramp_duration = static_cast<std::uint32_t>(
-                    kRampDurationIndex[reader.read(4) & 0xFu]);
+                    kIndexedRampSamples[reader.read(4) & 0xFu]);
             } else {
                 ramp_duration = reader.read(11);
             }
         } else {
-            ramp_duration = static_cast<std::uint32_t>(kRampDurations[ramp_code]);
+            ramp_duration = static_cast<std::uint32_t>(kShortCodeRampSamples[ramp_code]);
         }
         if (reader.failed()) {
             return syntax("object_element truncated");
@@ -689,18 +689,18 @@ Status parse_object_element(bits::BitReader& reader, std::uint32_t object_count,
 
     frame->objects.clear();
     frame->objects.reserve(object_count);
-    std::vector<std::vector<RenderWork>> work(
-        object_count, std::vector<RenderWork>(block_count));
+    std::vector<std::vector<ObjectBlockState>> object_blocks(
+        object_count, std::vector<ObjectBlockState>(block_count));
     for (std::uint32_t object_index = 0; object_index < object_count; ++object_index) {
         ObjectElementState element;
         element.kind = kinds[object_index];
         element.blocks.resize(block_count);
         for (std::uint32_t block_index = 0; block_index < block_count; ++block_index) {
-            RenderWork& current =
-                work[object_index][static_cast<std::size_t>(block_index)];
-            const RenderWork* previous =
+            ObjectBlockState& current =
+                object_blocks[object_index][static_cast<std::size_t>(block_index)];
+            const ObjectBlockState* previous =
                 block_index > 0
-                    ? &work[object_index][static_cast<std::size_t>(block_index) - 1]
+                    ? &object_blocks[object_index][static_cast<std::size_t>(block_index) - 1]
                     : nullptr;
             const Status status = parse_object_info_block(
                 reader, static_cast<int>(object_index), static_cast<int>(block_index),
