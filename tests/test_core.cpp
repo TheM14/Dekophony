@@ -189,6 +189,13 @@ void test_bit_reader() {
     CHECK(limited.read(1) == 0 && limited.failed());
 }
 
+void test_build_identifiers() {
+    const std::string core = joc_build_info();
+    const std::string kernel = ejoc_build_info();
+    CHECK(core.starts_with(std::string("joc_core ") + joc_version_string() + " ("));
+    CHECK(kernel.starts_with("eac3joc-core abi=" + std::to_string(ejoc_abi_version()) + " "));
+}
+
 void test_eac3_frame_bytes() {
     std::vector<std::uint8_t> frame(3072, 0);
     frame[0] = 0x0B;
@@ -2911,6 +2918,7 @@ int main() {
     test_sha256();
     test_crc32_and_inflate();
     test_bit_reader();
+    test_build_identifiers();
     test_eac3_frame_bytes();
     test_mini_json();
     test_json_text();

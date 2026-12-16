@@ -3,6 +3,7 @@
 #include "qmf_tables.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <barrier>
 #include <cmath>
@@ -1230,15 +1231,24 @@ uint32_t EJOC_CALL ejoc_abi_version(void) {
 }
 
 const char* EJOC_CALL ejoc_build_info(void) {
+    static const auto info = [] {
 #if defined(_MSC_VER)
-    return "eac3joc-core abi=4 compiler=MSVC fft=fixed64 speaker=double binaural=double crt=static-by-build";
+        constexpr char details[] =
+            "compiler=MSVC fft=fixed64 speaker=double binaural=double crt=static-by-build";
 #elif defined(__clang__)
-    return "eac3joc-core abi=4 compiler=Clang fft=fixed64 speaker=double binaural=double";
+        constexpr char details[] = "compiler=Clang fft=fixed64 speaker=double binaural=double";
 #elif defined(__GNUC__)
-    return "eac3joc-core abi=4 compiler=GCC fft=fixed64 speaker=double binaural=double";
+        constexpr char details[] = "compiler=GCC fft=fixed64 speaker=double binaural=double";
 #else
-    return "eac3joc-core abi=4 compiler=unknown fft=fixed64 speaker=double binaural=double";
+        constexpr char details[] = "compiler=unknown fft=fixed64 speaker=double binaural=double";
 #endif
+        // Leave room for any uint32_t ABI version without allocating across the C boundary.
+        std::array<char, sizeof("eac3joc-core abi=4294967295 ") + sizeof(details)> text{};
+        std::snprintf(text.data(), text.size(), "eac3joc-core abi=%u %s",
+                      static_cast<unsigned>(EJOC_ABI_VERSION), details);
+        return text;
+    }();
+    return info.data();
 }
 
 ejoc_renderer_handle EJOC_CALL ejoc_renderer_create(void) {

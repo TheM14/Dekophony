@@ -53,7 +53,7 @@ std::uint32_t JOC_CALL joc_task_result_size(void) {
 
 const char* JOC_CALL joc_build_info(void) {
     static const std::string info = [] {
-        std::string text = "joc_core 0.1.0-m1 (";
+        std::string text = "joc_core " JOC_VERSION_STRING " (";
 #if defined(_MSC_VER)
         text += "msvc " + std::to_string(_MSC_VER);
 #elif defined(__clang__)
