@@ -9,7 +9,7 @@
 #include "joc/object_audio.h"
 #include "speaker_layout_lookup.h"
 
-namespace joc::speaker {
+namespace joc::dolby_equal_power {
 
 // Front-back balance keeps a 5 percent wall band at each end unmapped.
 inline constexpr double kBalanceWall = 0.05;
@@ -47,4 +47,4 @@ double apply_balance(double position, double height, double listener, double ove
 double explicit_position_gain(const ejoc_speaker_controls& controls, double x, double y,
                               double z);
 
-}  // namespace joc::speaker
+}  // namespace joc::dolby_equal_power

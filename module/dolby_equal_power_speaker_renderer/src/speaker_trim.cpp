@@ -6,7 +6,7 @@
 
 #include "foundation/py_num.h"
 
-namespace joc::speaker {
+namespace joc::dolby_equal_power {
 
 namespace {
 
@@ -151,4 +151,4 @@ double explicit_position_gain(const ejoc_speaker_controls& controls, double x, d
     return std::pow(10.0, db / 20.0);
 }
 
-}  // namespace joc::speaker
+}  // namespace joc::dolby_equal_power

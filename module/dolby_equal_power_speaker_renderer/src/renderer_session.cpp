@@ -1,4 +1,4 @@
-#include "joc/speaker_renderer.h"
+#include "joc/dolby_equal_power_speaker.h"
 
 #include <limits>
 #include <utility>
@@ -6,10 +6,10 @@
 #include "foundation/stages.h"
 #include "scene_renderer.h"
 
-namespace joc::speaker {
+namespace joc::dolby_equal_power {
 
 struct Renderer::Impl {
-    const Layout* layout = nullptr;
+    const speaker::Layout* layout = nullptr;
     LayoutInfo info;
     SceneRenderer scene_renderer;
     std::optional<std::uint32_t> offset;
@@ -28,7 +28,7 @@ struct Renderer::Impl {
 Renderer::Renderer() = default;
 Renderer::~Renderer() = default;
 
-Status Renderer::open(const Options& options) {
+Status Renderer::open(const speaker::Options& options) {
     auto state = std::make_unique<Impl>();
     state->layout = find_layout(options.layout);
     if (!state->layout || !layout_by_name(options.layout.c_str(), &state->info)) {
@@ -43,7 +43,7 @@ Status Renderer::open(const Options& options) {
     return status;
 }
 
-const Layout* Renderer::layout() const { return impl_ ? impl_->layout : nullptr; }
+const speaker::Layout* Renderer::layout() const { return impl_ ? impl_->layout : nullptr; }
 
 std::uint32_t Renderer::output_channels() const {
     return impl_ ? impl_->info.channel_count : 0;
@@ -101,4 +101,4 @@ Status Renderer::render(const audio::ObjectAudioFrame& frame, std::vector<double
     return status;
 }
 
-}  // namespace joc::speaker
+}  // namespace joc::dolby_equal_power

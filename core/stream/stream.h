@@ -118,12 +118,11 @@ private:
     std::size_t read_offset_ = 0;
     std::uint32_t output_channels_ = 0;
 
-    speaker::Renderer speaker_;
+    std::unique_ptr<speaker::Renderer> speaker_;
     std::unique_ptr<binaural::Renderer> headphones_;
     std::vector<double> binaural_pending_;
     std::size_t binaural_read_offset_ = 0;
     std::vector<double> rendered_pcm_;
-    bool speaker_enabled_ = false;
 };
 
 }  // namespace joc::stream

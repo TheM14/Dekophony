@@ -6,7 +6,7 @@
 #include "foundation/bed_channels.h"
 #include "speaker_layouts.h"
 
-namespace joc::speaker {
+namespace joc::dolby_equal_power {
 namespace {
 
 using audio::BedChannel;
@@ -305,4 +305,4 @@ BedOutputDescription bed_output_description(const LayoutInfo& layout) {
     return description;
 }
 
-}  // namespace joc::speaker
+}  // namespace joc::dolby_equal_power

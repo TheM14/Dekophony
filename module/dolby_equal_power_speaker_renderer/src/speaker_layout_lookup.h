@@ -5,7 +5,7 @@
 
 #include "eac3joc_core.h"
 
-namespace joc::speaker {
+namespace joc::dolby_equal_power {
 
 inline constexpr int kLayoutCount = 12;
 
@@ -39,4 +39,4 @@ bool layout_by_name(const char* name, LayoutInfo* out);
 
 bool layout_by_bitfield(std::uint32_t bitfield, LayoutInfo* out);
 
-}  // namespace joc::speaker
+}  // namespace joc::dolby_equal_power

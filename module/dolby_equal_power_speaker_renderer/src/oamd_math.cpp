@@ -1107,15 +1107,15 @@ std::array<int, 5> bed_candidates(const int label, const std::uint32_t mask,
     return {0, 0, 0, 0, 0};
 }
 
-BedDistribution bed_distribution(const ::joc::speaker::LayoutInfo& layout, const int label,
+BedDistribution bed_distribution(const ::joc::dolby_equal_power::LayoutInfo& layout, const int label,
                                  const std::uint32_t mask, const bool distribute) {
-    const ::joc::speaker::BedOutputDescription description =
-        ::joc::speaker::bed_output_description(layout);
+    const ::joc::dolby_equal_power::BedOutputDescription description =
+        ::joc::dolby_equal_power::bed_output_description(layout);
     const std::vector<int>& labels = description.output_labels;
     BedDistribution result;
     result.weights.assign(labels.size(), 0.0f);
     const int bed_index = label - 1;
-    if (bed_index < 0 || bed_index >= ::joc::speaker::kBedLabelCount) {
+    if (bed_index < 0 || bed_index >= ::joc::dolby_equal_power::kBedLabelCount) {
         return result;
     }
     const int slot = description.label_to_slot[bed_index];
@@ -1199,10 +1199,10 @@ void bed_reference_position(const int index, int q15[3]) {
     q15[0] = 0;
     q15[1] = 0;
     q15[2] = 0;
-    if (index < 0 || index >= ::joc::speaker::kBedReferencePositionCount) {
+    if (index < 0 || index >= ::joc::dolby_equal_power::kBedReferencePositionCount) {
         return;
     }
-    const std::int32_t(*positions)[3] = ::joc::speaker::bed_reference_positions_q15();
+    const std::int32_t(*positions)[3] = ::joc::dolby_equal_power::bed_reference_positions_q15();
     if (positions == nullptr) {
         return;
     }
@@ -1211,20 +1211,20 @@ void bed_reference_position(const int index, int q15[3]) {
     q15[2] = static_cast<int>(positions[index][2]);
 }
 
-float bed_attenuation_db(const ::joc::speaker::LayoutInfo& layout) {
-    return static_cast<float>(::joc::speaker::bed_output_description(layout).automatic_attenuation_db);
+float bed_attenuation_db(const ::joc::dolby_equal_power::LayoutInfo& layout) {
+    return static_cast<float>(::joc::dolby_equal_power::bed_output_description(layout).automatic_attenuation_db);
 }
 
-float bed_compensation(const ::joc::speaker::LayoutInfo& layout, const int label,
+float bed_compensation(const ::joc::dolby_equal_power::LayoutInfo& layout, const int label,
                        const int mode, const bool bypass, const double levels[3]) {
     if (label == 4 || label == 17 || bypass || mode == 1) {
         return 1.0f;
     }
-    if (label < 1 || label > ::joc::speaker::kBedLabelCount) {
+    if (label < 1 || label > ::joc::dolby_equal_power::kBedLabelCount) {
         return 1.0f;
     }
-    const ::joc::speaker::BedOutputDescription description =
-        ::joc::speaker::bed_output_description(layout);
+    const ::joc::dolby_equal_power::BedOutputDescription description =
+        ::joc::dolby_equal_power::bed_output_description(layout);
     const int source = description.direct_output_labels[label - 1];
     int position[3] = {0, 0, 0};
     bed_reference_position(source, position);

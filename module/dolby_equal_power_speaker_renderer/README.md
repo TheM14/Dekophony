@@ -21,10 +21,11 @@ ctest --test-dir build/dolby-equal-power -C Release --output-on-failure
 链接 CMake 目标 `dolby_equal_power_speaker_renderer`。下面在前方左端放一个单位增益的点对象，向它送入一个幅度为 0.25 的脉冲。第一对输出采样应为左 0.25、右 0。
 
 ```cpp
-#include "joc/speaker_renderer.h"
+#include "joc/dolby_equal_power_speaker.h"
 
 int main() {
-    joc::speaker::Renderer renderer;
+    joc::dolby_equal_power::Renderer implementation;
+    joc::speaker::Renderer& renderer = implementation;
     joc::speaker::Options options;
     options.layout = "2.0";
     if (!renderer.open(options).ok()) { return 1; }
@@ -46,8 +47,8 @@ int main() {
 }
 ```
 
-同一节目重复调用 `render`，按实际输入长度推进 `pts_samples`。没有位置更新时令 `metadata` 为空。新节目用 `reset()` 重新计时，切换布局用 `open()`。接入自己的渲染器时，在文件任务或流的组装处替换该组件和链接目标，保留对象帧与输出约定。
+同一节目重复调用 `render`，按实际输入长度推进 `pts_samples`。没有位置更新时令 `metadata` 为空。新节目用 `reset()` 重新计时，切换布局用 `open()`。其他算法可自行命名并实现[通用扬声器接口](../../include/joc/speaker_renderer.h)。上例中更换 `implementation` 的类型即可复用后续调用。
 
 - [接口与声道表](docs/dolby-equal-power-speaker-renderer.md)说明布局、输入约束、错误处理和兼容入口。
 - [数学说明](docs/dolby-equal-power-speaker-renderer-math.md)推导从位置到目标矩阵、增益斜坡和逐采样混音的过程。
-- [公共头文件](include/joc/speaker_renderer.h)与[独立测试](tests/test_speaker_renderer.cpp)给出完整调用方式。[ISF 表测试](tests/test_speaker_isf.cpp)单独检查布局、行列索引与系数。
+- [杜比等功率实现头文件](include/joc/dolby_equal_power_speaker.h)与[独立测试](tests/test_speaker_renderer.cpp)给出完整调用方式。[ISF 表测试](tests/test_speaker_isf.cpp)单独检查布局、行列索引与系数。

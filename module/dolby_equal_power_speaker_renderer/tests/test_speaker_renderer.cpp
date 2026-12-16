@@ -1,4 +1,4 @@
-#include "joc/speaker_renderer.h"
+#include "joc/dolby_equal_power_speaker.h"
 
 #include <cmath>
 #include <cstdio>
@@ -28,14 +28,14 @@ joc::audio::ObjectAudioFrame left(std::uint32_t samples, std::uint32_t objects =
 }  // namespace
 
 int main() {
-    using namespace joc::speaker;
-    Renderer renderer;
-    Options options;
+    joc::dolby_equal_power::Renderer implementation;
+    joc::speaker::Renderer& renderer = implementation;
+    joc::speaker::Options options;
     std::vector<double> out;
     CHECK(!renderer.render(left(1), out).ok());
     CHECK(!renderer.open(options).ok());
-    CHECK(layouts().size() == 12);
-    for (const auto& layout : layouts()) {
+    CHECK(joc::dolby_equal_power::layouts().size() == 12);
+    for (const auto& layout : joc::dolby_equal_power::layouts()) {
         options.layout = layout.name;
         CHECK(renderer.open(options).ok());
         CHECK(renderer.layout() == &layout && renderer.output_channels() == layout.channels.size());

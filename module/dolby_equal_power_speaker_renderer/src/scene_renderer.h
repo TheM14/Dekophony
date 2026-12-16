@@ -12,7 +12,7 @@
 #include "speaker_layout_lookup.h"
 #include "speaker_trim.h"
 
-namespace joc::speaker {
+namespace joc::dolby_equal_power {
 
 // One metadata target matrix: object_count x layout channel_count in the
 // renderer's internal channel order, before the ramp/timing stage.
@@ -76,4 +76,4 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace joc::speaker
+}  // namespace joc::dolby_equal_power

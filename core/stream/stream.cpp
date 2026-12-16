@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "foundation/status.h"
+#include "joc/dolby_equal_power_speaker.h"
 #include "joc/rosella_binaural.h"
 
 namespace joc::stream {
@@ -70,10 +71,11 @@ Status Stream::create(const Config& config) {
         speaker::Options options;
         options.layout = config_.layout;
         options.metadata_offset = config_.metadata_offset;
-        const auto status = speaker_.open(options);
+        auto renderer = std::make_unique<dolby_equal_power::Renderer>();
+        const auto status = renderer->open(options);
         if (!status.ok()) { return status; }
-        speaker_enabled_ = true;
-        output_channels_ = speaker_.output_channels();
+        speaker_ = std::move(renderer);
+        output_channels_ = speaker_->output_channels();
     } else if (config_.output == JOC_STREAM_OUT_BINAURAL) {
         if (config_.personalized_headphone_path.empty()) {
             return Status::fail(JOC_ERR_INVALID_CONFIG, stage::kRender,
@@ -215,7 +217,7 @@ Status Stream::process_pcm_layout_frames(bool drain_all) {
         const auto input_samples = object_frame_.frame_samples;
         // A C stream exposes whole blocks. Its metadata offset may land in
         // the silent part of the last block, even for a single short input.
-        if ((speaker_enabled_ || headphones_) && input_samples < kFrameSamples) {
+        if ((speaker_ || headphones_) && input_samples < kFrameSamples) {
             pad_object_planes(object_frame_, object_frame_.object_count + 1u, padded_planes_);
             object_frame_.pcm_planar.swap(padded_planes_);
             object_frame_.frame_samples = JOC_FRAME_SAMPLES;
@@ -321,8 +323,8 @@ void Stream::compact_core_pcm() {
 
 Status Stream::render_object_frame() {
     auto& frame = object_frame_;
-    if (speaker_enabled_) {
-        const auto rendered = speaker_.render(frame, rendered_pcm_);
+    if (speaker_) {
+        const auto rendered = speaker_->render(frame, rendered_pcm_);
         if (!rendered.ok()) { return rendered; }
         output_.reserve(output_.size() + rendered_pcm_.size());
         for (const double sample : rendered_pcm_) { output_.push_back(static_cast<float>(sample)); }
@@ -451,14 +453,14 @@ Status Stream::flush() {
 }
 
 Status Stream::reset() {
-    if (rebuilder_ == nullptr && !speaker_enabled_ && !headphones_ &&
+    if (rebuilder_ == nullptr && !speaker_ && !headphones_ &&
         config_.input != JOC_STREAM_IN_PCM_OBJECTS16 && config_.input != JOC_STREAM_IN_PCM_LAYOUT) {
         return Status::fail(JOC_ERR_STATE, stage::kRender, "stream is not created");
     }
     reset_state();
     if (headphones_) { return headphones_->reset(); }
-    if (speaker_enabled_) {
-        const auto status = speaker_.reset();
+    if (speaker_) {
+        const auto status = speaker_->reset();
         if (!status.ok()) { return status; }
     }
     if (rebuilder_) {

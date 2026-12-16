@@ -83,7 +83,7 @@ struct BedDistribution {
 };
 
 // Derives the bed routing of one input bed label from the target layout.
-BedDistribution bed_distribution(const ::joc::speaker::LayoutInfo& layout, int label,
+BedDistribution bed_distribution(const ::joc::dolby_equal_power::LayoutInfo& layout, int label,
                                  std::uint32_t mask, bool distribute);
 
 // Returns the Q15 reference position used by the bed fallback path.
@@ -92,10 +92,10 @@ void bed_reference_position(int index, int q15[3]);
 // Returns the bed path compensation gain for one input bed label.  ``mode`` is
 // the trim mode (0 automatic, 1 disabled, 2 explicit) and ``levels`` holds the
 // surround, height and centre levels in dB.
-float bed_compensation(const ::joc::speaker::LayoutInfo& layout, int label, int mode,
+float bed_compensation(const ::joc::dolby_equal_power::LayoutInfo& layout, int label, int mode,
                        bool bypass, const double levels[3]);
 
 // Automatic attenuation of a target layout in dB.
-float bed_attenuation_db(const ::joc::speaker::LayoutInfo& layout);
+float bed_attenuation_db(const ::joc::dolby_equal_power::LayoutInfo& layout);
 
 }  // namespace joc::oamd

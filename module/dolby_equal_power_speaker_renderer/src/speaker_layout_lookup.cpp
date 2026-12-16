@@ -3,10 +3,10 @@
 #include <array>
 #include <cstring>
 
-#include "joc/speaker_renderer.h"
+#include "joc/dolby_equal_power_speaker.h"
 #include "speaker_layouts.h"
 
-namespace joc::speaker {
+namespace joc::dolby_equal_power {
 
 namespace {
 
@@ -68,7 +68,7 @@ void fill(const FrozenLayout& source, LayoutInfo* out) {
 
 }  // namespace
 
-std::span<const Layout> layouts() {
+std::span<const speaker::Layout> layouts() {
     // Bed routing indexes the geometry by speaker ID. The mixer writes
     // interleaved PCM in a different order on the 7.1 and 9.1 families.
     static const auto names = [] {
@@ -84,7 +84,7 @@ std::span<const Layout> layouts() {
         return result;
     }();
     static const auto descriptors = [] {
-        std::array<Layout, kLayoutCount> result{};
+        std::array<speaker::Layout, kLayoutCount> result{};
         for (int index = 0; index < kLayoutCount; ++index) {
             LayoutInfo info;
             fill(kLayouts[index], &info);
@@ -95,7 +95,7 @@ std::span<const Layout> layouts() {
     return descriptors;
 }
 
-const Layout* find_layout(std::string_view name) {
+const speaker::Layout* find_layout(std::string_view name) {
     for (const auto& layout : layouts()) {
         if (name == layout.name) { return &layout; }
     }
@@ -136,4 +136,4 @@ bool layout_by_bitfield(std::uint32_t bitfield, LayoutInfo* out) {
     return false;
 }
 
-}  // namespace joc::speaker
+}  // namespace joc::dolby_equal_power

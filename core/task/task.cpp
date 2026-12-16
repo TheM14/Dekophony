@@ -35,6 +35,7 @@
 #include "wav_writer.h"
 #include "joc/metadata_inspection.h"
 #include "joc/rebuilder.h"
+#include "joc/dolby_equal_power_speaker.h"
 #include "joc/speaker_renderer.h"
 #include "event_bus.h"
 
@@ -814,7 +815,7 @@ Status validate(const joc_task_config& raw, std::vector<joc_validation_issue>* i
         if (cfg.layout.empty()) {
             fail(JOC_ERR_INVALID_CONFIG, "speaker_layout_name",
                  "a speaker layout is required for the speaker operation");
-        } else if (!::joc::speaker::find_layout(cfg.layout)) {
+        } else if (!::joc::dolby_equal_power::find_layout(cfg.layout)) {
             fail(JOC_ERR_LAYOUT_UNSUPPORTED, "speaker_layout_name",
                  "unknown speaker layout: " + cfg.layout);
         }
@@ -976,24 +977,25 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
     }
     const double t_decode = std::chrono::duration<double>(Clock::now() - decode_started).count();
 
-    ::joc::speaker::Renderer speaker;
+    std::unique_ptr<speaker::Renderer> speaker_session;
     std::vector<double> speaker_output;
     bool bed_positions_ready = false;
     const bool speaker_enabled = cfg.operation == JOC_OP_SPEAKER;
     if (speaker_enabled) {
-        ::joc::speaker::Options options;
+        speaker_session = std::make_unique<dolby_equal_power::Renderer>();
+        speaker::Options options;
         options.layout = cfg.layout;
         options.metadata_offset = cfg.speaker_metadata_offset;
         // File tasks can seed the initial controls before the first trim event.
         options.initial_trim = probe_atmos_trim(eac3_path, 64);
-        const auto speaker_status = speaker.open(options);
+        const auto speaker_status = speaker_session->open(options);
         if (!speaker_status.ok()) {
             return finalize_with_error(speaker_status.code(), speaker_status.stage(),
                                        speaker_status.message());
         }
         bus.emit(JOC_EV_RENDERER_INITIALIZED, JOC_STAGE_RENDER, JOC_LOG_INFO,
                  fmt("speaker renderer: %s, %u channels", cfg.layout.c_str(),
-                     speaker.output_channels()));
+                     speaker_session->output_channels()));
     }
 
     std::unique_ptr<binaural::Renderer> headphones;
@@ -1038,7 +1040,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
     std::uint32_t wav_channels = 0;
     bool wav_output = speaker_enabled || binaural_enabled;
     if (wav_output) {
-        wav_channels = binaural_enabled ? 2u : speaker.output_channels();
+        wav_channels = binaural_enabled ? 2u : speaker_session->output_channels();
         const Status status = spool.open(cfg.output_path + ".spool.f32", wav_channels,
                                          binaural_enabled, cfg.tail_threshold);
         if (!status.ok()) {
@@ -1240,7 +1242,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
             // Master files carry the original planes and have no rendering stage.
             const auto dsp_started = Clock::now();
             if (speaker_enabled) {
-                const Status stepped = speaker.render(audio, speaker_output);
+                const Status stepped = speaker_session->render(audio, speaker_output);
                 if (!stepped.ok()) {
                     failures.record(frame.index, StageRank::kDsp, stepped.code(), "render",
                                     "frame " + std::to_string(frame.index) + ": " + stepped.message());

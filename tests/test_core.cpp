@@ -23,7 +23,7 @@
 #include "rosella_model.h"
 #include "bitstream/joc_huffman_tables.h"
 #include "bitstream/joc_parser.h"
-#include "joc/speaker_renderer.h"
+#include "joc/dolby_equal_power_speaker.h"
 #include "joc_core.h"
 #include "foundation/mini_json.h"
 #include "foundation/sha256.h"
@@ -45,6 +45,7 @@ namespace {
 
 namespace adm = joc::atmos::adm;
 namespace atmos = joc::atmos;
+namespace equal_power = joc::dolby_equal_power;
 
 int g_failures = 0;
 int g_checks = 0;
@@ -86,7 +87,7 @@ ejoc_speaker_controls speaker_controls(std::uint32_t warp, std::uint32_t trim_mo
 // Gain vector of one object, in standard output-channel order.  The object sits
 // at (u, v, z) Q15 and contributes a single unit sample so the value read back
 // from sample 0 is the target gain.
-std::vector<double> speaker_gains(const joc::speaker::LayoutInfo& layout,
+std::vector<double> speaker_gains(const equal_power::LayoutInfo& layout,
                                   const ejoc_speaker_controls& controls, std::uint16_t u,
                                   std::uint16_t v, std::uint16_t z,
                                   bool bypass_object = false) {
@@ -453,48 +454,48 @@ void test_oamd_trim_parse() {
 }
 
 void test_speaker_trim_parameters() {
-    joc::speaker::LayoutInfo layout51{};
-    joc::speaker::LayoutInfo layout71{};
-    joc::speaker::LayoutInfo layout40{};
-    joc::speaker::LayoutInfo layout20{};
-    joc::speaker::LayoutInfo layout512{};
-    joc::speaker::LayoutInfo layout514{};
-    joc::speaker::LayoutInfo layout714{};
-    CHECK(joc::speaker::layout_by_name("5.1", &layout51));
-    CHECK(joc::speaker::layout_by_name("7.1", &layout71));
-    CHECK(joc::speaker::layout_by_name("4.0", &layout40));
-    CHECK(joc::speaker::layout_by_name("2.0", &layout20));
-    CHECK(joc::speaker::layout_by_name("5.1.2", &layout512));
-    CHECK(joc::speaker::layout_by_name("5.1.4", &layout514));
-    CHECK(joc::speaker::layout_by_name("7.1.4", &layout714));
-    CHECK(joc::speaker::trim_config_index(layout20) == 0);
-    CHECK(joc::speaker::trim_config_index(layout40) == 1);
-    CHECK(joc::speaker::trim_config_index(layout51) == 1);
-    CHECK(joc::speaker::trim_config_index(layout71) == 2);
-    CHECK(joc::speaker::trim_config_index(layout512) == 4);
-    CHECK(joc::speaker::trim_config_index(layout514) == 7);
+    equal_power::LayoutInfo layout51{};
+    equal_power::LayoutInfo layout71{};
+    equal_power::LayoutInfo layout40{};
+    equal_power::LayoutInfo layout20{};
+    equal_power::LayoutInfo layout512{};
+    equal_power::LayoutInfo layout514{};
+    equal_power::LayoutInfo layout714{};
+    CHECK(equal_power::layout_by_name("5.1", &layout51));
+    CHECK(equal_power::layout_by_name("7.1", &layout71));
+    CHECK(equal_power::layout_by_name("4.0", &layout40));
+    CHECK(equal_power::layout_by_name("2.0", &layout20));
+    CHECK(equal_power::layout_by_name("5.1.2", &layout512));
+    CHECK(equal_power::layout_by_name("5.1.4", &layout514));
+    CHECK(equal_power::layout_by_name("7.1.4", &layout714));
+    CHECK(equal_power::trim_config_index(layout20) == 0);
+    CHECK(equal_power::trim_config_index(layout40) == 1);
+    CHECK(equal_power::trim_config_index(layout51) == 1);
+    CHECK(equal_power::trim_config_index(layout71) == 2);
+    CHECK(equal_power::trim_config_index(layout512) == 4);
+    CHECK(equal_power::trim_config_index(layout514) == 7);
 
     ejoc_speaker_controls controls{};
-    CHECK(joc::speaker::parameters_from_oamd(nullptr, layout51, &controls).ok());
+    CHECK(equal_power::parameters_from_oamd(nullptr, layout51, &controls).ok());
     CHECK(controls.warp_mode == 0);
     CHECK(controls.trim_mode == EJOC_SPEAKER_TRIM_AUTOMATIC);
-    CHECK(joc::speaker::parameters_from_oamd(nullptr, layout714, &controls).ok());
+    CHECK(equal_power::parameters_from_oamd(nullptr, layout714, &controls).ok());
     CHECK(controls.trim_mode == EJOC_SPEAKER_TRIM_DISABLED);
 
     joc::oamd::OamdTrim trim{};
     trim.warp_mode = 1;
     trim.global_trim_mode = 1;
-    CHECK(joc::speaker::parameters_from_oamd(&trim, layout51, &controls).ok());
+    CHECK(equal_power::parameters_from_oamd(&trim, layout51, &controls).ok());
     CHECK(controls.warp_mode == 1);
     CHECK(controls.trim_mode == EJOC_SPEAKER_TRIM_DISABLED);
 
     trim = joc::oamd::OamdTrim{};
     trim.global_trim_mode = 2;
     trim.configs[1].kind = joc::oamd::TrimConfigKind::kDefault;
-    CHECK(joc::speaker::parameters_from_oamd(&trim, layout51, &controls).ok());
+    CHECK(equal_power::parameters_from_oamd(&trim, layout51, &controls).ok());
     CHECK(controls.trim_mode == EJOC_SPEAKER_TRIM_AUTOMATIC);
     trim.configs[1].kind = joc::oamd::TrimConfigKind::kDisabled;
-    CHECK(joc::speaker::parameters_from_oamd(&trim, layout51, &controls).ok());
+    CHECK(equal_power::parameters_from_oamd(&trim, layout51, &controls).ok());
     CHECK(controls.trim_mode == EJOC_SPEAKER_TRIM_DISABLED);
 
     trim.configs[1].kind = joc::oamd::TrimConfigKind::kExplicit;
@@ -504,7 +505,7 @@ void test_speaker_trim_parameters() {
     trim.configs[1].balance_listener = -0.5;
     trim.configs[1].balance_overhead = 0.25;
     trim.disable_per_object[1] = true;
-    CHECK(joc::speaker::parameters_from_oamd(&trim, layout51, &controls).ok());
+    CHECK(equal_power::parameters_from_oamd(&trim, layout51, &controls).ok());
     CHECK(controls.trim_mode == EJOC_SPEAKER_TRIM_EXPLICIT);
     CHECK(controls.centre_db == 1.5);
     CHECK(controls.surround_db == 0.0);
@@ -515,41 +516,41 @@ void test_speaker_trim_parameters() {
     CHECK(controls.trim_bypass[2] == 0);
 
     trim.configs[1].balance_listener = 1.5;
-    CHECK(!joc::speaker::parameters_from_oamd(&trim, layout51, &controls).ok());
+    CHECK(!equal_power::parameters_from_oamd(&trim, layout51, &controls).ok());
     trim.configs[1].balance_listener = -0.5;
     trim.configs[1].centre = std::numeric_limits<double>::quiet_NaN();
-    CHECK(!joc::speaker::parameters_from_oamd(&trim, layout51, &controls).ok());
+    CHECK(!equal_power::parameters_from_oamd(&trim, layout51, &controls).ok());
     trim.configs[1].centre = 1.5;
 
     trim.warp_mode = 2;
-    CHECK(joc::speaker::parameters_from_oamd(&trim, layout51, &controls).ok());
+    CHECK(equal_power::parameters_from_oamd(&trim, layout51, &controls).ok());
     CHECK(controls.warp_mode == 2);
     trim.warp_mode = 3;
-    CHECK(joc::speaker::parameters_from_oamd(&trim, layout714, &controls).ok());
+    CHECK(equal_power::parameters_from_oamd(&trim, layout714, &controls).ok());
     CHECK(controls.warp_mode == 3);
     CHECK(controls.trim_mode == EJOC_SPEAKER_TRIM_DISABLED);
     trim.warp_mode = 4;
-    CHECK(joc::speaker::parameters_from_oamd(&trim, layout51, &controls).code() ==
+    CHECK(equal_power::parameters_from_oamd(&trim, layout51, &controls).code() ==
           JOC_ERR_INVALID_ARGUMENT);
     trim.warp_mode = 0;
     trim.global_trim_mode = 3;
-    CHECK(!joc::speaker::parameters_from_oamd(&trim, layout51, &controls).ok());
+    CHECK(!equal_power::parameters_from_oamd(&trim, layout51, &controls).ok());
     // A layout without trim semantics settles on disabled before the reserved
     // global mode is looked at.
-    CHECK(joc::speaker::parameters_from_oamd(&trim, layout714, &controls).ok());
+    CHECK(equal_power::parameters_from_oamd(&trim, layout714, &controls).ok());
     CHECK(controls.trim_mode == EJOC_SPEAKER_TRIM_DISABLED);
 }
 
 void test_speaker_warp_and_trim() {
-    joc::speaker::LayoutInfo layout51{};
-    joc::speaker::LayoutInfo layout514{};
-    CHECK(joc::speaker::layout_by_name("5.1", &layout51));
-    CHECK(joc::speaker::layout_by_name("5.1.4", &layout514));
+    equal_power::LayoutInfo layout51{};
+    equal_power::LayoutInfo layout514{};
+    CHECK(equal_power::layout_by_name("5.1", &layout51));
+    CHECK(equal_power::layout_by_name("5.1.4", &layout514));
 
     ejoc_speaker_controls automatic51{};
-    CHECK(joc::speaker::parameters_from_oamd(nullptr, layout51, &automatic51).ok());
+    CHECK(equal_power::parameters_from_oamd(nullptr, layout51, &automatic51).ok());
     ejoc_speaker_controls automatic514{};
-    CHECK(joc::speaker::parameters_from_oamd(nullptr, layout514, &automatic514).ok());
+    CHECK(equal_power::parameters_from_oamd(nullptr, layout514, &automatic514).ok());
 
     // Warp 0 leaves the floor Y alone; warp 1 doubles it before the clamp.
     const std::vector<double> warp0 = {0.9126902722074105, 0, 0, 0, 0.18155106823708969, 0};
@@ -629,21 +630,21 @@ void test_speaker_warp_and_trim() {
 // Warp 2/3 render the 5.1-family and 4.0 layouts through an expanded surround
 // layout and fold the rear pair back; calibration stays on the target layout.
 void test_speaker_surround_fold() {
-    joc::speaker::LayoutInfo layout20{};
-    joc::speaker::LayoutInfo layout40{};
-    joc::speaker::LayoutInfo layout51{};
-    joc::speaker::LayoutInfo layout512{};
-    joc::speaker::LayoutInfo layout514{};
-    joc::speaker::LayoutInfo layout71{};
-    CHECK(joc::speaker::layout_by_name("2.0", &layout20));
-    CHECK(joc::speaker::layout_by_name("4.0", &layout40));
-    CHECK(joc::speaker::layout_by_name("5.1", &layout51));
-    CHECK(joc::speaker::layout_by_name("5.1.2", &layout512));
-    CHECK(joc::speaker::layout_by_name("5.1.4", &layout514));
-    CHECK(joc::speaker::layout_by_name("7.1", &layout71));
+    equal_power::LayoutInfo layout20{};
+    equal_power::LayoutInfo layout40{};
+    equal_power::LayoutInfo layout51{};
+    equal_power::LayoutInfo layout512{};
+    equal_power::LayoutInfo layout514{};
+    equal_power::LayoutInfo layout71{};
+    CHECK(equal_power::layout_by_name("2.0", &layout20));
+    CHECK(equal_power::layout_by_name("4.0", &layout40));
+    CHECK(equal_power::layout_by_name("5.1", &layout51));
+    CHECK(equal_power::layout_by_name("5.1.2", &layout512));
+    CHECK(equal_power::layout_by_name("5.1.4", &layout514));
+    CHECK(equal_power::layout_by_name("7.1", &layout71));
 
     ejoc_speaker_controls pl2x{};
-    CHECK(joc::speaker::parameters_from_oamd(nullptr, layout51, &pl2x).ok());
+    CHECK(equal_power::parameters_from_oamd(nullptr, layout51, &pl2x).ok());
     pl2x.warp_mode = 2;
     ejoc_speaker_controls loro = pl2x;
     loro.warp_mode = 3;
@@ -697,13 +698,13 @@ void test_speaker_surround_fold() {
 
     // Layouts with both surround pairs, or none, render directly.
     ejoc_speaker_controls direct71{};
-    CHECK(joc::speaker::parameters_from_oamd(nullptr, layout71, &direct71).ok());
+    CHECK(equal_power::parameters_from_oamd(nullptr, layout71, &direct71).ok());
     ejoc_speaker_controls pl2x71 = direct71;
     pl2x71.warp_mode = 2;
     check_gains(speaker_gains(layout71, pl2x71, 0, 24576, 0),
                 speaker_gains(layout71, direct71, 0, 24576, 0));
     ejoc_speaker_controls direct20{};
-    CHECK(joc::speaker::parameters_from_oamd(nullptr, layout20, &direct20).ok());
+    CHECK(equal_power::parameters_from_oamd(nullptr, layout20, &direct20).ok());
     ejoc_speaker_controls pl2x20 = direct20;
     pl2x20.warp_mode = 2;
     check_gains(speaker_gains(layout20, pl2x20, 0, 24576, 0),
@@ -738,7 +739,7 @@ void test_speaker_surround_fold() {
 
 // Each scene can update the programme trim. Other scenes keep the previous controls.
 void test_speaker_frame_trim_events() {
-    joc::speaker::Renderer renderer;
+    equal_power::Renderer renderer;
     joc::speaker::Options options;
     options.layout = "5.1";
     options.metadata_offset = 1473;
