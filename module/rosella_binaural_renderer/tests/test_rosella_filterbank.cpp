@@ -5,9 +5,9 @@
 #include <memory>
 #include <vector>
 
-#include "rosella_binaural_renderer/public_filterbank.h"
-#include "rosella_binaural_renderer/rosella_bank.h"
-#include "rosella_binaural_renderer/rosella_filterbank.h"
+#include "public_filterbank.h"
+#include "rosella_bank.h"
+#include "rosella_filterbank.h"
 #include "rosella_filterbank_vectors.h"
 
 namespace {

@@ -1,4 +1,4 @@
-#include "rosella_binaural_renderer/position_timeline.h"
+#include "position_timeline.h"
 
 #include <algorithm>
 #include <cstring>

@@ -1,6 +1,6 @@
 # Rosella Binaural Renderer 的数学模型
 
-[模块与构建](../src/rosella_binaural_renderer/README.md) · [调用约定](rosella-binaural.md) · [公共对象音频](object-audio.md)
+[模块与构建](../README.md) · [调用约定](rosella-binaural.md) · [公共对象音频](../../../docs/object-audio.md)
 
 把同一段干声送到两只耳机，听者很难据此判断声源在左前方还是右后方。真实声源到两耳的路径长短不同，头部和耳廓还会改变各个频率的振幅与相位。房间里的反射声又比直达声更晚到达。双耳渲染要把这些线索写进两条耳机波形。
 
@@ -59,7 +59,7 @@ Rosella 把频率划成若干带，对各带使用模型给定的复增益。方
 
 ### 2.1　位置与声明的对应
 
-按 [对象顺序](object-audio.md) 跳过 LFE 和 LFE2 的声明，剩余第 $c-1$ 项对应平面 $c$。只读实际存在的 PCM。纯 Bed 节目按[声道位置表](../src/foundation/bed_channels.h)取固定坐标。动态对象的每个有效块给出整数 $q_x,q_y,q_z$。禁用高度时取 $q_z^+=0$，否则取 $q_z^+=\max(q_z,0)$。设 $\operatorname{rne}$ 为就近取整，恰在中点时取偶数。对合法输入，当前实现把水平坐标还原到 62 个间隔，高度还原到 15 个间隔，
+按 [对象顺序](../../../docs/object-audio.md) 跳过 LFE 和 LFE2 的声明，剩余第 $c-1$ 项对应平面 $c$。只读实际存在的 PCM。纯 Bed 节目按[声道位置表](../../../src/foundation/bed_channels.h)取固定坐标。动态对象的每个有效块给出整数 $q_x,q_y,q_z$。禁用高度时取 $q_z^+=0$，否则取 $q_z^+=\max(q_z,0)$。设 $\operatorname{rne}$ 为就近取整，恰在中点时取偶数。对合法输入，当前实现把水平坐标还原到 62 个间隔，高度还原到 15 个间隔，
 
 $$
 X=2\frac{\operatorname{rne}(62q_x/32767)}{62}-1,\qquad
@@ -359,7 +359,7 @@ $$
 
 当 $r=0$ 时只剩中心项。当 $r\ge r_{\min}$ 时中心项消失。这两个系数的数值来自既有实现，尚不能由归一化公式精确推出。
 
-**LFE** 单独处理。$s_0=0$，两耳增益相同。前 16 个混合带使用 [`kSpecialLfeLowBits`](../src/rosella_binaural_renderer/rosella_renderer.cpp) 按 IEEE 754 float32 位形解释的 16 个实系数，$h=16,\ldots,76$ 全为零。这里的 16 指混合带数量。各带系数包含符号和幅度差异，不能代换成某个频率以下全通的矩形低通。
+**LFE** 单独处理。$s_0=0$，两耳增益相同。前 16 个混合带使用 [`kSpecialLfeLowBits`](../src/rosella_renderer.cpp) 按 IEEE 754 float32 位形解释的 16 个实系数，$h=16,\ldots,76$ 全为零。这里的 16 指混合带数量。各带系数包含符号和幅度差异，不能代换成某个频率以下全通的矩形低通。
 
 ## 7　两耳直达声和房间卷积
 
@@ -483,4 +483,4 @@ $$
 
 - [滤波器组测试](../tests/test_rosella_filterbank.cpp)独立核对分析、混合、折叠、合成、分段处理、复位和冲激延迟。[既有验证记录](rosella_filterbank.en.md)说明两套表的来源和测量范围。
 - [公开接口测试](../tests/test_rosella_binaural.cpp)在提供模型时，分别让两套滤波器组处理 19 个对象中最后一条的脉冲，并比较 1601 点一次传入与分为 111 和 1490 点传入的输出。另有单独 LFE 以及结束和复位检查。
-- [分析与合成表](../src/rosella_binaural_renderer/kernel_tables.cpp)、[Captured 原型与旋转](../src/rosella_binaural_renderer/rosella_filterbank_tables.h)随库提供。[模型解析](../src/rosella_binaural_renderer/rosella_model.cpp)和[方向场及房间运算](../src/rosella_binaural_renderer/rosella_renderer.cpp)使用调用者提供的个性化数据。更换该数据会改变结果。以上验证检查实现和时间约定，没有据此断言某组 HRTF 适合所有听者。
+- [分析与合成表](../src/kernel_tables.cpp)、[Captured 原型与旋转](../src/rosella_filterbank_tables.h)随库提供。[模型解析](../src/rosella_model.cpp)和[方向场及房间运算](../src/rosella_renderer.cpp)使用调用者提供的个性化数据。更换该数据会改变结果。以上验证检查实现和时间约定，没有据此断言某组 HRTF 适合所有听者。

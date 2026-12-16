@@ -1,10 +1,10 @@
 # 双耳渲染接口与 Rosella 实现
 
-[模块 README](../src/rosella_binaural_renderer/README.md) · [对象帧定义](object-audio.md) · [数学模型](rosella-binaural-math.md)
+[模块 README](../README.md) · [对象帧定义](../../../docs/object-audio.md) · [数学模型](rosella-binaural-math.md)
 
 ## 1　可替换的边界
 
-[`joc::binaural::Renderer`](../include/joc/binaural_renderer.h) 是 C++20 接口。一个实例按时间顺序处理一个节目。上层持有 `std::unique_ptr<Renderer>`。对象提供者和双耳消费者只共享 `audio::ObjectAudioFrame`，不需要转成 E-AC-3、元数据字节串、固定 16 路文件或扬声器输出。
+[`joc::binaural::Renderer`](../../../include/joc/binaural_renderer.h) 是 C++20 接口。一个实例按时间顺序处理一个节目。上层持有 `std::unique_ptr<Renderer>`。对象提供者和双耳消费者只共享 `audio::ObjectAudioFrame`，不需要转成 E-AC-3、元数据字节串、固定 16 路文件或扬声器输出。
 
 | 调用 | 成功后的约定 |
 | --- | --- |
@@ -27,7 +27,7 @@
 
 ## 3　创建 Rosella
 
-调用 [`joc::rosella::create(options, renderer, summary)`](../include/joc/rosella_binaural.h)。成功时替换输出指针，模型归新实例所有。可选的 `std::string* summary` 接收模型摘要。创建失败保留已有指针。接口返回 [`joc::Status`](../include/joc/status.h)，用 `ok()` 判断，失败时读取 `code()`、`stage()` 和 `message()`。
+调用 [`joc::rosella::create(options, renderer, summary)`](../include/joc/rosella_binaural.h)。成功时替换输出指针，模型归新实例所有。可选的 `std::string* summary` 接收模型摘要。创建失败保留已有指针。接口返回 [`joc::Status`](../../../include/joc/status.h)，用 `ok()` 判断，失败时读取 `code()`、`stage()` 和 `message()`。
 
 | `Options` 字段 | 取值与默认值 |
 | --- | --- |
@@ -51,4 +51,4 @@ Rosella 按 98304 点一批运行。比如每次传入 1536 点，前 63 次可�
 
 文件任务将输出转换为 float32 后按尾部阈值决定写盘长度，默认阈值 $10^{-8}$。C 流先按原约定将多声道 PCM 的短末帧补到 1536 点，`samples_in` 只计实际输入。`joc_stream_flush` 排空剩余数据，`joc_stream_pull` 按容量读出交错 float32。C 配置中的零值使用宿主默认值，包括 Mid、Public 及 5 秒尾声。C++ 工厂的枚举须使用上表中的有效值。
 
-[独立调用示例](../src/rosella_binaural_renderer/README.md) · [文件和 C 流入口](binaural.md) · [回归测试](../tests/test_rosella_binaural.cpp)
+[独立调用示例](../README.md) · [文件和 C 流入口](binaural.md) · [回归测试](../tests/test_rosella_binaural.cpp)

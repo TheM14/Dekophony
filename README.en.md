@@ -1,6 +1,6 @@
 # JustOneCacophony — C++ Core
 
-[中文](README.md) · [Mathematics](docs/math.en.md) · [Dolby Atmos Master Exporter](src/atmos_master_exporter/README.md) · [Rosella Binaural Renderer](docs/binaural.en.md) · [SIMD dispatch](docs/simd.en.md)
+[中文](README.md) · [Mathematics](docs/math.en.md) · [Dolby Atmos Master Exporter](src/atmos_master_exporter/README.md) · [Rosella Binaural Renderer](module/rosella_binaural_renderer/docs/binaural.en.md) · [SIMD dispatch](module/rosella_binaural_renderer/docs/simd.en.md)
 
 The C++ implementation of JustOneCacophony: an execution core for E-AC-3 JOC
 bitstream parsing, object reconstruction and rendering. It extracts EMDF, ID14 JOC
@@ -28,7 +28,7 @@ byte-exact acceptance, so fast-math is never enabled: `/fp:precise` on MSVC,
 
 The heaviest binaural loops are **runtime-dispatched**: one binary carries several
 ISA variants and picks the widest one at startup from CPUID/XGETBV, with the output
-byte-identical either way (see [SIMD dispatch](docs/simd.en.md)). `JOC_ENABLE_AVX2` /
+byte-identical either way (see [SIMD dispatch](module/rosella_binaural_renderer/docs/simd.en.md)). `JOC_ENABLE_AVX2` /
 `JOC_ENABLE_AVX512` are both ON by default. To build only the baseline kernels, run
 
 ```powershell
@@ -109,7 +109,7 @@ defaults. A run always writes `<output>.report.json` (`--report-json` overrides 
 path: `1` (default) is the public 13-tap / 6-slot bank, `2` is the captured 11-tap /
 3-slot bank. Their latencies are 961 and 448 samples, and each keeps its own
 coefficients, history and flush capacity. See
-[Rosella filterbank](docs/rosella_filterbank.en.md).
+[Rosella filterbank](module/rosella_binaural_renderer/docs/rosella_filterbank.en.md).
 
 **Differences from the reference:** `--backend python` and the metadata sidecars
 (`--metadata-dir`, `--metadata-cache`, `--metadata-backend sidecar`) are unavailable
@@ -167,7 +167,7 @@ for successive blocks. Both export the same 15 full-range object slots.
 
 The [E-AC-3 Decoder](module/eac3_decoder/README.md) and [JOC Rebuilder](module/joc_rebuilder/README.md) can be built independently with C++20. The current decoder wraps the FFmpeg command line. The rebuilder accepts in-memory PCM and returns [object audio frames](docs/object-audio.md). The [reconstruction guide](module/joc_rebuilder/docs/joc-rebuilder-math.md) explains the math in Chinese.
 
-The standalone [Rosella Binaural Renderer](src/rosella_binaural_renderer/README.md) accepts the same object frames and returns interleaved stereo. See the [interface](docs/rosella-binaural.md) and [mathematics](docs/rosella-binaural-math.md) in Chinese.
+The standalone [Rosella Binaural Renderer](module/rosella_binaural_renderer/README.md) accepts the same object frames and returns interleaved stereo. See the [interface](module/rosella_binaural_renderer/docs/rosella-binaural.md) and [mathematics](module/rosella_binaural_renderer/docs/rosella-binaural-math.md) in Chinese.
 
 The standalone [Multichannel PCM Source](module/multichannel_pcm/README.md) maps 2.0, 5.1 and 7.1 PCM to the same object audio frames. Each full-range channel becomes a fixed-position object. LFE stays on its own plane. Select `JOC_STREAM_IN_PCM_LAYOUT` for speaker or binaural rendering through the C streaming API. See the [layout and buffering rules](module/multichannel_pcm/docs/multichannel-pcm.md).
 

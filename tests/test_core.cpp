@@ -19,8 +19,8 @@
 #include "foundation/bit_reader.h"
 #include "foundation/fs_utf8.h"
 #include "foundation/geometry.h"
-#include "rosella_binaural_renderer/kernel_tables.h"
-#include "rosella_binaural_renderer/rosella_model.h"
+#include "kernel_tables.h"
+#include "rosella_model.h"
 #include "bitstream/joc_huffman_tables.h"
 #include "bitstream/joc_parser.h"
 #include "joc/speaker_renderer.h"
@@ -39,7 +39,7 @@
 #include "speaker_trim.h"
 #include "stream/stream.h"
 #include "task/task.h"
-#include "rosella_binaural_renderer/position_timeline.h"
+#include "position_timeline.h"
 
 namespace {
 

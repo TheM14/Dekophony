@@ -12,9 +12,9 @@
 #include <vector>
 
 #include "fft.h"
-#include "rosella_binaural_renderer/rosella_bank.h"
-#include "rosella_binaural_renderer/rosella_model.h"
-#include "rosella_binaural_renderer/position_timeline.h"
+#include "rosella_bank.h"
+#include "rosella_model.h"
+#include "position_timeline.h"
 
 namespace joc::hrtf {
 

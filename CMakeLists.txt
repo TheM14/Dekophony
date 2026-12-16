@@ -82,7 +82,7 @@ add_subdirectory(module/oamd)
 add_subdirectory(module/joc_rebuilder)
 add_subdirectory(module/multichannel_pcm)
 add_subdirectory(module/speaker)
-add_subdirectory(src/rosella_binaural_renderer)
+add_subdirectory(module/rosella_binaural_renderer)
 add_subdirectory(src/atmos_master_exporter)
 
 set(JOC_INTERNAL_SOURCES
@@ -183,6 +183,7 @@ if(JOC_BUILD_TESTS)
         module/eac3_decoder/src
         module/joc_rebuilder/src
         module/speaker/src
+        module/rosella_binaural_renderer/src
         module/emdf/include module/oamd/include)
     add_test(NAME core COMMAND joc_tests)
     # The public headers must stay valid C and C++: these targets exist to prove it.
@@ -226,7 +227,7 @@ target_sources(joc_core PRIVATE
     include/eac3joc_core.h
     module/speaker/include/joc/speaker_renderer.h
     include/joc/binaural_renderer.h
-    include/joc/rosella_binaural.h
+    module/rosella_binaural_renderer/include/joc/rosella_binaural.h
 )
 
 install(TARGETS joc_core joc_cli

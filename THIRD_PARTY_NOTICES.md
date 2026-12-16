@@ -1,6 +1,6 @@
 # Third-party notices / 第三方通知
 
-本文件记录 64-QMF / 77-hybrid 滤波器组表（`src/rosella_binaural_renderer/kernel_tables.cpp`、
+本文件记录 64-QMF / 77-hybrid 滤波器组表（`module/rosella_binaural_renderer/src/kernel_tables.cpp`、
 `module/joc_rebuilder/src/qmf_tables.h`）与 JOC Huffman 表（`module/joc_rebuilder/src/bitstream/joc_huffman_tables.h`）
 的公开标准来源，以及 HRTF 数据与专利的边界说明。
 
@@ -50,7 +50,7 @@ Table E2.5 / `chanmap` 定义，位置命名沿用 ETSI TS 103 420 的 JOC 名�
 
 用户自行提供 `.personalized_headphone` 个性化模型。本仓库不分发听者的 HRTF 或房间参数。
 上述公开原型说明对应 Public 滤波器组。Captured 滤波器组的原型、旋转和混合系数来源及
-验证范围见[滤波器组说明](docs/rosella_filterbank.en.md)。
+验证范围见[滤波器组说明](module/rosella_binaural_renderer/docs/rosella_filterbank.en.md)。
 
 ## 专利说明
 

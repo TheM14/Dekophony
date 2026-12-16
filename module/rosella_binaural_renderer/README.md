@@ -1,13 +1,13 @@
 # Rosella Binaural Renderer
 
-Rosella 将 [`ObjectAudioFrame`](../../docs/object-audio.md) 渲染为 48 kHz 左右耳交错的双精度 PCM。它直接读取对象位置、LFE 和听者的 `.personalized_headphone` 模型，提供 Near、Mid、Far 三档距离及两套滤波器组。输入可以来自 JOC、[多声道 PCM](../../module/multichannel_pcm/README.md)或调用者自己构造的对象帧。
+Rosella 将 [`ObjectAudioFrame`](../../docs/object-audio.md) 渲染为 48 kHz 左右耳交错的双精度 PCM。它直接读取对象位置、LFE 和听者的 `.personalized_headphone` 模型，提供 Near、Mid、Far 三档距离及两套滤波器组。输入可以来自 JOC、[多声道 PCM](../multichannel_pcm/README.md)或调用者自己构造的对象帧。
 
 ## 独立构建
 
-需要 CMake 3.20 以上和 C++20 编译器。从仓库根目录运行以下命令。FFT、分析与合成系数及 [SIMD 运行时派发](../../docs/simd.md) 均由本组件维护。构建和基础测试无需声学资源、FFmpeg、JOC 解码器或扬声器渲染器。
+需要 CMake 3.20 以上和 C++20 编译器。从仓库根目录运行以下命令。FFT、分析与合成系数及 [SIMD 运行时派发](docs/simd.md) 均由本组件维护。构建和基础测试无需声学资源、FFmpeg、JOC 解码器或扬声器渲染器。
 
 ```sh
-cmake -S src/rosella_binaural_renderer -B build/rosella -DCMAKE_BUILD_TYPE=Release
+cmake -S module/rosella_binaural_renderer -B build/rosella -DCMAKE_BUILD_TYPE=Release
 cmake --build build/rosella --config Release
 ctest --test-dir build/rosella -C Release --output-on-failure
 ```
@@ -38,6 +38,6 @@ joc::Status render_one(const std::string& path, const joc::audio::ObjectAudioFra
 }
 ```
 
-短节目可能在 `finish` 才收到第一对采样。调用者可以实现 [`joc::binaural::Renderer`](../../include/joc/binaural_renderer.h)，在上层组装处换用自己的创建函数和资源。Rosella 的模型与参数只出现在[专属工厂](../../include/joc/rosella_binaural.h)中。
+短节目可能在 `finish` 才收到第一对采样。调用者可以实现 [`joc::binaural::Renderer`](../../include/joc/binaural_renderer.h)，在上层组装处换用自己的创建函数和资源。Rosella 的模型与参数只出现在[专属工厂](include/joc/rosella_binaural.h)中。
 
-[接口、资源与错误处理](../../docs/rosella-binaural.md) · [数学模型与时序推导](../../docs/rosella-binaural-math.md) · [独立示例和测试](../../tests/test_rosella_binaural.cpp)
+[接口、资源与错误处理](docs/rosella-binaural.md) · [数学模型与时序推导](docs/rosella-binaural-math.md) · [独立示例和测试](tests/test_rosella_binaural.cpp)

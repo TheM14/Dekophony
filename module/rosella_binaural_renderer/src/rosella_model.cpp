@@ -1,4 +1,4 @@
-#include "rosella_binaural_renderer/rosella_model.h"
+#include "rosella_model.h"
 
 #include <algorithm>
 #include <cmath>

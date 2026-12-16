@@ -1,8 +1,8 @@
-#include "rosella_binaural_renderer/rosella_bank.h"
+#include "rosella_bank.h"
 
 #include <utility>
 
-#include "rosella_binaural_renderer/rosella_filterbank.h"
+#include "rosella_filterbank.h"
 
 namespace joc::hrtf {
 namespace {

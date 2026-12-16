@@ -2,7 +2,7 @@
 
 The Rosella renderer runs one of two 64-band QMF / 77-band hybrid filterbanks.
 The default Public bank and the Captured bank are built into the
-[standalone renderer](../src/rosella_binaural_renderer/README.md).
+[standalone renderer](../README.md).
 
 ## Which bank runs
 

@@ -1,6 +1,6 @@
 # JustOneCacophony — C++ Core
 
-[English](README.en.md) · [数学说明](docs/math.md) · [Dolby Atmos Master Exporter](src/atmos_master_exporter/README.md) · [Rosella Binaural Renderer](docs/binaural.md) · [SIMD 派发](docs/simd.md)
+[English](README.en.md) · [数学说明](docs/math.md) · [Dolby Atmos Master Exporter](src/atmos_master_exporter/README.md) · [Rosella Binaural Renderer](module/rosella_binaural_renderer/docs/binaural.md) · [SIMD 派发](module/rosella_binaural_renderer/docs/simd.md)
 
 JustOneCacophony 的 C++ 实现：E-AC-3 JOC 码流解析、对象重建与渲染的执行内核。它从 E-AC-3
 同步帧中提取 EMDF、ID14 JOC 参数与 ID11 OAMD 元数据，结合 FFmpeg 解码出的核心 PCM（N=5 或 7）
@@ -23,7 +23,7 @@ Windows（MSVC / VS 2022，静态 CRT）、Linux 与 macOS 由 `.github/workflow
 `/fp:precise`，其他编译器用 `-fno-fast-math`。
 
 最重的双耳循环由**运行时派发**：同一份二进制里装多套 ISA 代码，启动时按 CPUID/XGETBV 选最宽
-的一套，输出逐字节不变（见 [SIMD 与运行时派发](docs/simd.md)）。`JOC_ENABLE_AVX2` /
+的一套，输出逐字节不变（见 [SIMD 与运行时派发](module/rosella_binaural_renderer/docs/simd.md)）。`JOC_ENABLE_AVX2` /
 `JOC_ENABLE_AVX512` 默认均为 ON，控制编译时包含的指令集。以下命令只构建基线版本。
 
 ```powershell
@@ -91,7 +91,7 @@ joc_cli input.eac3 --metadata-only --print-metadata summary   # 只解析并打�
 
 `--rosella-filterbank 1|2` 选择 Rosella 个性化模型使用的滤波器组：`1`（默认）是 13 taps /
 6 slots 的公开滤波器组，`2` 是 11 taps / 3 slots 的捕获版。两者延迟分别为 961 / 448 samples，
-系数、历史缓冲与排空长度各自独立。详见 [Rosella 滤波器组](docs/rosella_filterbank.en.md)。
+系数、历史缓冲与排空长度各自独立。详见 [Rosella 滤波器组](module/rosella_binaural_renderer/docs/rosella_filterbank.en.md)。
 
 **与上游参数的差异**：`--backend python` 与 metadata sidecar（`--metadata-dir`/
 `--metadata-cache`/`--metadata-backend sidecar`）在本构建中不可用，给出时立刻报错并说明原因，
@@ -141,7 +141,7 @@ PLIIx（同侧和对侧）或 Standard（Lo/Ro，仅同侧）下混。校准参�
 
 C++20 可单独构建 [E-AC-3 Decoder](module/eac3_decoder/README.md) 和 [JOC Rebuilder](module/joc_rebuilder/README.md)。前者目前封装 FFmpeg 命令行，后者通过内存接收基础 PCM，输出[对象音频帧](docs/object-audio.md)。[重建数学](module/joc_rebuilder/docs/joc-rebuilder-math.md)给出帧和子带定义、逐项公式、频带分配表和从输入到输出的算例。
 
-独立的 [Rosella Binaural Renderer](src/rosella_binaural_renderer/README.md) 通过[双耳渲染接口](docs/rosella-binaural.md)接收对象帧，输出左右耳交错 PCM。详见[双耳数学模型](docs/rosella-binaural-math.md)。
+独立的 [Rosella Binaural Renderer](module/rosella_binaural_renderer/README.md) 通过[双耳渲染接口](module/rosella_binaural_renderer/docs/rosella-binaural.md)接收对象帧，输出左右耳交错 PCM。详见[双耳数学模型](module/rosella_binaural_renderer/docs/rosella-binaural-math.md)。
 
 普通 2.0、5.1、7.1 PCM 可通过独立的 [Multichannel PCM Source](module/multichannel_pcm/README.md) 生成同一格式的对象音频帧。每个全频段声道对应一个固定位置对象，LFE 单独保留。C 流接口选择 `JOC_STREAM_IN_PCM_LAYOUT` 即可接入扬声器或双耳渲染，详见[布局与分块规则](module/multichannel_pcm/docs/multichannel-pcm.md)。
 

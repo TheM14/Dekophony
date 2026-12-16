@@ -1,10 +1,10 @@
-#include "rosella_binaural_renderer/rosella_filterbank.h"
+#include "rosella_filterbank.h"
 
 #include <algorithm>
 #include <array>
 
 #include "fft.h"
-#include "rosella_binaural_renderer/rosella_filterbank_tables.h"
+#include "rosella_filterbank_tables.h"
 
 namespace joc::hrtf {
 namespace {

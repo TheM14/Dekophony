@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <vector>
 
-#include "rosella_binaural_renderer/public_filterbank.h"
+#include "public_filterbank.h"
 
 namespace joc::hrtf {
 

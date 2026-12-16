@@ -13,7 +13,7 @@
 //   qmf_synthesis_taps               cd7756d060d51fbf02f44c1ce53cb6225b221099505c94c3f58d3bee6f428150
 //   hybrid_synthesis_indices         f5beb3220e4530fcf28e7f4da7f07e821074265d118c911d61a590e00753a573
 
-#include "rosella_binaural_renderer/kernel_tables.h"
+#include "kernel_tables.h"
 
 #include <cstdint>
 
