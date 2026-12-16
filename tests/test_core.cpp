@@ -2853,7 +2853,41 @@ void test_injected_pcm_decoder() {
     CHECK(dekophony::fs_utf8::remove(damf + ".audio") == 0);
     CHECK(dekophony::fs_utf8::remove(damf + ".metadata") == 0);
     CHECK(dekophony::fs_utf8::remove(damf) == 0);
+    // The shared-library file API must preserve these measurements without
+    // appending fields to the caller's result buffer or retaining them in TLS.
+    config.bed_path = "test_injected_pcm.f32le";
+    config.flags = DEKOPHONY_TASK_F_QUIET;
+    {
+        std::vector<float> pcm(6 * DEKOPHONY_FRAME_SAMPLES);
+        pcm[3] = 0.25f;
+        auto file = dekophony::fs_utf8::open_output(config.bed_path);
+        file.write(reinterpret_cast<const char*>(pcm.data()), pcm.size() * sizeof(float));
+        CHECK(file.good());
+    }
+    auto collect = [](void* user, const char* json, std::size_t bytes) {
+        CHECK(json && bytes == std::strlen(json));
+        static_cast<std::string*>(user)->append(json, bytes);
+    };
+    report.clear();
+    CHECK(dekophony_task_execute_with_report(&config, nullptr, &result, collect, &report) == DEKOPHONY_OK);
+    CHECK(result.struct_size == sizeof(result) && result.struct_version == DEKOPHONY_TASK_RESULT_VERSION);
+    fields.clear();
+    CHECK(dekophony::json::parse_object(report, &fields, &parse_error));
+    const auto* measured = dekophony::json::find(fields, "master_attenuation_db");
+    CHECK(measured && dekophony::json::as_number(*measured, &value) &&
+          std::abs(value - levels.attenuation_db) < 1e-8);
+    CHECK(dekophony::fs_utf8::remove(damf + ".audio") == 0);
+    CHECK(dekophony::fs_utf8::remove(damf + ".metadata") == 0);
+    CHECK(dekophony::fs_utf8::remove(damf) == 0);
+    CHECK(dekophony::fs_utf8::remove(config.bed_path) == 0);
     CHECK(dekophony::fs_utf8::remove(config.input_path) == 0);
+    report.clear();
+    CHECK(dekophony_task_execute_with_report(&config, nullptr, nullptr, collect, &report) ==
+          DEKOPHONY_ERR_INVALID_CONFIG);
+    fields.clear();
+    CHECK(dekophony::json::parse_object(report, &fields, &parse_error));
+    CHECK(!dekophony::json::find(fields, "master_attenuation_db"));
+    CHECK(std::strlen(dekophony_last_error_detail()) != 0);
 }
 
 // A truncated leading ID14 payload whose dmx_config_idx disagrees with the

@@ -19,7 +19,7 @@ Status validate(const dekophony_task_config& raw, std::vector<dekophony_validati
 Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, dekophony_task_result* out,
            decoder::Decoder& backend, atmos::Statistics* master_stats = nullptr);
 
-// The CLI can include the exporter's measurements without extending the C ABI.
+// Include master measurements in the full JSON report without changing the result layout.
 Status result_to_json(const dekophony_task_result& result, std::string* out,
                       const atmos::Statistics* master_stats = nullptr);
 

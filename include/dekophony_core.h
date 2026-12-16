@@ -455,6 +455,16 @@ DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_task_validate(const dekop
 DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_task_execute(const dekophony_task_config* config,
                                             const dekophony_event_sink* sink, dekophony_task_result* out);
 
+/* A report is delivered once, on the calling thread, after a task with a
+ * readable config finishes (including a failed task). JSON includes the
+ * input peak and attenuation for a completed master. The UTF-8 bytes are
+ * borrowed for this callback only. Size excludes the trailing NUL. */
+typedef void (DEKOPHONY_CALL *dekophony_report_fn)(void* user, const char* json, size_t size);
+
+DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_task_execute_with_report(
+    const dekophony_task_config* config, const dekophony_event_sink* sink,
+    dekophony_task_result* out, dekophony_report_fn report, void* user);
+
 /* Serialises the stable subset of the result as JSON (no environment fields -
  * those belong to the frontend).  `needed` receives the required size including
  * the terminator; a NULL buffer queries only the size. */

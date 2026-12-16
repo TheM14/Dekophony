@@ -17,8 +17,6 @@ struct dekophony_cancel_token {
 
 namespace {
 
-thread_local std::string g_task_detail;
-
 // Version 4 ends before bed_layout. Never read the new pointer from a
 // smaller caller allocation. A missing layout follows the format default.
 bool read_config(const dekophony_task_config* source, dekophony_task_config& dest) {
@@ -33,24 +31,14 @@ bool read_config(const dekophony_task_config* source, dekophony_task_config& des
     return true;
 }
 
-// File tasks can use the default decoder without injecting a C++ backend.
-std::unique_ptr<dekophony::decoder::Decoder> legacy_decoder(const dekophony_task_config& config) {
+// The caller chooses the source with bed_path. All C++ objects, including the
+// decoder and its buffers, are created and destroyed by this library.
+std::unique_ptr<dekophony::decoder::Decoder> file_decoder(const dekophony_task_config& config) {
     if (config.bed_path && *config.bed_path) {
         return dekophony::decoder::make_pcm_reader(config.bed_path);
     }
     return dekophony::decoder::make_ffmpeg_decoder(config.ffmpeg_path ? config.ffmpeg_path : "",
                                               config.work_dir ? config.work_dir : "");
-}
-
-dekophony_error finish_task(const dekophony::Status& status) {
-    if (status.ok()) {
-        g_task_detail.clear();
-        return DEKOPHONY_OK;
-    }
-    g_task_detail.assign(status.stage());
-    g_task_detail.append(": ");
-    g_task_detail.append(status.message());
-    return status.code();
 }
 
 }  // namespace
@@ -82,7 +70,7 @@ dekophony_error DEKOPHONY_CALL dekophony_task_validate(const dekophony_task_conf
     }
     std::vector<dekophony_validation_issue> found;
     std::uint32_t errors = 0;
-    const dekophony::Status status = dekophony::task::validate(current, &found, &errors, *legacy_decoder(current));
+    const dekophony::Status status = dekophony::task::validate(current, &found, &errors, *file_decoder(current));
     if (count != nullptr) {
         *count = static_cast<std::uint32_t>(found.size());
     }
@@ -91,30 +79,44 @@ dekophony_error DEKOPHONY_CALL dekophony_task_validate(const dekophony_task_conf
             issues[i] = found[i];
         }
     }
+    dekophony::record_error_detail(status);
     return status.ok() ? DEKOPHONY_OK : DEKOPHONY_ERR_INVALID_CONFIG;
 }
 
-dekophony_error DEKOPHONY_CALL dekophony_task_execute(const dekophony_task_config* config, const dekophony_event_sink* sink,
-                                    dekophony_task_result* out) {
+dekophony_error DEKOPHONY_CALL dekophony_task_execute(const dekophony_task_config* config,
+                                                      const dekophony_event_sink* sink,
+                                                      dekophony_task_result* out) {
+    return dekophony_task_execute_with_report(config, sink, out, nullptr, nullptr);
+}
+
+dekophony_error DEKOPHONY_CALL dekophony_task_execute_with_report(
+    const dekophony_task_config* config, const dekophony_event_sink* sink,
+    dekophony_task_result* out, dekophony_report_fn report, void* user) {
     dekophony_task_config current{};
     if (!read_config(config, current)) {
         return DEKOPHONY_ERR_INVALID_ARGUMENT;
     }
-    if (out != nullptr) {
-        std::memset(out, 0, sizeof(*out));
-        out->struct_size = sizeof(dekophony_task_result);
-        out->struct_version = DEKOPHONY_TASK_RESULT_VERSION;
-    }
-    auto backend = legacy_decoder(current);
-    const dekophony::Status status = dekophony::task::run(current, sink, out, *backend);
-    if (!status.ok() && out != nullptr && out->status == 0u) {
+    dekophony_task_result local{};
+    if (report && !out) { out = &local; }
+    auto backend = file_decoder(current);
+    dekophony::atmos::Statistics levels;
+    const auto status = dekophony::task::run(current, sink, out, *backend, report ? &levels : nullptr);
+    if (!status.ok() && out && out->status == DEKOPHONY_TASK_OK) {
         out->status = DEKOPHONY_TASK_FAILED;
         out->error_code = static_cast<std::uint32_t>(status.code());
         std::snprintf(out->error_stage, sizeof(out->error_stage), "%s", status.stage().c_str());
-        std::snprintf(out->error_message, sizeof(out->error_message), "%s",
-                      status.message().c_str());
+        std::snprintf(out->error_message, sizeof(out->error_message), "%s", status.message().c_str());
     }
-    g_task_detail = status.ok() ? std::string() : status.message();
+    if (report) {
+        std::string json;
+        const auto serialized = dekophony::task::result_to_json(*out, &json, &levels);
+        if (!serialized.ok()) {
+            dekophony::record_error_detail(serialized);
+            return serialized.code();
+        }
+        report(user, json.c_str(), json.size());
+    }
+    dekophony::record_error_detail(status);
     return status.code();
 }
 

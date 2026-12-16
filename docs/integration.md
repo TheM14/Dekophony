@@ -40,7 +40,7 @@ endif()
 2. 将 `dekophony_task_config` 清零，填写 `struct_size`、`struct_version`、输入与输出路径及 `operation`。字符串按 UTF-8 编码，确保到同步调用返回时仍有效。保留字段清零。`duration_frames` 按音频帧计数，0 表示完整输入。
 3. `dekophony_task_validate` 返回配置诊断，可先传空数组和容量 0 查询条数，再读取 `dekophony_validation_issue`。配置检查无法代替完整数据的解析。
 4. 调用 `dekophony_task_execute`。可用 `dekophony_event_sink` 接收进度和告警。复制需保留的事件内容。需要取消时，将 `dekophony_cancel_token_create` 返回的令牌交给配置，使用 `dekophony_cancel_token_request` 请求取消，任务退出后再销毁令牌。
-5. 检查返回的 `dekophony_error`，成功值为 `DEKOPHONY_OK`。任务运行错误查看 `dekophony_task_result` 的 `error_code`、`error_stage`、`error_message`。`dekophony_task_result_to_json` 可先传空缓冲取得包含结束符的字节数，再分配并取回 JSON。CLI 在这个基础上另外写入母版峰值和衰减量。
+5. 检查返回的 `dekophony_error`，成功值为 `DEKOPHONY_OK`。任务运行错误查看 `dekophony_task_result` 的 `error_code`、`error_stage`、`error_message`。`dekophony_task_result_to_json` 可先传空缓冲取得包含结束符的字节数，再分配并取回 JSON。需要包含母版输入峰值和衰减量的完整报告时，可用 `dekophony_task_execute_with_report` 代替 `dekophony_task_execute`。配置结构有效时，任务成功或失败都会在返回前同步回调一次。回调提供的 UTF-8 JSON 仅在回调期间有效，字节数不含结尾的空字符。两个母版统计字段仅在完成母版写入后提供。原有 `dekophony_task_result` 的大小、版本和基础 JSON 保持不变。
 
 | `operation` | 关键字段 |
 |---|---|
