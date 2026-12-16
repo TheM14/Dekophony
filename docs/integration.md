@@ -62,7 +62,8 @@ endif()
 |---|---|
 | `DEKOPHONY_STREAM_IN_EAC3` | 分别推入 `DEKOPHONY_STREAM_IN_EAC3` 裸流字节和 `DEKOPHONY_STREAM_IN_CORE_PCM` 交错 PCM。前者使用 `bytes/byte_count`，后者使用 `pcm/sample_count`，每个采样时刻 6 或 8 个 float32。两路从同一时间原点开始，结束时必须恰好配对。这里由宿主解码基础 PCM。 |
 | `DEKOPHONY_STREAM_IN_PCM_LAYOUT` | 推入同名种类的交错 float32，填写 `channels` 和 `sample_rate=48000`。`pcm_layout` 选择 2.0、5.1、7.1 或按声道数推断。可跨调用拼帧，短尾帧在 `flush` 时补零到 1536 点，`samples_in` 只计真实输入。 |
-| `DEKOPHONY_STREAM_IN_PCM_OBJECTS16` | 每帧为 `[16][1536]` 平面 float32。短输入仍按 1536 的平面间距读取，每次提交的最后一个不足帧独立补零。此入口只传波形，没有位置更新。当前扬声器在没有场景时仅直通可用的 LFE，Rosella 在没有场景时按原点处理。需要传位置时直接使用 C++ 对象帧。 |
+| `DEKOPHONY_STREAM_IN_PCM_OBJECTS16` | 每帧为 `[16][1536]` 平面 float32。短输入仍按 1536 的平面间距读取，每次提交的最后一个不足帧独立补零。此入口只传波形，没有位置更新。当前扬声器在没有场景时仅直通可用的 LFE，Rosella 在没有场景时按原点处理。需要传位置时用下一行的完整对象帧。 |
+| `DEKOPHONY_STREAM_IN_OBJECT_FRAME` | 调用 `dekophony_stream_push_object_frame` 同步提交[完整对象帧](object-audio-abi.md)，保留实际帧长。支持扬声器或双耳输出。 |
 
 其中 `DEKOPHONY_STREAM_IN_CORE_PCM` 用作配对数据的缓冲类型。要处理独立的多声道节目，请选 `DEKOPHONY_STREAM_IN_PCM_LAYOUT`。固定位置音源的两项默认元数据偏移均为 0。
 

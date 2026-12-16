@@ -48,3 +48,11 @@ int32_t send_frame(dekophony::audio::abi::FrameWriter& writer,
 接收端在回调内声明 `dekophony::audio::ObjectAudioFrameView view`，检查 `reader.read(frame, view)` 的返回值再读取 `view.plane(p)` 和 `view.metadata`。按实例复用适配器可重复使用元数据数组容量。同一实例的下次转换或析构会让先前借用的记录失效。每个并发处理的节目应各用一个实例。
 
 两种内置渲染器都提供 `render_view(view, output)`，与 `render(frame, output)` 进入同一条计算路径。第三方 C++ 实现若只覆盖 `render`，基类会先用 `audio::copy_frame` 建立拥有数据的副本。覆盖 `render_view` 即可避免这次复制。新增虚函数后请重新编译使用这些 C++ 类的程序。跨共享库时只传 C 结构。
+
+## 将自建对象帧交给核心 DLL
+
+在[流配置](../include/dekophony_stream.h)中选择 `DEKOPHONY_STREAM_IN_OBJECT_FRAME`，输出选择 `DEKOPHONY_STREAM_OUT_SPEAKER` 或 `DEKOPHONY_STREAM_OUT_BINAURAL`，按原方式指定布局或耳机模型。用 `dekophony_stream_create` 创建后，逐帧调用 `dekophony_stream_push_object_frame(stream, &frame)`。该入口每次同步处理完整的一帧，保留真实帧长。首帧 PTS 必须为零，重复或跳跃的 PTS 会被拒绝。
+
+默认使用每帧自己的 `object_delay_samples`。非零的流配置 `speaker_metadata_offset` 可覆盖扬声器偏移，非零的流配置 `object_delay_samples` 可覆盖双耳偏移。继续遵守渲染器约束，例如 Rosella 的平面数在同一节目内保持不变。扬声器收到新场景时，偏移不能大于该帧长度。
+
+每次提交后用 `dekophony_stream_pull` 取出可用的交错 float32。双耳渲染可能延后给出多帧。末尾调用 `dekophony_stream_flush` 再读至空，复用时先 `dekophony_stream_reset`。[可编译的 C 示例](../tests/test_object_stream.c)演示 37 点短帧和沿用前一帧的位置。

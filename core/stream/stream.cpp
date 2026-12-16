@@ -14,7 +14,7 @@ namespace {
 
 constexpr std::size_t kFrameSamples = DEKOPHONY_FRAME_SAMPLES;
 
-void pad_object_planes(const audio::ObjectAudioFrame& frame, std::size_t planes,
+void pad_object_planes(const audio::ObjectAudioFrameView& frame, std::size_t planes,
                        std::vector<float>& output) {
     output.assign(planes * kFrameSamples, 0.0f);
     for (std::size_t i = 0; i <= frame.object_count; ++i) {
@@ -45,9 +45,14 @@ Status Stream::create(const Config& config) {
         return Status::fail(DEKOPHONY_ERR_STATE, stage::kRender, "stream already created");
     }
     config_ = config;
-    if (config_.input > DEKOPHONY_STREAM_IN_PCM_LAYOUT ||
+    if (config_.input > DEKOPHONY_STREAM_IN_OBJECT_FRAME ||
         config_.output > DEKOPHONY_STREAM_OUT_BINAURAL) {
         return Status::fail(DEKOPHONY_ERR_INVALID_CONFIG, stage::kRender, "unknown stream kind");
+    }
+    if (config_.input == DEKOPHONY_STREAM_IN_OBJECT_FRAME &&
+        config_.output == DEKOPHONY_STREAM_OUT_PCM_OBJECTS16) {
+        return Status::fail(DEKOPHONY_ERR_INVALID_CONFIG, stage::kRender,
+                            "object frame input requires a speaker or binaural output");
     }
     if (config_.input == DEKOPHONY_STREAM_IN_PCM_OBJECTS16 &&
         config_.output == DEKOPHONY_STREAM_OUT_PCM_OBJECTS16) {
@@ -70,7 +75,9 @@ Status Stream::create(const Config& config) {
     if (config_.output == DEKOPHONY_STREAM_OUT_SPEAKER) {
         speaker::Options options;
         options.layout = config_.layout;
-        options.metadata_offset = config_.metadata_offset;
+        if (config_.input != DEKOPHONY_STREAM_IN_OBJECT_FRAME || config_.metadata_offset) {
+            options.metadata_offset = config_.metadata_offset;
+        }
         const auto status = speaker_backend::create(options, speaker_);
         if (!status.ok()) { return status; }
         output_channels_ = speaker_->output_channels();
@@ -142,10 +149,27 @@ Status Stream::push_core_pcm(const float* interleaved, std::size_t samples, std:
     return process_ready_frames(false);
 }
 
-Status Stream::push_objects16(const float* planar16, std::size_t samples, std::size_t* consumed) {
-    if (consumed != nullptr) {
-        *consumed = samples;
+Status Stream::push_object_frame(const audio::ObjectAudioFrameView& frame) {
+    if (config_.input != DEKOPHONY_STREAM_IN_OBJECT_FRAME || info_.ended) {
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kRender, "stream is not accepting object frames");
     }
+    if (frame.pts_samples != info_.samples_in) {
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kRender, "discontinuous object frame PTS");
+    }
+    const auto status = render_object_frame(frame);
+    if (status.ok()) {
+        ++info_.frames_in;
+        info_.samples_in += frame.frame_samples;
+    }
+    return status;
+}
+
+Status Stream::push_objects16(const float* planar16, std::size_t samples, std::size_t* consumed) {
+    if (config_.input != DEKOPHONY_STREAM_IN_PCM_OBJECTS16 || info_.ended) {
+        if (consumed) { *consumed = 0; }
+        return Status::fail(DEKOPHONY_ERR_STATE, stage::kRender, "stream is not accepting objects16 input");
+    }
+    if (consumed) { *consumed = samples; }
     if (planar16 == nullptr || samples == 0u) {
         return Status::success();
     }
@@ -216,11 +240,11 @@ Status Stream::process_pcm_layout_frames(bool drain_all) {
         // A C stream exposes whole blocks. Its metadata offset may land in
         // the silent part of the last block, even for a single short input.
         if ((speaker_ || headphones_) && input_samples < kFrameSamples) {
-            pad_object_planes(object_frame_, object_frame_.object_count + 1u, padded_planes_);
+            pad_object_planes(object_frame_.view(), object_frame_.object_count + 1u, padded_planes_);
             object_frame_.pcm_planar.swap(padded_planes_);
             object_frame_.frame_samples = DEKOPHONY_FRAME_SAMPLES;
         }
-        const auto rendered = render_object_frame();
+        const auto rendered = render_object_frame(object_frame_.view());
         if (!rendered.ok()) { return rendered; }
         ++info_.frames_in;
         info_.samples_in += input_samples;
@@ -244,7 +268,7 @@ Status Stream::process_objects16_frames(bool drain_all) {
         object_frame_.metadata.reset();
         object_frame_.pcm_planar.assign(first, first + static_cast<std::ptrdiff_t>(kFrameValues));
         objects16_read_offset_ += kFrameValues;
-        const Status rendered = render_object_frame();
+        const Status rendered = render_object_frame(object_frame_.view());
         if (!rendered.ok()) {
             return rendered;
         }
@@ -294,7 +318,7 @@ Status Stream::process_ready_frames(bool drain_all) {
         core_read_offset_ += values;
         compact_core_pcm();
 
-        const auto rendered = render_object_frame();
+        const auto rendered = render_object_frame(object_frame_.view());
         if (!rendered.ok()) { return rendered; }
         ++info_.frames_in;
         info_.samples_in += kFrameSamples;
@@ -319,10 +343,9 @@ void Stream::compact_core_pcm() {
     }
 }
 
-Status Stream::render_object_frame() {
-    auto& frame = object_frame_;
+Status Stream::render_object_frame(audio::ObjectAudioFrameView frame) {
     if (speaker_) {
-        const auto rendered = speaker_->render(frame, rendered_pcm_);
+        const auto rendered = speaker_->render_view(frame, rendered_pcm_);
         if (!rendered.ok()) { return rendered; }
         output_.reserve(output_.size() + rendered_pcm_.size());
         for (const double sample : rendered_pcm_) { output_.push_back(static_cast<float>(sample)); }
@@ -331,11 +354,13 @@ Status Stream::render_object_frame() {
         return Status::success();
     }
     if (headphones_) {
-        frame.object_delay_samples = config_.object_delay_samples;
-        const auto status = headphones_->render(frame, rendered_pcm_);
+        if (config_.input != DEKOPHONY_STREAM_IN_OBJECT_FRAME || config_.object_delay_samples) {
+            frame.object_delay_samples = config_.object_delay_samples;
+        }
+        const auto status = headphones_->render_view(frame, rendered_pcm_);
         if (!status.ok()) { return status; }
         binaural_pending_.insert(binaural_pending_.end(), rendered_pcm_.begin(), rendered_pcm_.end());
-        release_binaural_output(kFrameSamples);
+        release_binaural_output(frame.frame_samples);
         ++info_.frames_out;
         info_.samples_out += rendered_pcm_.size() / 2u;
         return Status::success();

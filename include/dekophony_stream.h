@@ -4,7 +4,8 @@
  * Choose EAC3 for paired elementary stream bytes and decoded core PCM,
  * PCM_LAYOUT for interleaved programme channels, or PCM_OBJECTS16 for
  * planar audio without scene metadata. CORE_PCM is the buffer kind paired
- * with EAC3. The host owns I/O and the supplied buffers.
+ * with EAC3. OBJECT_FRAME accepts variable-width PCM with scene metadata
+ * through dekophony_stream_push_object_frame. The host owns I/O and buffers.
  *
  * Contract:
  *   - all state is instance-private, so several streams coexist;
@@ -19,6 +20,7 @@
 #pragma once
 
 #include "dekophony_core.h"
+#include "dekophony_object_audio.h"
 
 /* DEKOPHONY_STATIC (building the sources directly into an application): dekophony_core.h above already installs the empty DEKOPHONY_API. */
 #if defined(DEKOPHONY_STATIC) && !defined(DEKOPHONY_API)
@@ -36,7 +38,8 @@ typedef enum dekophony_stream_input {
     DEKOPHONY_STREAM_IN_EAC3 = 0,          /* bare E-AC-3 syncframes (the metadata stream) */
     DEKOPHONY_STREAM_IN_PCM_OBJECTS16 = 1, /* objects16 frames, planar [16][1536] each    */
     DEKOPHONY_STREAM_IN_CORE_PCM = 3,      /* interleaved 48 kHz core PCM, 6 or 8 channels */
-    DEKOPHONY_STREAM_IN_PCM_LAYOUT = 4     /* interleaved 48k f32, mapped by pcm_layout */
+    DEKOPHONY_STREAM_IN_PCM_LAYOUT = 4,    /* interleaved 48k f32, mapped by pcm_layout */
+    DEKOPHONY_STREAM_IN_OBJECT_FRAME = 5   /* dekophony_object_frame, actual length */
 } dekophony_stream_input;
 
 typedef enum dekophony_stream_output {
@@ -55,11 +58,11 @@ typedef struct dekophony_stream_config {
     uint32_t input;
     uint32_t output;
     const char* speaker_layout_name;
-    uint32_t speaker_metadata_offset; /* default 0 for PCM_LAYOUT, otherwise 1473 */
+    uint32_t speaker_metadata_offset; /* default 0 for PCM_LAYOUT, per-frame for OBJECT_FRAME, else 1473 */
     uint32_t binaural_mode;           /* near|mid|far; 0 means mid */
     const void* reserved_binaural[2]; /* keep zero for ABI compatibility */
     double binaural_tail_seconds;     /* default 5.0 */
-    uint32_t object_delay_samples;    /* default 0 for PCM_LAYOUT, otherwise 1473 */
+    uint32_t object_delay_samples;    /* default 0 for PCM_LAYOUT, per-frame for OBJECT_FRAME, else 1473 */
     double gain_db;                   /* default 0 */
     uint32_t native_threads;
     uint32_t rosella_filterbank;      /* dekophony_rosella_filterbank; Rosella input, 0 = PUBLIC */
@@ -120,6 +123,12 @@ DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_stream_create(const dekop
  * including samples buffered until a complete frame is available. */
 DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_stream_push(dekophony_stream* stream, const dekophony_stream_buffer* input,
                                            uint32_t* consumed_samples, uint32_t* consumed_bytes);
+
+/* Only for IN_OBJECT_FRAME with speaker or binaural output. Synchronously
+ * consumes one complete borrowed frame, starting at PTS 0. No end padding.
+ * Pull the rendered PCM as usual and flush the renderer at EOF. */
+DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_stream_push_object_frame(
+    dekophony_stream* stream, const dekophony_object_frame* frame);
 
 /* Set sample_count to the per-channel capacity before each pull. This call
  * overwrites it with the produced count. For PCM_OBJECTS16 read multiples of

@@ -87,7 +87,7 @@ L/R 为左右，C 为中置，s 为环绕，rs 为后环绕，w 为前宽，tf�
 
 ## 与现有入口的衔接
 
-[文件任务](../../../core/task/task.cpp)保留前 64 帧的 trim 探测，把结果作为 `initial_trim` 传入。[流接口](../../../core/stream/stream.cpp)随帧接收更新。现有 C 配置中 `speaker_metadata_offset = 0` 表示沿用默认值，普通文件与对象流为 1473，多声道 PCM 输入流为 0。C 流接口把扬声器输出转为 float32，多声道 PCM 的短尾帧由适配层在渲染前补至 1536 点，以容纳落在补零段的偏移。[`dekophony::dolby_equal_power::Renderer` 会话](../src/renderer_session.cpp)把对象帧交给模块内部的 [`SceneRenderer`](../src/scene_renderer.h)。旧 `ejoc_speaker_*` C 函数使用[内核文件](../src/speaker_kernel.cpp)中的 `InterleavedRenderer`，保留固定槽数、交错 PCM 与独立位置输入。
+[文件任务](../../../core/task/task.cpp)保留前 64 帧的 trim 探测，把结果作为 `initial_trim` 传入。[流接口](../../../core/stream/stream.cpp)随帧接收更新。现有 C 配置中 `speaker_metadata_offset = 0` 表示沿用默认值，普通文件与旧对象流为 1473，多声道 PCM 输入流为 0，完整对象帧输入使用帧内的 `object_delay_samples`。C 流接口把扬声器输出转为 float32，多声道 PCM 的短尾帧由适配层在渲染前补至 1536 点，以容纳落在补零段的偏移。[`dekophony::dolby_equal_power::Renderer` 会话](../src/renderer_session.cpp)把对象帧交给模块内部的 [`SceneRenderer`](../src/scene_renderer.h)。旧 `ejoc_speaker_*` C 函数使用[内核文件](../src/speaker_kernel.cpp)中的 `InterleavedRenderer`，保留固定槽数、交错 PCM 与独立位置输入。
 
 ## C++ 接入与迁移
 

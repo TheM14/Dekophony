@@ -66,6 +66,7 @@ public:
     Status push_eac3(const std::uint8_t* data, std::size_t size, std::size_t* consumed);
     Status push_core_pcm(const float* interleaved, std::size_t samples, std::uint32_t channels,
                          std::size_t* consumed);
+    Status push_object_frame(const audio::ObjectAudioFrameView& frame);
     Status push_objects16(const float* planar16, std::size_t samples, std::size_t* consumed);
     Status push_pcm_layout(const float* interleaved, std::size_t samples, std::uint32_t channels,
                            std::size_t* consumed);
@@ -89,7 +90,7 @@ private:
     // `drain_all` ignores kMaxRenderAheadSamples and renders every ready frame.
     Status process_ready_frames(bool drain_all);
     Status process_pcm_layout_frames(bool drain_all);
-    Status render_object_frame();
+    Status render_object_frame(audio::ObjectAudioFrameView frame);
     // Moves at most `limit` rendered stereo samples per channel out of the FIFO
     // into output_, oldest sample first.
     void release_binaural_output(std::size_t limit);
