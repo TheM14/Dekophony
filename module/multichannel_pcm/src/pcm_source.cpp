@@ -13,11 +13,11 @@ Status invalid(const char* message) {
     return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kMultichannelPcm, message);
 }
 
-bool in_room(const Position& p) {
+bool is_normalized_position(const Position& p) {
     return std::abs(p.x) <= 1 && std::abs(p.y) <= 1 && std::abs(p.z) <= 1;
 }
 
-std::int32_t q15(double value) {
+std::int32_t quantize_position_q15(double value) {
     return static_cast<std::int32_t>(std::clamp(std::lround(value * 32768), -32767L, 32767L));
 }
 
@@ -37,7 +37,7 @@ Status PcmSource::open(const Options& options) {
                                        [](const Channel& ch) { return !ch.lfe; });
     if (!options.positions.empty() &&
         (options.positions.size() != static_cast<std::size_t>(objects) ||
-         !std::all_of(options.positions.begin(), options.positions.end(), in_room))) {
+         !std::all_of(options.positions.begin(), options.positions.end(), is_normalized_position))) {
         return invalid("expected one position in [-1,1] per non-LFE channel");
     }
 
@@ -61,20 +61,20 @@ Status PcmSource::open(const Options& options) {
     }
 
     // The same non-LFE ordering determines both PCM planes and declarations.
-    planes_.clear();
+    plane_by_channel_.clear();
     std::uint32_t object = 0;
     for (const auto& channel : channels) {
         if (channel.lfe) {
-            planes_.push_back(0);
+            plane_by_channel_.push_back(0);
             continue;
         }
         const auto& p = options.positions.empty() ? channel.position : options.positions[object];
         auto& element = scene_.objects[program.num_bed_objects + object];
         auto& render = element.blocks.emplace_back().render;
-        render.qx = q15((p.x + 1) / 2);
-        render.qy = q15((1 - p.y) / 2);
-        render.qz = q15(p.z);
-        planes_.push_back(++object);
+        render.qx = quantize_position_q15((p.x + 1) / 2);
+        render.qy = quantize_position_q15((1 - p.y) / 2);
+        render.qz = quantize_position_q15(p.z);
+        plane_by_channel_.push_back(++object);
     }
     reset();
     return Status::success();
@@ -91,7 +91,7 @@ Status PcmSource::push(std::span<const float> interleaved) {
     if (!layout_ || finished_) {
         return Status::fail(JOC_ERR_STATE, stage::kMultichannelPcm, "PCM input is not open");
     }
-    if (interleaved.size() % planes_.size()) {
+    if (interleaved.size() % plane_by_channel_.size()) {
         return invalid("incomplete interleaved PCM sample group");
     }
     pending_.insert(pending_.end(), interleaved.begin(), interleaved.end());
@@ -108,14 +108,15 @@ Status PcmSource::finish() {
 
 bool PcmSource::ready() const {
     const auto available = pending_.size() - read_offset_;
-    return layout_ && available && (finished_ || available >= audio::kFrameSamples * planes_.size());
+    return layout_ && available &&
+           (finished_ || available >= audio::kFrameSamples * plane_by_channel_.size());
 }
 
 Status PcmSource::pull(audio::ObjectAudioFrame& output) {
     if (!ready()) {
         return Status::fail(JOC_ERR_STATE, stage::kMultichannelPcm, "no PCM frame ready");
     }
-    const std::size_t channels = planes_.size();
+    const std::size_t channels = plane_by_channel_.size();
     const auto count = std::min<std::size_t>(audio::kFrameSamples,
                                              (pending_.size() - read_offset_) / channels);
     output.sample_rate = audio::kSampleRate;
@@ -129,7 +130,7 @@ Status PcmSource::pull(audio::ObjectAudioFrame& output) {
     output.pcm_planar.assign((output.object_count + 1) * count, 0.0f);
     const auto* source = pending_.data() + read_offset_;
     for (std::size_t c = 0; c < channels; ++c) {
-        auto* plane = output.pcm_planar.data() + planes_[c] * count;
+        auto* plane = output.pcm_planar.data() + plane_by_channel_[c] * count;
         for (std::size_t n = 0; n < count; ++n) {
             plane[n] = source[n * channels + c] * gain_;
         }

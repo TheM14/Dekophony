@@ -55,7 +55,7 @@ public:
 private:
     const Layout* layout_ = nullptr;
     float gain_ = 1.0f;
-    std::vector<std::uint32_t> planes_;
+    std::vector<std::uint32_t> plane_by_channel_;
     audio::Scene scene_;
     std::vector<float> pending_;
     std::size_t read_offset_ = 0;

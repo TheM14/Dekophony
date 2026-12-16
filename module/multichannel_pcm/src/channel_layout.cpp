@@ -6,7 +6,7 @@ namespace joc::multichannel {
 namespace {
 
 // The three supported WAV orders are prefixes of the same channel list.
-constexpr std::array<Channel, 8> kChannels{{
+constexpr std::array<Channel, 8> kWavChannelOrder{{
     {"FL",  false, {-1,  1, 0}},
     {"FR",  false, { 1,  1, 0}},
     {"FC",  false, { 0,  1, 0}},
@@ -18,9 +18,9 @@ constexpr std::array<Channel, 8> kChannels{{
 }};
 
 constexpr Layout kLayouts[] = {
-    {"2.0", std::span{kChannels}.first<2>()},
-    {"5.1", std::span{kChannels}.first<6>()},
-    {"7.1", kChannels},
+    {"2.0", std::span{kWavChannelOrder}.first<2>()},
+    {"5.1", std::span{kWavChannelOrder}.first<6>()},
+    {"7.1", kWavChannelOrder},
 };
 
 }  // namespace
