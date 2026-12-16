@@ -10,7 +10,7 @@
 #include "dekophony/multichannel_pcm.h"
 #include "dekophony/rebuilder.h"
 #include "foundation/status.h"
-#include "dekophony/binaural_renderer.h"
+#include "binaural_backend.h"
 #include "dekophony_core.h"
 #include "dekophony_stream.h"
 #include "dekophony/speaker_renderer.h"
@@ -123,7 +123,8 @@ private:
     std::uint32_t output_channels_ = 0;
 
     std::unique_ptr<speaker::Renderer> speaker_;
-    std::unique_ptr<binaural::Renderer> headphones_;
+    std::unique_ptr<binaural_backend::Renderer> headphones_;
+    binaural_backend::Output stereo_;
     std::vector<double> binaural_pending_;
     std::size_t binaural_read_offset_ = 0;
     std::vector<double> rendered_pcm_;

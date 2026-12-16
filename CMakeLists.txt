@@ -22,8 +22,9 @@ project(Dekophony VERSION "${DEKOPHONY_VERSION_MAJOR}.${DEKOPHONY_VERSION_MINOR}
 # ---------------------------------------------------------------------------
 # Products
 #   dekophony_core   shared library: the execution core (E-AC-3/EMDF/JOC/OAMD
-#              bitstream, DSP, speaker and binaural rendering, ADM-BWF/DAMF/WAV
+#              bitstream, DSP, speaker and binaural routing, ADM-BWF/DAMF/WAV
 #              writing, file task and the streaming push/pull surface)
+#   dekophony_rosella   independent binaural renderer, called through its C ABI
 #   dekophony        command line frontend for file tasks
 #
 #   Public headers: include/dekophony_core.h    engine, telemetry and file task
@@ -87,6 +88,7 @@ add_subdirectory(module/rosella_binaural_renderer)
 add_subdirectory(module/atmos_master_exporter)
 
 set(DEKOPHONY_INTERNAL_SOURCES
+    core/binaural_backend.cpp
     core/foundation/status.cpp
     core/stream/stream.cpp
     core/task/task.cpp
@@ -101,7 +103,7 @@ if(DEKOPHONY_BUILD_TESTS OR DEKOPHONY_BUILD_DEVTOOLS)
     add_library(dekophony_core_impl STATIC ${DEKOPHONY_INTERNAL_SOURCES})
     target_include_directories(dekophony_core_impl PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
     target_link_libraries(dekophony_core_impl PUBLIC joc_rebuilder eac3_decoder multichannel_pcm
-        dolby_equal_power_speaker_renderer rosella_binaural_renderer atmos_master_exporter Threads::Threads)
+        dolby_equal_power_speaker_renderer dekophony_rosella atmos_master_exporter Threads::Threads)
     target_compile_definitions(dekophony_core_impl PUBLIC EJOC_STATIC)
     list(APPEND DEKOPHONY_CORE_TARGETS dekophony_core_impl)
 endif()
@@ -126,7 +128,7 @@ target_include_directories(dekophony_core PRIVATE
     module/dolby_equal_power_speaker_renderer/include)
 target_compile_definitions(dekophony_core PRIVATE DEKOPHONY_BUILD_DLL)
 target_link_libraries(dekophony_core PRIVATE Threads::Threads eac3_decoder emdf_parser oamd_parser multichannel_pcm
-    rosella_binaural_renderer atmos_master_exporter)
+    dekophony_rosella atmos_master_exporter)
 set_target_properties(dekophony_core PROPERTIES
     OUTPUT_NAME "dekophony_core"
     CXX_VISIBILITY_PRESET hidden
@@ -164,9 +166,11 @@ target_include_directories(dekophony PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
 # lookups are recorded here or the CLI cannot find the library in one of them.
 if(UNIX)
     if(APPLE)
+        set_target_properties(dekophony_core PROPERTIES INSTALL_RPATH "@loader_path")
         set_target_properties(dekophony PROPERTIES
             INSTALL_RPATH "@loader_path/lib;@loader_path/../lib")
     else()
+        set_target_properties(dekophony_core PROPERTIES INSTALL_RPATH "$ORIGIN")
         set_target_properties(dekophony PROPERTIES
             INSTALL_RPATH "$ORIGIN/lib;$ORIGIN/../lib")
     endif()
@@ -182,8 +186,9 @@ if(DEKOPHONY_BUILD_TESTS)
     # The stream tests reach the core the shared library exports, so the static
     # library alone is not enough to link them.
     # Resolve the low-level C kernels from the static archives before the DLL import library.
+    # Only the internal tests inspect Rosella model parsing and filterbank tables directly.
     target_link_libraries(dekophony_tests PRIVATE dekophony_cli_support dekophony_core_impl joc_rebuilder
-        dolby_equal_power_speaker_renderer dekophony_core)
+        dolby_equal_power_speaker_renderer rosella_binaural_renderer dekophony_core)
     target_include_directories(dekophony_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core"
         module/eac3_decoder/src
         module/joc_rebuilder/src
@@ -210,7 +215,8 @@ if(DEKOPHONY_BUILD_TESTS)
     add_test(NAME object_stream COMMAND dekophony_object_stream_tests)
     # The public headers must stay valid C and C++: these targets exist to prove it.
     add_library(dekophony_headers_c OBJECT tests/test_headers.c)
-    target_include_directories(dekophony_headers_c PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+    target_include_directories(dekophony_headers_c PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include"
+        module/rosella_binaural_renderer/include)
     add_library(dekophony_headers_cpp OBJECT tests/test_headers.cpp)
     target_link_libraries(dekophony_headers_cpp PRIVATE dekophony_core)
 endif()
@@ -221,7 +227,7 @@ if(DEKOPHONY_BUILD_DEVTOOLS)
     target_include_directories(dekophony_dump PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
     # Rosella model probe: the C++ side of devtools/checks/check_rosella.py.
     add_executable(dekophony_rosella_probe devtools/rosella_probe/main.cpp)
-    target_link_libraries(dekophony_rosella_probe PRIVATE dekophony_core_impl)
+    target_link_libraries(dekophony_rosella_probe PRIVATE dekophony_core_impl rosella_binaural_renderer)
     target_include_directories(dekophony_rosella_probe PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
     # Probe for the streaming surface: the acceptance harness and the usage
     # example for dekophony_stream.h.  Not shipped: a player integrates the library.
@@ -254,7 +260,7 @@ target_sources(dekophony_core PRIVATE
     module/rosella_binaural_renderer/include/dekophony/rosella_binaural.h
 )
 
-install(TARGETS dekophony_core dekophony
+install(TARGETS dekophony_core dekophony_rosella dekophony
     RUNTIME DESTINATION bin
     LIBRARY DESTINATION lib
     ARCHIVE DESTINATION lib

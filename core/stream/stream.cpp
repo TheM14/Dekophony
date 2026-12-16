@@ -6,7 +6,6 @@
 
 #include "foundation/status.h"
 #include "speaker_backend.h"
-#include "dekophony/rosella_binaural.h"
 
 namespace dekophony::stream {
 
@@ -96,17 +95,14 @@ Status Stream::create(const Config& config) {
         if (config_.rosella_filterbank > DEKOPHONY_ROSELLA_FILTERBANK_CAPTURED) {
             return Status::fail(DEKOPHONY_ERR_INVALID_CONFIG, stage::kRender, "invalid Rosella filterbank");
         }
-        rosella::Options options;
-        options.model_path = config_.personalized_headphone_path;
-        options.profile = static_cast<rosella::Profile>(config_.binaural_mode);
-        options.tail_seconds = config_.tail_seconds;
-        options.filterbank = config_.rosella_filterbank == DEKOPHONY_ROSELLA_FILTERBANK_CAPTURED
-                                 ? rosella::Filterbank::Captured : rosella::Filterbank::Public;
-        const auto status = rosella::create(options, headphones_);
+        auto renderer = std::make_unique<binaural_backend::Renderer>();
+        const auto status = renderer->open(config_.personalized_headphone_path, config_.binaural_mode,
+                                           config_.rosella_filterbank, config_.tail_seconds);
         if (!status.ok()) {
             return Status::fail(status.code(), stage::kRender,
                                 "binaural setup failed: " + status.message());
         }
+        headphones_ = std::move(renderer);
         output_channels_ = 2;
     } else if (config_.output == DEKOPHONY_STREAM_OUT_OBJECT_FRAME) {
         output_channels_ = 0;
@@ -366,12 +362,15 @@ Status Stream::render_object_frame(audio::ObjectAudioFrameView frame) {
         if (config_.input != DEKOPHONY_STREAM_IN_OBJECT_FRAME || config_.object_delay_samples) {
             frame.object_delay_samples = config_.object_delay_samples;
         }
-        const auto status = headphones_->render_view(frame, rendered_pcm_);
+        const auto status = headphones_->render(frame, stereo_);
         if (!status.ok()) { return status; }
-        binaural_pending_.insert(binaural_pending_.end(), rendered_pcm_.begin(), rendered_pcm_.end());
+        const auto pcm = stereo_.samples();
+        if (!pcm.empty()) {
+            binaural_pending_.insert(binaural_pending_.end(), pcm.begin(), pcm.end());
+        }
         release_binaural_output(frame.frame_samples);
         ++info_.frames_out;
-        info_.samples_out += rendered_pcm_.size() / 2u;
+        info_.samples_out += pcm.size() / 2u;
         return Status::success();
     }
     if (config_.object_sink) {
@@ -482,8 +481,7 @@ Status Stream::flush() {
         return objects;
     }
     if (headphones_) {
-        std::vector<double> tail;
-        const Status drained = headphones_->finish(tail);
+        const Status drained = headphones_->finish(stereo_);
         if (!drained.ok()) {
             return drained;
         }
@@ -491,6 +489,7 @@ Status Stream::flush() {
         // tail only sounds after it.  The program samples were already counted by
         // render_object_frame, so only the tail is added here.
         release_binaural_output(binaural_pending_samples());
+        const auto tail = stereo_.samples();
         output_.reserve(output_.size() + tail.size());
         for (const double value : tail) {
             output_.push_back(static_cast<float>(value));

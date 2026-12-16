@@ -14,6 +14,7 @@
 #include <functional>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <thread>
 #include <utility>
@@ -24,7 +25,7 @@
 #include "dekophony/eac3_file_input.h"
 #include "foundation/mini_json.h"
 #include "foundation/sha256.h"
-#include "dekophony/rosella_binaural.h"
+#include "binaural_backend.h"
 #include "wav_writer.h"
 #include "dekophony/metadata_inspection.h"
 #include "dekophony/rebuilder.h"
@@ -440,7 +441,8 @@ struct RebuiltFrame {
 // so the DSP thread can move on while the writer is still on this frame.
 struct OutputJob {
     std::uint64_t index = 0;
-    std::vector<double> rendered_pcm;  // interleaved render, the spool payload
+    std::vector<double> rendered_pcm;  // interleaved speaker output
+    binaural_backend::Output stereo;   // renderer-owned batch, moved with this job
     std::size_t rendered_frames = 0;  // PCM sample frames, one sample per channel
     audio::ObjectAudioFrame audio;  // master export or --keep-raw
 };
@@ -908,18 +910,13 @@ Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, d
                      speaker_session->output_channels()));
     }
 
-    std::unique_ptr<binaural::Renderer> headphones;
-    std::vector<double> stereo;
+    std::unique_ptr<binaural_backend::Renderer> headphones;
     const bool binaural_enabled = cfg.operation == DEKOPHONY_OP_BINAURAL;
     if (binaural_enabled) {
-        rosella::Options options;
-        options.model_path = cfg.personalized_headphone_path;
-        options.profile = static_cast<rosella::Profile>(cfg.binaural_mode);
-        options.filterbank = cfg.rosella_filterbank == DEKOPHONY_ROSELLA_FILTERBANK_CAPTURED
-                                 ? rosella::Filterbank::Captured : rosella::Filterbank::Public;
-        options.tail_seconds = cfg.tail_seconds;
+        headphones = std::make_unique<binaural_backend::Renderer>();
         std::string summary;
-        const auto status = rosella::create(options, headphones, &summary);
+        const auto status = headphones->open(cfg.personalized_headphone_path, cfg.binaural_mode,
+                                             cfg.rosella_filterbank, cfg.tail_seconds, &summary);
         if (!status.ok()) {
             return finalize_with_error(status.code(), "render",
                                        "binaural setup failed: " + status.message());
@@ -927,7 +924,7 @@ Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, d
         bus.emit(DEKOPHONY_EV_HRTF_LOADED, DEKOPHONY_STAGE_RENDER, DEKOPHONY_LOG_INFO, summary);
         bus.emit(DEKOPHONY_EV_RENDERER_INITIALIZED, DEKOPHONY_STAGE_RENDER, DEKOPHONY_LOG_INFO,
                  fmt("Rosella Binaural Renderer ready (%s filterbank, latency %u samples)",
-                     options.filterbank == rosella::Filterbank::Captured ? "captured" : "public",
+                     cfg.rosella_filterbank == DEKOPHONY_ROSELLA_FILTERBANK_CAPTURED ? "captured" : "public",
                      headphones->stats().latency_samples));
     }
 
@@ -1061,18 +1058,14 @@ Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, d
                 }
                 if (master) {
                     status = exporter.write(job.audio);
-                } else if (speaker_enabled && !job.rendered_pcm.empty()) {
-                    interleaved.resize(job.rendered_pcm.size());
-                    for (std::size_t index = 0; index < job.rendered_pcm.size(); ++index) {
-                        interleaved[index] = static_cast<float>(job.rendered_pcm[index]);
+                } else if (job.rendered_frames) {
+                    const auto pcm = speaker_enabled ? std::span<const double>(job.rendered_pcm)
+                                                     : job.stereo.samples();
+                    interleaved.resize(pcm.size());
+                    for (std::size_t index = 0; index < pcm.size(); ++index) {
+                        interleaved[index] = static_cast<float>(pcm[index]);
                     }
-                    status = spool.write(interleaved.data(), DEKOPHONY_FRAME_SAMPLES);
-                } else if (binaural_enabled && !job.rendered_pcm.empty()) {
-                    interleaved.resize(job.rendered_pcm.size());
-                    for (std::size_t index = 0; index < job.rendered_pcm.size(); ++index) {
-                        interleaved[index] = static_cast<float>(job.rendered_pcm[index]);
-                    }
-                    status = spool.write(interleaved.data(), job.rendered_pcm.size() / 2u);
+                    status = spool.write(interleaved.data(), job.rendered_frames);
                 }
                 seconds += std::chrono::duration<double>(Clock::now() - write_started).count();
                 if (!status.ok()) {
@@ -1159,7 +1152,7 @@ Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, d
                     failed = true;
                 }
             } else {
-                const Status submitted = headphones->render(audio, stereo);
+                const Status submitted = headphones->render(audio.view(), pending.stereo);
                 if (!submitted.ok()) {
                     failures.record(frame.index, StageRank::kDsp, submitted.code(), "render",
                                     "frame " + std::to_string(frame.index) + ": " +
@@ -1194,8 +1187,7 @@ Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, d
                 pending.rendered_pcm.swap(speaker_output);
                 pending.rendered_frames = audio.frame_samples;
             } else {
-                pending.rendered_pcm.swap(stereo);
-                pending.rendered_frames = pending.rendered_pcm.size() / 2u;
+                pending.rendered_frames = pending.stereo.samples().size() / 2u;
             }
         }
         // The spool accounting is known as soon as the frame is rendered, so the
@@ -1337,12 +1329,13 @@ Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, d
     } else {
         const std::uint64_t program_samples = written_samples;
         if (binaural_enabled) {
-            std::vector<double> tail;
-            const Status drained_tail = headphones->finish(tail);
+            binaural_backend::Output drained;
+            const Status drained_tail = headphones->finish(drained);
             if (!drained_tail.ok()) {
                 return finalize_with_error(drained_tail.code(), "output",
                                            drained_tail.message());
             }
+            const auto tail = drained.samples();
             const std::size_t samples = tail.size() / 2u;
             std::vector<float> interleaved(tail.size());
             for (std::size_t index = 0; index < tail.size(); ++index) {

@@ -33,7 +33,7 @@ endif()
 
 ## 2　共享库和文件任务
 
-当前共享库为 `dekophony_core`。在应用的包含路径加入仓库的 `include/`，保留其子目录。安装规则只安装 CLI、共享库和平台需要的导入库。Windows 下编译时链接 `dekophony_core.lib`，运行时让应用找到 `dekophony_core.dll`。C++ 组件静态库使用上一节的构建方式。
+`dekophony_core` 通过[独立的 Rosella 共享库](../module/rosella_binaural_renderer/docs/rosella-abi.md)进行双耳渲染。在应用的包含路径加入仓库的 `include/`，保留其子目录。安装规则只安装 CLI、共享库和平台需要的导入库。Windows 下编译时链接 `dekophony_core.lib`，运行时让应用找到 `dekophony_core.dll` 和 `dekophony_rosella.dll`。C++ 组件静态库使用上一节的构建方式。
 
 [主 CLI](../core/cli/dekophony.cpp) 与应用使用同一套文件任务和流式 C 接口。EXE 负责命令行、路径、WAV 读取、采样率转换及报告落盘。解码、对象重建、两种渲染、母版导出和 WAV 写入在共享库中完成。推入和拉取用的缓冲区由宿主提供，对象音源回调中的帧归音源所有，流句柄用 `dekophony_stream_destroy` 释放。C++ 容器和渲染实例始终由创建它们的一侧管理。
 
