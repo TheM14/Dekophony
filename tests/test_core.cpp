@@ -20,8 +20,8 @@
 #include "foundation/geometry.h"
 #include "rosella_binaural_renderer/kernel_tables.h"
 #include "rosella_binaural_renderer/rosella_model.h"
-#include "joc_bitstream/joc_huffman_tables.h"
-#include "joc_bitstream/joc_parser.h"
+#include "joc_rebuilder/bitstream/joc_huffman_tables.h"
+#include "joc_rebuilder/bitstream/joc_parser.h"
 #include "joc/speaker_renderer.h"
 #include "joc_core.h"
 #include "foundation/mini_json.h"
@@ -186,49 +186,6 @@ void test_bit_reader() {
     limited.set_limit_bits(4);
     CHECK(limited.read(4) == 0xB);
     CHECK(limited.read(1) == 0 && limited.failed());
-}
-
-// Writes MSB-first bits; used only to build test vectors.
-class BitWriter {
-public:
-    void write(std::uint32_t value, unsigned count) {
-        for (unsigned i = count; i-- > 0;) {
-            const std::uint8_t bit = static_cast<std::uint8_t>((value >> i) & 1u);
-            if (used_ == 0) {
-                bytes_.push_back(0);
-            }
-            bytes_.back() |= static_cast<std::uint8_t>(bit << (7u - used_));
-            used_ = (used_ + 1u) % 8u;
-        }
-    }
-    const std::vector<std::uint8_t>& bytes() const { return bytes_; }
-
-private:
-    std::vector<std::uint8_t> bytes_;
-    unsigned used_ = 0;
-};
-
-void test_variable_bits() {
-    // 300 with width 8 is two groups: 0 (continue) then 44 (stop).
-    BitWriter writer;
-    writer.write(0, 8);
-    writer.write(1, 1);
-    writer.write(44, 8);
-    writer.write(0, 1);
-    joc::bits::BitReader reader(writer.bytes().data(), writer.bytes().size());
-    std::uint32_t value = 0;
-    CHECK(joc::bits::variable_bits(reader, 8, 8, &value));
-    CHECK(value == 300);
-
-    // Eight continuation groups exceed the limit and must fail, not loop.
-    BitWriter endless;
-    for (int group = 0; group < 8; ++group) {
-        endless.write(0, 8);
-        endless.write(1, 1);
-    }
-    joc::bits::BitReader endless_reader(endless.bytes().data(), endless.bytes().size());
-    CHECK(!joc::bits::variable_bits(endless_reader, 8, 8, &value));
-    CHECK(endless_reader.error() == JOC_ERR_EMDF_SYNTAX);
 }
 
 void test_eac3_frame_bytes() {
@@ -1979,6 +1936,29 @@ void test_joc_truncated_payload_status() {
           JOC_ERR_BITSTREAM_TRUNCATED);
 }
 
+void test_joc_container_selection() {
+    Id14Spec spec;
+    spec.present = true;
+    const std::vector<std::uint8_t> oamd(8, 0);
+    const auto good = make_joc_emdf_container(oamd, make_id14_payload(spec));
+    const auto bad = make_joc_emdf_container(oamd, {});
+    joc::emdf::Container container;
+    bool present = true;
+    bool extra = true;
+    const std::uint8_t core[] = {0, 0, 0, 0};
+    CHECK(joc::joc::find_joc_emdf(core, sizeof(core), &container, &present, &extra).ok());
+    CHECK(!present && !extra);
+    CHECK(joc::joc::find_joc_emdf(core, sizeof(core), &container).code() == JOC_ERR_EMDF_TRANSPORT);
+
+    auto frame = bad;
+    frame.insert(frame.end(), good.begin(), good.end());
+    CHECK(joc::joc::find_joc_emdf(frame.data(), frame.size(), &container, &present, &extra).ok());
+    CHECK(present && extra && container.start_bit == 8 * bad.size());
+    frame.insert(frame.end(), good.begin(), good.end());
+    CHECK(joc::joc::find_joc_emdf(frame.data(), frame.size(), &container, &present, &extra).code()
+          == JOC_ERR_EMDF_TRANSPORT);
+}
+
 // The container layer passes a truncated ID14 payload up as a frame status while
 // a broken container transport stays fatal.
 void test_eac3_frame_truncated_joc_payload() {
@@ -2003,8 +1983,8 @@ void test_eac3_frame_truncated_joc_payload() {
                   .ok());
         CHECK(params.status == JOC_FRAME_STATUS_TRUNCATED);
         CHECK(params.present_mask == 1u);
-        CHECK(container.find(joc::emdf::kIdJoc) != nullptr);
-        CHECK(container.find(joc::emdf::kIdOamd) != nullptr);
+        CHECK(container.find(joc::joc::kIdJoc) != nullptr);
+        CHECK(container.find(joc::joc::kIdOamd) != nullptr);
     }
     {
         // The same container with a declared length past the buffer is still a
@@ -2880,7 +2860,6 @@ int main() {
     test_sha256();
     test_crc32_and_inflate();
     test_bit_reader();
-    test_variable_bits();
     test_eac3_frame_bytes();
     test_mini_json();
     test_json_text();
@@ -2914,6 +2893,7 @@ int main() {
     test_joc_clipgain_formula();
     test_joc_parse_status_and_offset_ts();
     test_joc_truncated_payload_status();
+    test_joc_container_selection();
     test_eac3_frame_truncated_joc_payload();
     test_joc_lfe_clipgain_ramp();
     test_joc_passthrough_8_plane_layout();

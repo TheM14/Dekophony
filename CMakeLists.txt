@@ -77,6 +77,7 @@ if(JOC_BUILD_TESTS)
 endif()
 set(JOC_BUILD_SHARED_KERNEL ON)
 add_subdirectory(src/eac3_decoder)
+add_subdirectory(src/emdf)
 add_subdirectory(src/oamd)
 add_subdirectory(src/joc_rebuilder)
 add_subdirectory(src/multichannel_pcm)
@@ -131,7 +132,7 @@ target_include_directories(joc_core
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
 target_compile_definitions(joc_core PRIVATE JOC_BUILD_DLL)
-target_link_libraries(joc_core PRIVATE Threads::Threads eac3_decoder oamd_parser multichannel_pcm
+target_link_libraries(joc_core PRIVATE Threads::Threads eac3_decoder emdf_parser oamd_parser multichannel_pcm
     rosella_binaural_renderer atmos_master_exporter)
 set_target_properties(joc_core PROPERTIES
     OUTPUT_NAME "joc_core"
@@ -207,7 +208,6 @@ target_sources(joc_core PRIVATE
     include/joc_core.h
     include/joc_stream.h
     include/eac3joc_core.h
-    src/joc_bitstream/joc_huffman_tables.h
     include/joc/speaker_renderer.h
     include/joc/binaural_renderer.h
     include/joc/rosella_binaural.h

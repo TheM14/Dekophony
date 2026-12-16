@@ -1,7 +1,7 @@
 # Third-party notices / 第三方通知
 
 本文件记录 64-QMF / 77-hybrid 滤波器组表（`src/rosella_binaural_renderer/kernel_tables.cpp`、
-`src/joc_rebuilder/qmf_tables.h`）与 JOC Huffman 表（`src/joc_bitstream/joc_huffman_tables.h`）
+`src/joc_rebuilder/qmf_tables.h`）与 JOC Huffman 表（`src/joc_rebuilder/bitstream/joc_huffman_tables.h`）
 的公开标准来源，以及 HRTF 数据与专利的边界说明。
 
 ## 公开标准来源
@@ -41,7 +41,7 @@ $$
 
 `src/eac3_decoder/eac3_reader.cpp` 的 AC-3 同步帧长度表由 A/52 的
 `fscod`/`frmsizecod` 比特率表换算得到（48/44.1/32 kHz 三列），E-AC-3 帧长用标准
-`frmsiz` 字段；`src/joc_bitstream/joc_parser.cpp` 的 16 bit `chanmap` 位表与 A/52
+`frmsiz` 字段；`src/joc_rebuilder/bitstream/joc_parser.cpp` 的 16 bit `chanmap` 位表与 A/52
 `acmod` 通道序来自 **ATSC A/52 Annex E**（等同 ETSI TS 102 366 Annex E）的
 Table E2.5 / `chanmap` 定义，位置命名沿用 ETSI TS 103 420 的 JOC 名称
 （Lb/Rb、Tfl/Tfr）。这些表是按公开标准写的数值，不含任何第三方实现代码。

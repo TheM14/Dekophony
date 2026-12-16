@@ -95,7 +95,7 @@ public:
         return !failed() && count <= limit_ && pos_ <= limit_ - count;
     }
 
-    // semantic check fails, so the reader never continues past it).
+    // Preserve the first failure, including syntax errors detected by the caller.
     void fail(joc_error code, const char* message) {
         if (!failed()) {
             error_ = code;
@@ -117,9 +117,5 @@ private:
     joc_error error_ = JOC_OK;
     const char* message_ = "";
 };
-
-// followed by a continuation bit.  Mirrors src/emdf.py:variable_bits().
-bool variable_bits(BitReader& reader, unsigned width, unsigned max_groups,
-                   std::uint32_t* out_value);
 
 }  // namespace joc::bits

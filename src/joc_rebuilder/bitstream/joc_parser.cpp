@@ -1,6 +1,6 @@
-#include "joc_bitstream/joc_parser.h"
+#include "joc_rebuilder/bitstream/joc_parser.h"
 
-#include "joc_bitstream/bed_layout.h"
+#include "joc_rebuilder/bitstream/bed_layout.h"
 
 #include <algorithm>
 #include <cmath>
@@ -470,52 +470,20 @@ Status parse_id14(const std::uint8_t* payload, std::size_t payload_size, joc_fra
     return Status::success();
 }
 
-int score_container_as_joc(const std::uint8_t* data, std::size_t size,
-                           const emdf::Container& container) {
-    const emdf::Payload* payload = container.find(emdf::kIdJoc);
-    const emdf::Payload* oamd = container.find(emdf::kIdOamd);
-    if (payload == nullptr || oamd == nullptr) {
-        return 0;
-    }
-    bool parses = false;
-    std::vector<std::uint8_t> bytes;
-    if (emdf::extract_payload_bytes(data, size, *payload, &bytes).ok()) {
-        joc_frame_params params;
-        FrameSymbols symbols;
-        if (parse_id14(bytes.data(), bytes.size(), &params, &symbols).ok()) {
-            // The reference scores a payload by the frame status: an unsupported
-            // downmix configuration (2), an unknown parameter-band count (4) or a
-            // payload that ends inside joc_data (7) must not win the container
-            // choice, because another candidate may carry the frame's complete
-            // metadata.
-            parses = params.status != JOC_FRAME_STATUS_UNSUPPORTED_DMX &&
-                     params.status != JOC_FRAME_STATUS_BAD_PARAMETER_BAND &&
-                     params.status != JOC_FRAME_STATUS_TRUNCATED;
-        }
-    }
-    const bool associated = oamd->has_group_id != 0u && payload->has_group_id != 0u &&
-                            oamd->group_id == payload->group_id;
-    if (associated && parses) {
-        return 2;
-    }
-    return parses ? 1 : 0;
-}
-
 Status parse_eac3_frame(const std::uint8_t* frame, std::size_t frame_size, joc_frame_params* out,
                         emdf::Container* container, FrameSymbols* symbols) {
     if (frame == nullptr || out == nullptr) {
         return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kJoc, "null frame or output");
     }
     emdf::Container local;
-    const Status status =
-        emdf::find_joc_emdf(frame, frame_size, &local, &score_container_as_joc, nullptr);
+    const Status status = find_joc_emdf(frame, frame_size, &local);
     if (!status.ok()) {
         return status;
     }
     if (container != nullptr) {
         *container = local;
     }
-    const emdf::Payload* payload = local.find(emdf::kIdJoc);
+    const emdf::Payload* payload = local.find(kIdJoc);
     if (payload == nullptr) {
         return Status::fail(JOC_ERR_EMDF_TRANSPORT, stage::kEmdf,
                             "EMDF container has no ID14 (JOC) payload");

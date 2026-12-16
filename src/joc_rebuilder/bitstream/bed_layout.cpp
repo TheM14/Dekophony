@@ -1,4 +1,4 @@
-#include "joc_bitstream/bed_layout.h"
+#include "joc_rebuilder/bitstream/bed_layout.h"
 
 #include <cmath>
 

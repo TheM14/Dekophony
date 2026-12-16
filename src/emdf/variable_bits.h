@@ -1,8 +1,12 @@
+#pragma once
+
 #include "foundation/bit_reader.h"
 
-namespace joc::bits {
+namespace joc::emdf {
 
-bool variable_bits(BitReader& reader, unsigned width, unsigned max_groups, std::uint32_t* out_value) {
+// Each group contains width data bits followed by one continuation bit.
+inline bool variable_bits(bits::BitReader& reader, unsigned width, unsigned max_groups,
+                          std::uint32_t* out_value) {
     std::uint32_t value = 0;
     for (unsigned group = 0; group < max_groups; ++group) {
         value += reader.read(width);
@@ -27,4 +31,4 @@ bool variable_bits(BitReader& reader, unsigned width, unsigned max_groups, std::
     return false;
 }
 
-}  // namespace joc::bits
+}  // namespace joc::emdf

@@ -33,8 +33,8 @@
 #include "foundation/sha256.h"
 #include "joc/rosella_binaural.h"
 #include "io/wav_writer.h"
-#include "joc_bitstream/joc_parser.h"
-#include "joc_bitstream/bed_layout.h"
+#include "joc_rebuilder/bitstream/joc_parser.h"
+#include "joc_rebuilder/bitstream/bed_layout.h"
 #include "joc/rebuilder.h"
 #include "oamd/oamd_parser.h"
 #include "joc/speaker_renderer.h"
@@ -232,14 +232,11 @@ Status probe_atmos_trim(const std::string& path, std::uint64_t max_frames,
         for (const ::joc::eac3::Frame& frame : group) {
             bool has_joc = false;
             ::joc::emdf::Container container;
-            if (!::joc::emdf::find_joc_emdf_optional(
-                     frame.data, frame.size, &has_joc, &container,
-                     &::joc::joc::score_container_as_joc, nullptr)
-                     .ok() ||
+            if (!joc::find_joc_emdf(frame.data, frame.size, &container, &has_joc).ok() ||
                 !has_joc) {
                 continue;
             }
-            const ::joc::emdf::Payload* payload = container.find(::joc::emdf::kIdOamd);
+            const ::joc::emdf::Payload* payload = container.find(joc::kIdOamd);
             if (payload == nullptr) {
                 continue;
             }
@@ -570,13 +567,11 @@ Status report_metadata(const Settings& cfg, telemetry::EventBus* bus, const std:
             group.push_back(frame);
             bool present = false;
             ::joc::emdf::Container container;
-            const Status found = ::joc::emdf::find_joc_emdf_optional(
-                frame.data, frame.size, &present, &container,
-                &::joc::joc::score_container_as_joc, nullptr);
+            const Status found = joc::find_joc_emdf(frame.data, frame.size, &container, &present);
             if (!found.ok()) {
                 return Status::fail(found.code(), found.stage(), found.message());
             }
-            if (!present || container.find(::joc::emdf::kIdJoc) == nullptr) {
+            if (!present || container.find(joc::kIdJoc) == nullptr) {
                 continue;
             }
             joc_frame_params params{};
@@ -588,7 +583,7 @@ Status report_metadata(const Settings& cfg, telemetry::EventBus* bus, const std:
             }
             std::uint32_t oamd_objects = 0;
             std::uint32_t oamd_updates = 0;
-            if (const ::joc::emdf::Payload* payload = container.find(::joc::emdf::kIdOamd)) {
+            if (const ::joc::emdf::Payload* payload = container.find(joc::kIdOamd)) {
                 std::vector<std::uint8_t> bytes;
                 const Status extracted =
                     ::joc::emdf::extract_payload_bytes(frame.data, frame.size, *payload, &bytes);

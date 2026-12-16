@@ -149,7 +149,7 @@ $$
 
 ID14 每帧提供一个线性幅度增益目标 `clipgain`，用于设定下混信号进入重建时的参考电平。本实现将同一增益曲线施加于全部载体与独立 LFE 通路。乘增益仅缩放幅度，非线性钳位位于第 9.2 节的输出端。
 
-记 3 位无符号字段 `joc_clipgain_x_bits` 为 $x_{\mathrm{cg}} \in \{0,\ldots,7\}$，5 位无符号字段 `joc_clipgain_y_bits` 为 $y_{\mathrm{cg}} \in \{0,\ldots,31\}$。[TS 103 420 V1.2.1，6.3.3.2，第 58 页](https://www.etsi.org/deliver/etsi_ts/103400_103499/103420/01.02.01_60/ts_103420v010201p.pdf#page=58) 的印刷公式与[当前解析器](../src/joc_bitstream/joc_parser.cpp)存在如下差异：
+记 3 位无符号字段 `joc_clipgain_x_bits` 为 $x_{\mathrm{cg}} \in \{0,\ldots,7\}$，5 位无符号字段 `joc_clipgain_y_bits` 为 $y_{\mathrm{cg}} \in \{0,\ldots,31\}$。[TS 103 420 V1.2.1，6.3.3.2，第 58 页](https://www.etsi.org/deliver/etsi_ts/103400_103499/103420/01.02.01_60/ts_103420v010201p.pdf#page=58) 的印刷公式与[当前解析器](../src/joc_rebuilder/bitstream/joc_parser.cpp)存在如下差异：
 
 | 来源 | `clipgain` 线性公式 | $(x_{\mathrm{cg}}, y_{\mathrm{cg}}) = (4, 16)$ | $(x_{\mathrm{cg}}, y_{\mathrm{cg}}) = (5, 16)$ | 值域 |
 |---|---|---:|---:|---|
@@ -463,9 +463,9 @@ $$
 
 ID14 开头的 30 位固定字段由 12 位 `joc_header`（3 位下混配置、6 位对象数减一、3 位扩展配置）、8 位 `clipgain` 与 10 位序号组成。随后按出现标志读取逐对象的参数带数索引、编码模式、量化精度 $q$、时间模式及数据点数 $D$。阶跃模式另给出各点的切换时槽，见 [TS 103 420，6.2](https://www.etsi.org/deliver/etsi_ts/103400_103499/103420/01.02.01_60/ts_103420v010201p.pdf#page=55)。
 
-**对象数的边界。** [规范 6.3.2.4](https://www.etsi.org/deliver/etsi_ts/103400_103499/103420/01.02.01_60/ts_103420v010201p.pdf#page=57) 允许 `joc_num_objects_bits` 最大为 15。字段值 14 表示 15 个对象，恰好填满本项目的全频段槽。字段值 15 表示 16 个对象，触发 [`JOC_FRAME_STATUS_OBJECTS_CLAMPED`](../src/joc_bitstream/joc_parser.cpp)。此时解析数量限为 15，当前帧不能按正常矩阵计算。能否保持上一帧的矩阵取决于历史状态，见第 10 节。
+**对象数的边界。** [规范 6.3.2.4](https://www.etsi.org/deliver/etsi_ts/103400_103499/103420/01.02.01_60/ts_103420v010201p.pdf#page=57) 允许 `joc_num_objects_bits` 最大为 15。字段值 14 表示 15 个对象，恰好填满本项目的全频段槽。字段值 15 表示 16 个对象，触发 [`JOC_FRAME_STATUS_OBJECTS_CLAMPED`](../src/joc_rebuilder/bitstream/joc_parser.cpp)。此时解析数量限为 15，当前帧不能按正常矩阵计算。能否保持上一帧的矩阵取决于历史状态，见第 10 节。
 
-固定出现的对象槽 $o \in \{0,\ldots,14\}$，其参数带数为 $P$，数据点数为 $D$。每个数据点 $d \in \{0,\ldots,D-1\}$ 恢复一张 $C \times P$ 实系数目标表 $T_{o,d,c,p}$。因邻近参数带权重相近，码流对整数格点的频率差分作可变长 Huffman 编码；解码时逐位遍历[码树](../src/joc_bitstream/joc_huffman_tables.h)（`0` 向左、`1` 向右），达叶节点输出整数并回根（如粗量化稠密表中 `0`、`11`、`100` 依次译为 0、1、95）。稠密与稀疏系数各有粗、细两套树，稀疏声道选择另按 $C = 5, 7$ 选用码树。
+固定出现的对象槽 $o \in \{0,\ldots,14\}$，其参数带数为 $P$，数据点数为 $D$。每个数据点 $d \in \{0,\ldots,D-1\}$ 恢复一张 $C \times P$ 实系数目标表 $T_{o,d,c,p}$。因邻近参数带权重相近，码流对整数格点的频率差分作可变长 Huffman 编码；解码时逐位遍历[码树](../src/joc_rebuilder/bitstream/joc_huffman_tables.h)（`0` 向左、`1` 向右），达叶节点输出整数并回根（如粗量化稠密表中 `0`、`11`、`100` 依次译为 0、1、95）。稠密与稀疏系数各有粗、细两套树，稀疏声道选择另按 $C = 5, 7$ 选用码树。
 
 令精度位 $q \in \{0, 1\}$ 分别表示粗、细量化，定义格点总数 $N_q$、零中心格点 $H$ 及非负取模算子 $[\cdot]_N$：
 
@@ -499,7 +499,7 @@ $$
 a_0 = I_0, \qquad a_p = [a_{p-1} + I_p]_C \quad (p > 0).
 $$
 
-[当前解析器](../src/joc_bitstream/joc_parser.cpp)对激活项维护跨声道连续的格点累加器 $\kappa_p$（切换声道时不重置），非激活项填零中心 $H$：
+[当前解析器](../src/joc_rebuilder/bitstream/joc_parser.cpp)对激活项维护跨声道连续的格点累加器 $\kappa_p$（切换声道时不重置），非激活项填零中心 $H$：
 
 $$
 \kappa_{-1} = 50(1 + q), \qquad
@@ -1033,7 +1033,7 @@ $$
 | 端到端输出一致性 | 复算第 9.3 节的双帧算例，按第 8.4 节核对槽内 64 个位置的脉冲响应 | 第 9.3 节在 $n=2881$ 处的 LFE 和对象实测值，以及[脉冲测试](../tests/test_rebuilder.cpp)验证的 1217 点主峰延迟 |
 | 前级时间偏移 | 第 11.2 节、附录 C 的已知位置脉冲 | 对比编码前信号、解码后的载体和重建后的对象 |
 
-各步骤对应的源码实现为：[组帧与会话](../src/joc_rebuilder/rebuilder.cpp)、[ID14 解析](../src/joc_bitstream/joc_parser.cpp)、[重建内核](../src/joc_rebuilder/eac3joc_core.cpp) 与 [ID11 解析](../src/oamd/oamd_parser.cpp)。文中公式按精确实数与复数书写，实际输出仍受表值精度、浮点舍入与求和顺序影响；单位通路验证不覆盖所有时变矩阵；与基线输出逐位一致只能证明对应输入下的行为得以保留，不能据此推断标准的全部设计意图。
+各步骤对应的源码实现为：[组帧与会话](../src/joc_rebuilder/rebuilder.cpp)、[ID14 解析](../src/joc_rebuilder/bitstream/joc_parser.cpp)、[重建内核](../src/joc_rebuilder/eac3joc_core.cpp) 与 [ID11 解析](../src/oamd/oamd_parser.cpp)。文中公式按精确实数与复数书写，实际输出仍受表值精度、浮点舍入与求和顺序影响；单位通路验证不覆盖所有时变矩阵；与基线输出逐位一致只能证明对应输入下的行为得以保留，不能据此推断标准的全部设计意图。
 
 ---
 

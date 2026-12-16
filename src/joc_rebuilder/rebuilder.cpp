@@ -7,7 +7,7 @@
 
 #include "eac3_decoder/eac3_reader.h"
 #include "foundation/stages.h"
-#include "joc_bitstream/joc_parser.h"
+#include "joc_rebuilder/bitstream/joc_parser.h"
 #include "joc_rebuilder/objects16.h"
 
 namespace joc::rebuild {
@@ -52,9 +52,8 @@ struct Group {
 
         bool present = false, extra = false;
         emdf::Container container;
-        Status status = emdf::find_joc_emdf_optional(
-            frame.data, frame.size, &present, &container, &joc::score_container_as_joc, &extra);
-        if (!status.ok() || !present || !container.find(emdf::kIdJoc)) { return status; }
+        Status status = joc::find_joc_emdf(frame.data, frame.size, &container, &present, &extra);
+        if (!status.ok() || !present || !container.find(joc::kIdJoc)) { return status; }
         if (extra) { ++stats.extra_container_frames; }
 
         params = std::make_unique<joc_frame_params>();
@@ -63,7 +62,7 @@ struct Group {
         scene.reset();
         assignments.clear();
         outer_offset = 0;
-        if (const auto* payload = container.find(emdf::kIdOamd)) {
+        if (const auto* payload = container.find(joc::kIdOamd)) {
             std::vector<std::uint8_t> bytes;
             status = emdf::extract_payload_bytes(frame.data, frame.size, *payload, &bytes);
             if (!status.ok()) { return status; }

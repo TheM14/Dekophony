@@ -6,6 +6,9 @@ if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
 endif()
 include(../../cmake/JocNative.cmake)
 find_package(Threads REQUIRED)
+if(NOT TARGET emdf_parser)
+    add_subdirectory(../emdf emdf)
+endif()
 if(NOT TARGET oamd_parser)
     add_subdirectory(../oamd oamd)
 endif()
@@ -14,10 +17,9 @@ endif()
 add_library(joc_rebuilder_objects OBJECT
     rebuilder.cpp
     objects16.cpp
-    ../emdf/emdf_parser.cpp
-    ../foundation/bit_reader.cpp
-    ../joc_bitstream/bed_layout.cpp
-    ../joc_bitstream/joc_parser.cpp
+    bitstream/bed_layout.cpp
+    bitstream/joc_container.cpp
+    bitstream/joc_parser.cpp
 )
 joc_component(joc_rebuilder_objects)
 target_compile_definitions(joc_rebuilder_objects PRIVATE EJOC_STATIC)
@@ -29,6 +31,7 @@ if(MSVC)
 endif()
 add_library(joc_rebuilder STATIC eac3joc_core.cpp
     $<TARGET_OBJECTS:joc_rebuilder_objects>
+    $<TARGET_OBJECTS:emdf_parser_objects>
     $<TARGET_OBJECTS:oamd_parser_objects>
 )
 joc_component(joc_rebuilder)

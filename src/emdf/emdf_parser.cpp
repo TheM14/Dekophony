@@ -3,7 +3,8 @@
 #include <algorithm>
 #include <string>
 
-#include "foundation/bit_reader.h"
+#include "foundation/stages.h"
+#include "variable_bits.h"
 
 namespace joc::emdf {
 
@@ -46,7 +47,7 @@ Status parse_at(const std::uint8_t* data, std::size_t size, std::size_t start_bi
     std::uint32_t version = reader.read(2);
     if (version == 3u) {
         std::uint32_t extra = 0;
-        if (!bits::variable_bits(reader, 2, 8, &extra)) {
+        if (!variable_bits(reader, 2, 8, &extra)) {
             return reader.error() == JOC_ERR_BITSTREAM_TRUNCATED ? truncated_fail(reader)
                                                                  : syntax_fail(reader.error_message());
         }
@@ -55,7 +56,7 @@ Status parse_at(const std::uint8_t* data, std::size_t size, std::size_t start_bi
     std::uint32_t key_id = reader.read(3);
     if (key_id == 7u) {
         std::uint32_t extra = 0;
-        if (!bits::variable_bits(reader, 3, 8, &extra)) {
+        if (!variable_bits(reader, 3, 8, &extra)) {
             return reader.error() == JOC_ERR_BITSTREAM_TRUNCATED ? truncated_fail(reader)
                                                                  : syntax_fail(reader.error_message());
         }
@@ -86,7 +87,7 @@ Status parse_at(const std::uint8_t* data, std::size_t size, std::size_t start_bi
         }
         if (payload_id == 0x1Fu) {
             std::uint32_t extra = 0;
-            if (!bits::variable_bits(reader, 5, 8, &extra)) {
+            if (!variable_bits(reader, 5, 8, &extra)) {
                 return reader.error() == JOC_ERR_BITSTREAM_TRUNCATED ? truncated_fail(reader)
                                                                      : syntax_fail(reader.error_message());
             }
@@ -105,7 +106,7 @@ Status parse_at(const std::uint8_t* data, std::size_t size, std::size_t start_bi
         std::uint32_t sample_offset = 0;
         if (has_sample_offset != 0u) {
             std::uint32_t value = 0;
-            if (!bits::variable_bits(reader, 11, 8, &value)) {
+            if (!variable_bits(reader, 11, 8, &value)) {
                 return reader.error() == JOC_ERR_BITSTREAM_TRUNCATED
                            ? truncated_fail(reader)
                            : syntax_fail(reader.error_message());
@@ -114,7 +115,7 @@ Status parse_at(const std::uint8_t* data, std::size_t size, std::size_t start_bi
         }
         if (reader.read(1) != 0u) {
             std::uint32_t ignored = 0;
-            if (!bits::variable_bits(reader, 11, 8, &ignored)) {
+            if (!variable_bits(reader, 11, 8, &ignored)) {
                 return reader.error() == JOC_ERR_BITSTREAM_TRUNCATED ? truncated_fail(reader)
                                                                      : syntax_fail(reader.error_message());
             }
@@ -123,7 +124,7 @@ Status parse_at(const std::uint8_t* data, std::size_t size, std::size_t start_bi
         std::uint8_t has_group_id = 0;
         if (reader.read(1) != 0u) {
             std::uint32_t value = 0;
-            if (!bits::variable_bits(reader, 2, 8, &value)) {
+            if (!variable_bits(reader, 2, 8, &value)) {
                 return reader.error() == JOC_ERR_BITSTREAM_TRUNCATED ? truncated_fail(reader)
                                                                      : syntax_fail(reader.error_message());
             }
@@ -156,7 +157,7 @@ Status parse_at(const std::uint8_t* data, std::size_t size, std::size_t start_bi
         }
 
         std::uint32_t payload_size = 0;
-        if (!bits::variable_bits(reader, 8, 8, &payload_size)) {
+        if (!variable_bits(reader, 8, 8, &payload_size)) {
             return reader.error() == JOC_ERR_BITSTREAM_TRUNCATED ? truncated_fail(reader)
                                                                  : syntax_fail(reader.error_message());
         }
@@ -216,124 +217,6 @@ void marker_offsets(const std::uint8_t* data, std::size_t size, std::vector<std:
         }
     }
     std::sort(out->begin(), out->end());
-}
-
-Status find_joc_emdf(const std::uint8_t* data, std::size_t size, Container* out,
-                     ContainerPredicate usable, bool* ignored_extra) {
-    if (data == nullptr || out == nullptr) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kEmdf, "null buffer or output");
-    }
-    std::vector<std::size_t> offsets;
-    marker_offsets(data, size, &offsets);
-
-    std::vector<Container> matches;
-    std::size_t parse_errors = 0;
-    std::string first_parse_error;
-    for (const std::size_t start_bit : offsets) {
-        Container candidate;
-        const Status status = parse_at(data, size, start_bit, &candidate);
-        if (!status.ok()) {
-            ++parse_errors;
-            if (first_parse_error.empty()) {
-                first_parse_error = "@bit" + std::to_string(start_bit) + ": " + status.message();
-            }
-            continue;
-        }
-        if (candidate.find(kIdOamd) != nullptr && candidate.find(kIdJoc) != nullptr) {
-            matches.push_back(candidate);
-        }
-    }
-
-    if (matches.empty()) {
-        // Classification stays at the transport level (identical to the reference
-        // implementation, which raises emdf_transport here), but the underlying
-        std::string message =
-            "no contiguous EMDF container carrying ID11+ID14 in this syncframe (markers=" +
-            std::to_string(offsets.size()) + ", parse_failures=" + std::to_string(parse_errors) +
-            ")";
-        if (!first_parse_error.empty()) {
-            message += "; first candidate error " + first_parse_error;
-        }
-        return Status::fail(JOC_ERR_EMDF_TRANSPORT, stage::kEmdf, message);
-    }
-
-    std::sort(matches.begin(), matches.end(),
-              [](const Container& a, const Container& b) { return a.start_bit < b.start_bit; });
-
-    // A payload may contain bytes that look like another 0x5838 container; a
-    std::vector<Container> top_level;
-    for (const Container& candidate : matches) {
-        bool nested = false;
-        for (const Container& parent : top_level) {
-            if (parent.start_bit < candidate.start_bit &&
-                candidate.start_bit < parent.start_bit + parent.raw_size * 8u) {
-                nested = true;
-                break;
-            }
-        }
-        if (!nested) {
-            top_level.push_back(candidate);
-        }
-    }
-
-    if (top_level.size() != 1u) {
-        // Several containers can be genuine: a real stream carries a second
-        // container whose ID14 is a different structure altogether.  The predicate
-        // tells those apart; what it leaves ambiguous stays an error.
-        if (usable != nullptr) {
-            int best = 0;
-            const Container* winner = nullptr;
-            int winners = 0;
-            for (const Container& candidate : top_level) {
-                const int score = usable(data, size, candidate);
-                if (score > best) {
-                    best = score;
-                    winner = &candidate;
-                    winners = 1;
-                } else if (score == best && score > 0) {
-                    ++winners;
-                }
-            }
-            if (best > 0 && winners == 1 && winner != nullptr) {
-                if (ignored_extra != nullptr) {
-                    *ignored_extra = true;
-                }
-                *out = *winner;
-                return Status::success();
-            }
-        }
-        return Status::fail(JOC_ERR_EMDF_TRANSPORT, stage::kEmdf,
-                            "multiple top-level JOC EMDF containers (" +
-                                std::to_string(top_level.size()) +
-                                "); automatic selection is not defined");
-    }
-    *out = top_level.front();
-    return Status::success();
-}
-
-Status find_joc_emdf_optional(const std::uint8_t* data, std::size_t size, bool* present,
-                              Container* out, ContainerPredicate usable, bool* ignored_extra) {
-    if (present == nullptr) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kEmdf, "null presence flag");
-    }
-    const Status status = find_joc_emdf(data, size, out, usable, ignored_extra);
-    if (status.ok()) {
-        *present = true;
-        return status;
-    }
-    if (status.code() != JOC_ERR_EMDF_TRANSPORT) {
-        return status;
-    }
-    // find_joc_emdf reports "no usable container in this syncframe" and "several
-    // usable containers" with the same code.  Only the former is normal for a
-    // core syncframe (audio data can contain bytes that look like a marker);
-    // an ambiguous frame stays an error.
-    static constexpr const char* kAmbiguous = "multiple top-level";
-    if (status.message().rfind(kAmbiguous, 0) == 0) {
-        return status;
-    }
-    *present = false;
-    return Status::success();
 }
 
 void extract_container_bytes(const std::uint8_t* data, std::size_t size, const Container& container,

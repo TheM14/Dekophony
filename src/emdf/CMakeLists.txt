@@ -1,0 +1,21 @@
+cmake_minimum_required(VERSION 3.20)
+if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+    project(emdf_parser LANGUAGES CXX)
+    option(JOC_BUILD_TESTS "Build the component tests" ON)
+    enable_testing()
+endif()
+include(../../cmake/JocNative.cmake)
+
+# The standalone parser and the self-contained Rebuilder archive share one compilation.
+add_library(emdf_parser_objects OBJECT emdf_parser.cpp)
+joc_component(emdf_parser_objects)
+add_library(emdf_parser STATIC $<TARGET_OBJECTS:emdf_parser_objects>)
+joc_component(emdf_parser)
+target_include_directories(emdf_parser PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+
+if(JOC_BUILD_TESTS)
+    add_executable(emdf_parser_tests ../../tests/test_emdf_parser.cpp)
+    joc_component(emdf_parser_tests)
+    target_link_libraries(emdf_parser_tests PRIVATE emdf_parser)
+    add_test(NAME emdf_parser COMMAND emdf_parser_tests)
+endif()

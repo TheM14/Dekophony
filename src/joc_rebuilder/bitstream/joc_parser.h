@@ -41,14 +41,13 @@ Status parse_eac3_frame(const std::uint8_t* frame, std::size_t frame_size, joc_f
 Status check_id14_padding(const std::uint8_t* payload, std::size_t payload_size,
                           std::uint32_t* out_trailing_bits);
 
-// Scores this container as the frame's JOC metadata when the syncframe holds more
-// than one (spec section 8.2 and its Table 56 associate the OAMD and JOC payloads
-// of one frame by an equal group id).  2 = the two payloads share a group id and
-// ID14 parses as a complete joc() payload, 1 = ID14 parses, 0 = neither.  A
-// container whose ID14 declares far more objects than its bytes could hold, or
-// whose ID11 carries no group id at all, is some other structure.
-int score_container_as_joc(const std::uint8_t* data, std::size_t size,
-                           const emdf::Container& container);
+inline constexpr std::uint8_t kIdOamd = 11;
+inline constexpr std::uint8_t kIdJoc = 14;
+
+// With a presence flag an absent pair is normal for a core substream.
+// Without it the caller requires a JOC container. Ambiguity always fails.
+Status find_joc_emdf(const std::uint8_t* data, std::size_t size, emdf::Container* out,
+                     bool* present = nullptr, bool* ignored_extra = nullptr);
 
 // Fallback fields for an audio frame without a JOC payload. The kernel's
 // no-metadata state selects delayed core passthrough or matrix hold.
