@@ -25,17 +25,8 @@ dekophony_use_shared_object(rosella_binaural_renderer dekophony_sha256 core/foun
 
 # Only the C boundary is visible outside the shared library. Both forms
 # use the same compiled renderer, including its filterbanks and SIMD dispatch.
-add_library(dekophony_rosella SHARED src/rosella_api.cpp include/dekophony_rosella.h)
-dekophony_module(dekophony_rosella)
+dekophony_shared_module(dekophony_rosella rosella_binaural_renderer src/rosella_api.cpp)
 target_compile_definitions(dekophony_rosella PRIVATE DEKOPHONY_BUILD_ROSELLA_DLL)
-target_link_libraries(dekophony_rosella PRIVATE rosella_binaural_renderer)
-if(WIN32 AND DEKOPHONY_BUILD_SHARED_KERNEL)
-    set_target_properties(dekophony_rosella PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
-endif()
-
-if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
-    install(TARGETS dekophony_rosella RUNTIME DESTINATION bin LIBRARY DESTINATION lib ARCHIVE DESTINATION lib)
-endif()
 
 if(DEKOPHONY_BUILD_TESTS)
     add_executable(dekophony_rosella_filterbank_tests tests/test_rosella_filterbank.cpp)

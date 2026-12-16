@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "foundation/module_api.h"
 #include "dekophony/object_audio_abi.h"
 #include "dekophony/rosella_binaural.h"
 
@@ -24,33 +25,7 @@ namespace {
 
 using dekophony::Status;
 
-struct Diagnostic {
-    std::string stage;
-    std::string message;
-    const char* exception = nullptr;
-};
-thread_local Diagnostic diagnostic;
-
-template<class F>
-int32_t invoke(F operation) noexcept {
-    diagnostic.exception = nullptr;
-    diagnostic.stage.clear();
-    diagnostic.message.clear();
-    try {
-        const auto status = operation();
-        if (!status.ok()) {
-            diagnostic.stage = status.stage();
-            diagnostic.message = status.message();
-        }
-        return status.code();
-    } catch (const std::bad_alloc&) {
-        diagnostic.exception = "Rosella allocation failed";
-        return DEKOPHONY_ERR_OUT_OF_MEMORY;
-    } catch (...) {
-        diagnostic.exception = "unexpected exception in Rosella";
-        return DEKOPHONY_ERR_INTERNAL;
-    }
-}
+using dekophony::module_api::invoke;
 
 Status invalid_argument() {
     return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, "render", "invalid Rosella argument");
@@ -65,8 +40,7 @@ uint32_t DEKOPHONY_CALL dekophony_rosella_abi_version(void) {
 }
 
 const char* DEKOPHONY_CALL dekophony_rosella_last_error(const char** stage) {
-    if (stage) { *stage = diagnostic.exception ? "render" : diagnostic.stage.c_str(); }
-    return diagnostic.exception ? diagnostic.exception : diagnostic.message.c_str();
+    return dekophony::module_api::last_error(stage);
 }
 
 int32_t DEKOPHONY_CALL dekophony_rosella_create(const dekophony_rosella_config* config,

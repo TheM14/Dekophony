@@ -44,3 +44,17 @@ function(dekophony_component target)
     set_target_properties(${target} PROPERTIES POSITION_INDEPENDENT_CODE YES
         CXX_EXTENSIONS OFF CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)
 endfunction()
+
+# The static archive supplies the implementation. Only the C entry points in
+# the wrapper are visible to the host. Keep runtime DLLs beside the executables.
+function(dekophony_shared_module target implementation source)
+    add_library(${target} SHARED ${source})
+    dekophony_module(${target})
+    target_link_libraries(${target} PRIVATE ${implementation})
+    if(WIN32 AND DEKOPHONY_BUILD_SHARED_KERNEL)
+        set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
+    endif()
+    if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR OR DEKOPHONY_BUILD_SHARED_KERNEL)
+        install(TARGETS ${target} RUNTIME DESTINATION bin LIBRARY DESTINATION lib ARCHIVE DESTINATION lib)
+    endif()
+endfunction()

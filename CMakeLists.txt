@@ -260,7 +260,7 @@ target_sources(dekophony_core PRIVATE
     module/rosella_binaural_renderer/include/dekophony/rosella_binaural.h
 )
 
-install(TARGETS dekophony_core dekophony_rosella dekophony
+install(TARGETS dekophony_core dekophony
     RUNTIME DESTINATION bin
     LIBRARY DESTINATION lib
     ARCHIVE DESTINATION lib

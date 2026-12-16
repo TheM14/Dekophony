@@ -2,6 +2,7 @@
 
 #include "dekophony_core.h"
 #include "foundation/stages.h"
+#include "foundation/module_client.h"
 
 namespace dekophony::binaural_backend {
 namespace {
@@ -13,10 +14,7 @@ static_assert(int(DEKOPHONY_ROSELLA_FILTERBANK_PUBLIC) == int(DEKOPHONY_ROSELLA_
               int(DEKOPHONY_ROSELLA_FILTERBANK_CAPTURED) == int(DEKOPHONY_ROSELLA_CAPTURED));
 
 Status from_renderer(std::int32_t code) {
-    if (code == DEKOPHONY_OK) { return Status::success(); }
-    const char* stage = nullptr;
-    const char* message = dekophony_rosella_last_error(&stage);
-    return Status::fail(static_cast<dekophony_error>(code), stage, message);
+    return module_status(code, dekophony_rosella_last_error);
 }
 
 Status no_buffer() {
