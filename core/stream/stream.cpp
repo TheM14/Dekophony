@@ -13,8 +13,8 @@ namespace {
 
 constexpr std::size_t kFrameSamples = JOC_FRAME_SAMPLES;
 
-void pad_planes(const audio::ObjectAudioFrame& frame, std::size_t planes,
-                std::vector<float>& output) {
+void pad_object_planes(const audio::ObjectAudioFrame& frame, std::size_t planes,
+                       std::vector<float>& output) {
     output.assign(planes * kFrameSamples, 0.0f);
     for (std::size_t i = 0; i <= frame.object_count; ++i) {
         std::copy_n(frame.plane(i), frame.frame_samples, output.data() + i * kFrameSamples);
@@ -25,12 +25,12 @@ void pad_planes(const audio::ObjectAudioFrame& frame, std::size_t planes,
 
 void Stream::reset_state() {
     object_frame_ = {};
-    bed_input_channels_ = 0;
-    bed_pending_.clear();
-    bed_read_offset_ = 0;
+    core_input_channels_ = 0;
+    pending_core_pcm_.clear();
+    core_read_offset_ = 0;
     pcm_input_ = {};
-    objects_pending_.clear();
-    objects_read_offset_ = 0;
+    pending_objects16_.clear();
+    objects16_read_offset_ = 0;
     output_.clear();
     read_offset_ = 0;
     info_ = Info();
@@ -114,8 +114,8 @@ Status Stream::push_eac3(const std::uint8_t* data, std::size_t size, std::size_t
     return status.ok() ? process_ready_frames(false) : status;
 }
 
-Status Stream::push_bed(const float* interleaved, std::size_t samples, std::uint32_t channels,
-                        std::size_t* consumed) {
+Status Stream::push_core_pcm(const float* interleaved, std::size_t samples, std::uint32_t channels,
+                             std::size_t* consumed) {
     if (rebuilder_ == nullptr) {
         return Status::fail(JOC_ERR_STATE, stage::kDsp, "stream is not an E-AC-3 input");
     }
@@ -124,20 +124,20 @@ Status Stream::push_bed(const float* interleaved, std::size_t samples, std::uint
                             "the core PCM must be interleaved as 6 or 8 channels, got " +
                                 std::to_string(channels));
     }
-    if (bed_input_channels_ == 0u) {
-        bed_input_channels_ = channels;
-    } else if (bed_input_channels_ != channels) {
+    if (core_input_channels_ == 0u) {
+        core_input_channels_ = channels;
+    } else if (core_input_channels_ != channels) {
         return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kDsp,
                             "the core PCM channel count changed from " +
-                                std::to_string(bed_input_channels_) + " to " +
+                                std::to_string(core_input_channels_) + " to " +
                                 std::to_string(channels));
     }
     if (consumed != nullptr) {
         *consumed = samples;
     }
     if (interleaved != nullptr && samples != 0u) {
-        bed_pending_.insert(bed_pending_.end(), interleaved,
-                            interleaved + samples * static_cast<std::size_t>(channels));
+        pending_core_pcm_.insert(pending_core_pcm_.end(), interleaved,
+                                 interleaved + samples * static_cast<std::size_t>(channels));
     }
     return process_ready_frames(false);
 }
@@ -155,11 +155,11 @@ Status Stream::push_objects16(const float* planar16, std::size_t samples, std::s
         static_cast<std::size_t>(JOC_OUTPUT_CHANNELS) * kFrameSamples;
     for (std::size_t offset = 0; offset < samples; offset += kFrameSamples) {
         const std::size_t count = std::min(kFrameSamples, samples - offset);
-        const std::size_t base = objects_pending_.size();
+        const std::size_t base = pending_objects16_.size();
         const float* frame = planar16 + (offset / kFrameSamples) * kFrameValues;
-        objects_pending_.resize(base + kFrameValues, 0.0f);
+        pending_objects16_.resize(base + kFrameValues, 0.0f);
         for (std::size_t channel = 0; channel < JOC_OUTPUT_CHANNELS; ++channel) {
-            std::memcpy(objects_pending_.data() + base + channel * kFrameSamples,
+            std::memcpy(pending_objects16_.data() + base + channel * kFrameSamples,
                         frame + channel * kFrameSamples, count * sizeof(float));
         }
     }
@@ -216,8 +216,8 @@ Status Stream::process_pcm_layout_frames(bool drain_all) {
         // A C stream exposes whole blocks. Its metadata offset may land in
         // the silent part of the last block, even for a single short input.
         if ((speaker_enabled_ || headphones_) && input_samples < kFrameSamples) {
-            pad_planes(object_frame_, object_frame_.object_count + 1u, objects_frame_);
-            object_frame_.pcm_planar.swap(objects_frame_);
+            pad_object_planes(object_frame_, object_frame_.object_count + 1u, padded_planes_);
+            object_frame_.pcm_planar.swap(padded_planes_);
             object_frame_.frame_samples = JOC_FRAME_SAMPLES;
         }
         const auto rendered = render_object_frame();
@@ -231,19 +231,19 @@ Status Stream::process_pcm_layout_frames(bool drain_all) {
 Status Stream::process_objects16_frames(bool drain_all) {
     constexpr std::size_t kFrameValues =
         static_cast<std::size_t>(JOC_OUTPUT_CHANNELS) * kFrameSamples;
-    while (objects_pending_.size() - objects_read_offset_ >= kFrameValues) {
+    while (pending_objects16_.size() - objects16_read_offset_ >= kFrameValues) {
         // Leave the rest queued, in order, for a later push or for flush().
         if (!drain_all && buffered_samples() >= kMaxRenderAheadSamples) {
             break;
         }
-        const auto first = objects_pending_.begin() +
-                           static_cast<std::ptrdiff_t>(objects_read_offset_);
+        const auto first = pending_objects16_.begin() +
+                           static_cast<std::ptrdiff_t>(objects16_read_offset_);
         object_frame_.pts_samples = info_.samples_in;
         object_frame_.frame_samples = JOC_FRAME_SAMPLES;
         object_frame_.object_count = JOC_OUTPUT_CHANNELS - 1;
         object_frame_.metadata.reset();
         object_frame_.pcm_planar.assign(first, first + static_cast<std::ptrdiff_t>(kFrameValues));
-        objects_read_offset_ += kFrameValues;
+        objects16_read_offset_ += kFrameValues;
         const Status rendered = render_object_frame();
         if (!rendered.ok()) {
             return rendered;
@@ -251,16 +251,16 @@ Status Stream::process_objects16_frames(bool drain_all) {
         ++info_.frames_in;
         info_.samples_in += kFrameSamples;
     }
-    if (objects_read_offset_ == objects_pending_.size()) {
-        objects_pending_.clear();
-        objects_read_offset_ = 0;
-    } else if (objects_read_offset_ >= (1u << 20)) {
+    if (objects16_read_offset_ == pending_objects16_.size()) {
+        pending_objects16_.clear();
+        objects16_read_offset_ = 0;
+    } else if (objects16_read_offset_ >= (1u << 20)) {
         // Erasing from the front moves the remainder, so it is only worth doing
         // once the consumed prefix is large enough to pay for the move.
-        objects_pending_.erase(
-            objects_pending_.begin(),
-            objects_pending_.begin() + static_cast<std::ptrdiff_t>(objects_read_offset_));
-        objects_read_offset_ = 0;
+        pending_objects16_.erase(
+            pending_objects16_.begin(),
+            pending_objects16_.begin() + static_cast<std::ptrdiff_t>(objects16_read_offset_));
+        objects16_read_offset_ = 0;
     }
     return Status::success();
 }
@@ -277,22 +277,22 @@ Status Stream::process_ready_frames(bool drain_all) {
     info_.bed_mask_mismatch_frames = stats.bed_mask_mismatch_frames;
 
     const auto channels = audio::channels(rebuilder_->layout());
-    if (channels && bed_input_channels_ && channels != bed_input_channels_) {
+    if (channels && core_input_channels_ && channels != core_input_channels_) {
         return Status::fail(JOC_ERR_JOC_UNSUPPORTED_VARIANT, "eac3",
                             "core_channel_count_mismatch: expected " + std::to_string(channels) +
-                            " channels, got " + std::to_string(bed_input_channels_));
+                            " channels, got " + std::to_string(core_input_channels_));
     }
     const auto values = kFrameSamples * channels;
-    while (rebuilder_->ready() && bed_pending_.size() - bed_read_offset_ >= values) {
+    while (rebuilder_->ready() && pending_core_pcm_.size() - core_read_offset_ >= values) {
         if (!drain_all && buffered_samples() >= kMaxRenderAheadSamples) { break; }
         core_pcm_.layout = rebuilder_->layout();
         core_pcm_.pts_samples = info_.samples_in;
-        const float* first = bed_pending_.data() + bed_read_offset_;
+        const float* first = pending_core_pcm_.data() + core_read_offset_;
         core_pcm_.interleaved.assign(first, first + values);
         const auto status = rebuilder_->rebuild(core_pcm_, object_frame_);
         if (!status.ok()) { return status; }
-        bed_read_offset_ += values;
-        compact_bed_pending();
+        core_read_offset_ += values;
+        compact_core_pcm();
 
         const auto rendered = render_object_frame();
         if (!rendered.ok()) { return rendered; }
@@ -302,41 +302,42 @@ Status Stream::process_ready_frames(bool drain_all) {
     return Status::success();
 }
 
-void Stream::compact_bed_pending() {
-    if (bed_read_offset_ == 0) {
+void Stream::compact_core_pcm() {
+    if (core_read_offset_ == 0) {
         return;
     }
-    if (bed_read_offset_ == bed_pending_.size()) {
-        bed_pending_.clear();
-        bed_read_offset_ = 0;
-    } else if (bed_read_offset_ >= (1u << 20)) {
+    if (core_read_offset_ == pending_core_pcm_.size()) {
+        pending_core_pcm_.clear();
+        core_read_offset_ = 0;
+    } else if (core_read_offset_ >= (1u << 20)) {
         // Erasing from the front moves the remainder, so it is only worth doing
         // once the consumed prefix is large enough to pay for the move.
-        bed_pending_.erase(bed_pending_.begin(),
-                           bed_pending_.begin() + static_cast<std::ptrdiff_t>(bed_read_offset_));
-        bed_read_offset_ = 0;
+        pending_core_pcm_.erase(
+            pending_core_pcm_.begin(),
+            pending_core_pcm_.begin() + static_cast<std::ptrdiff_t>(core_read_offset_));
+        core_read_offset_ = 0;
     }
 }
 
 Status Stream::render_object_frame() {
     auto& frame = object_frame_;
     if (speaker_enabled_) {
-        const auto rendered = speaker_.render(frame, produced_);
+        const auto rendered = speaker_.render(frame, rendered_pcm_);
         if (!rendered.ok()) { return rendered; }
-        output_.reserve(output_.size() + produced_.size());
-        for (const double sample : produced_) { output_.push_back(static_cast<float>(sample)); }
+        output_.reserve(output_.size() + rendered_pcm_.size());
+        for (const double sample : rendered_pcm_) { output_.push_back(static_cast<float>(sample)); }
         ++info_.frames_out;
         info_.samples_out += frame.frame_samples;
         return Status::success();
     }
     if (headphones_) {
         frame.object_delay_samples = config_.object_delay_samples;
-        const auto status = headphones_->render(frame, produced_);
+        const auto status = headphones_->render(frame, rendered_pcm_);
         if (!status.ok()) { return status; }
-        binaural_pending_.insert(binaural_pending_.end(), produced_.begin(), produced_.end());
+        binaural_pending_.insert(binaural_pending_.end(), rendered_pcm_.begin(), rendered_pcm_.end());
         release_binaural_output(kFrameSamples);
         ++info_.frames_out;
-        info_.samples_out += produced_.size() / 2u;
+        info_.samples_out += rendered_pcm_.size() / 2u;
         return Status::success();
     }
     if (!frame.valid() || frame.object_count >= JOC_OUTPUT_CHANNELS ||
@@ -348,8 +349,8 @@ Status Stream::render_object_frame() {
     if (frame.object_count + 1 == JOC_OUTPUT_CHANNELS && frame.frame_samples == kFrameSamples) {
         output_.insert(output_.end(), frame.pcm_planar.begin(), frame.pcm_planar.end());
     } else {
-        pad_planes(frame, JOC_OUTPUT_CHANNELS, objects_frame_);
-        output_.insert(output_.end(), objects_frame_.begin(), objects_frame_.end());
+        pad_object_planes(frame, JOC_OUTPUT_CHANNELS, padded_planes_);
+        output_.insert(output_.end(), padded_planes_.begin(), padded_planes_.end());
     }
     ++info_.frames_out;
     info_.samples_out += kFrameSamples;
@@ -419,7 +420,7 @@ Status Stream::flush() {
     if (!remaining.ok()) {
         return remaining;
     }
-    if (rebuilder_ && (rebuilder_->ready() || bed_pending_.size() != bed_read_offset_)) {
+    if (rebuilder_ && (rebuilder_->ready() || pending_core_pcm_.size() != core_read_offset_)) {
         return Status::fail(JOC_ERR_INPUT_FORMAT, stage::kDsp,
                             "E-AC-3 metadata and core PCM end at different samples");
     }

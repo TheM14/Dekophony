@@ -64,8 +64,8 @@ public:
 
     Status create(const Config& config);
     Status push_eac3(const std::uint8_t* data, std::size_t size, std::size_t* consumed);
-    Status push_bed(const float* interleaved, std::size_t samples, std::uint32_t channels,
-                    std::size_t* consumed);
+    Status push_core_pcm(const float* interleaved, std::size_t samples, std::uint32_t channels,
+                         std::size_t* consumed);
     Status push_objects16(const float* planar16, std::size_t samples, std::size_t* consumed);
     Status push_pcm_layout(const float* interleaved, std::size_t samples, std::uint32_t channels,
                            std::size_t* consumed);
@@ -97,8 +97,8 @@ private:
         return headphones_ ? (binaural_pending_.size() - binaural_read_offset_) / 2u : 0u;
     }
     void reset_state();
-    // Drops the bed samples that have already been rendered, keeping the rest.
-    void compact_bed_pending();
+    // Drops the interleaved core PCM already consumed by the rebuilder.
+    void compact_core_pcm();
     // Renders the queued objects16 frames, bounded by kMaxRenderAheadSamples.
     Status process_objects16_frames(bool drain_all);
 
@@ -107,13 +107,13 @@ private:
     std::unique_ptr<rebuild::Rebuilder> rebuilder_;
     audio::CorePcmFrame core_pcm_;
     audio::ObjectAudioFrame object_frame_;
-    std::uint32_t bed_input_channels_ = 0;
-    std::vector<float> bed_pending_;
-    std::size_t bed_read_offset_ = 0;
+    std::uint32_t core_input_channels_ = 0;
+    std::vector<float> pending_core_pcm_;
+    std::size_t core_read_offset_ = 0;
     multichannel::PcmSource pcm_input_;
-    std::vector<float> objects_pending_;
-    std::size_t objects_read_offset_ = 0;
-    std::vector<float> objects_frame_;
+    std::vector<float> pending_objects16_;
+    std::size_t objects16_read_offset_ = 0;
+    std::vector<float> padded_planes_;  // Scratch for short frames and fixed-width output.
     std::vector<float> output_;
     std::size_t read_offset_ = 0;
     std::uint32_t output_channels_ = 0;
@@ -122,7 +122,7 @@ private:
     std::unique_ptr<binaural::Renderer> headphones_;
     std::vector<double> binaural_pending_;
     std::size_t binaural_read_offset_ = 0;
-    std::vector<double> produced_;
+    std::vector<double> rendered_pcm_;
     bool speaker_enabled_ = false;
 };
 

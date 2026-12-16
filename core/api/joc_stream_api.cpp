@@ -119,7 +119,7 @@ joc_error JOC_CALL joc_stream_push(joc_stream* stream, const joc_stream_buffer* 
         std::size_t consumed = 0;
         const std::uint32_t channels = input->channels != 0u ? input->channels : 6u;
         const joc::Status pushed =
-            stream->instance.push_bed(input->pcm, input->sample_count, channels, &consumed);
+            stream->instance.push_core_pcm(input->pcm, input->sample_count, channels, &consumed);
         if (consumed_samples != nullptr) {
             *consumed_samples = static_cast<std::uint32_t>(consumed);
         }
