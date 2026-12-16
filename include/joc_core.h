@@ -1,33 +1,19 @@
 /*
  * joc_core.h -- JustOneCacophony C++ Core, public ABI.  Pure C.
  *
- * This header is the single authoritative definition of the Core's public
- * parameter/error surface.  Frontends (thin Python CLI, joc_dump, foobar2000,
- * MPV, FFmpeg) only ever fill these POD structs and read these POD results;
- * no audio data, no internal DSP concept, and no Python type crosses this
- * boundary.
+ * File processing uses joc_task_validate and joc_task_execute. For host-owned
+ * I/O see joc_stream.h. The bitstream functions below expose ID14 parameters
+ * and EMDF records for diagnostics. Use the C++ object frame interface when
+ * a consumer needs both PCM and the full scene.
  *
- * Stability tiers
- * ---------------
- *  [T1] host tier
- *       joc_abi_version / joc_version_string / joc_build_info, joc_error,
- *       joc_error_name / joc_error_stage, joc_last_error_detail.
- *       Stable, versioned, safe for media hosts.
+ * Zero-initialize input structures and set their size and version fields
+ * where present. Use JOC_TASK_CONFIG_VERSION for the task configuration.
+ * Keep borrowed strings, callbacks and cancellation tokens valid through
+ * the call. File paths are UTF-8.
  *
- *  [T2] bitstream / verification tier
- *       joc_parse_eac3_frame, joc_parse_id14, joc_frame_params, joc_emdf_info.
- *       These deliberately expose the dequantized JOC matrix coefficients so the
- *       bitstream front-end can be validated bit-exactly and driven by tooling
- *       (joc_dump) and A/B harnesses.  Media hosts must NOT use this tier; they
- *       use the task/stream API (added in later milestones).
- *
- * Conventions
- * -----------
- *  * every struct's first two fields are struct_size / struct_version;
- *  * all arrays are fixed size and POD, no pointers, no allocation;
- *  * every function returns joc_error (JOC_OK == 0);
- *  * joc_last_error_detail() returns a thread-local message that stays valid
- *    until the next Core call on the same thread.
+ * Check joc_error for operations that return it. Validation returns issues
+ * and file tasks report runtime errors in joc_task_result. Copy thread-local
+ * diagnostics before making another call on the same thread.
  */
 #pragma once
 
@@ -104,7 +90,7 @@ JOC_API uint32_t JOC_CALL joc_task_config_size(void);
 JOC_API uint32_t JOC_CALL joc_task_result_size(void);
 JOC_API const char* JOC_CALL joc_error_name(joc_error code);
 JOC_API const char* JOC_CALL joc_error_stage(joc_error code);
-/* Thread-local structured detail for the most recent failing call. */
+/* Thread-local detail from bitstream and streaming calls that record it. */
 JOC_API const char* JOC_CALL joc_last_error_detail(void);
 
 /* ------------------------------------------------------------------ */
@@ -387,7 +373,7 @@ typedef struct joc_task_config {
     uint32_t binaural_mode;
     const void* reserved_binaural[2]; /* keep zero for ABI compatibility */
     double binaural_tail_seconds;       /* default 5.0 */
-    double binaural_tail_threshold;     /* binaural only; 0 disables trimming */
+    double binaural_tail_threshold;     /* binaural only, 0 selects the default 1e-8 */
     uint32_t binaural_chunk_frames;     /* accepted for CLI parity; no effect */
 
     /* Master export */

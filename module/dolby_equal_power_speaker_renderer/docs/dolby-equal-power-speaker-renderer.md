@@ -68,6 +68,8 @@
 
 L/R 为左右，C 为中置，s 为环绕，rs 为后环绕，w 为前宽，tf、tm、tr 为顶前、顶中、顶后。4.0 是本工程的 Quad。LFE 为独立低频效果通道。7.1 和 9.1 系列在输出中先放后环绕、再放侧环绕。9.1.6 先放顶后、再放顶中。表中列的是现有混音器的输出，输入 PCM 布局、内部几何表、母版轨道各有自己的顺序。
 
+[文件任务的 WAV 写入器](../../../core/task/wav_writer.cpp)在超过两声道时采用 `WAVE_FORMAT_EXTENSIBLE`，`dwChannelMask = 0`。文件保留表中的 PCM 顺序。播放器或工作站需按声道编号指定输出位置。这里的布局与[母版 Bed 轨序](../../atmos_master_exporter/docs/object-export.md)各有独立定义。
+
 ## 错误与恢复
 
 `open`、`render`、`reset` 返回 `joc::Status`。先检查 `ok()`，失败时查看 `code()`、`stage()`、`message()`。错误阶段是渲染。失败的输出应丢弃。

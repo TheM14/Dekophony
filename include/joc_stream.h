@@ -1,16 +1,10 @@
 /*
  * joc_stream.h -- streaming (push/pull) interface of the JustOneCacophony core.
  *
- * This is the narrow, embedder-facing surface: a player or decoder component
- * includes only this header.  It is the same shared library as joc_core.h, split
- * so an integrator never has to see the bitstream/verification tier.
- *
- * A stream is a stateful instance for hosts that cannot wait for a whole file:
- * the caller feeds E-AC-3 bytes and the core PCM of the same frames (or already
- * rebuilt objects16) and pulls rendered PCM as soon as it is available.  It
- * mirrors the two library shapes a decoder library normally offers: this
- * push/pull form for host-owned I/O, and joc_task_execute() in joc_core.h for
- * library-owned file I/O.
+ * Choose EAC3 for paired elementary stream bytes and decoded core PCM,
+ * PCM_LAYOUT for interleaved programme channels, or PCM_OBJECTS16 for
+ * planar audio without scene metadata. CORE_PCM is the buffer kind paired
+ * with EAC3. The host owns I/O and the supplied buffers.
  *
  * Contract:
  *   - all state is instance-private, so several streams coexist;
@@ -123,8 +117,10 @@ JOC_API joc_error JOC_CALL joc_stream_create(const joc_stream_config* config, jo
 JOC_API joc_error JOC_CALL joc_stream_push(joc_stream* stream, const joc_stream_buffer* input,
                                            uint32_t* consumed_samples, uint32_t* consumed_bytes);
 
-/* Copies as many rendered samples as fit into `output` (interleaved, or planar
- * for PCM_OBJECTS16) and reports how many were produced; 0 means "push more". */
+/* Set sample_count to the per-channel capacity before each pull. This call
+ * overwrites it with the produced count. For PCM_OBJECTS16 read multiples of
+ * 1536 or reassemble the flat output into whole [16][1536] frames. Zero means
+ * no buffered output is available, including after the tail is exhausted. */
 JOC_API joc_error JOC_CALL joc_stream_pull(joc_stream* stream, joc_stream_buffer* output,
                                            uint32_t* produced_samples);
 
