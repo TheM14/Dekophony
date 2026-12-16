@@ -13,7 +13,7 @@
 #include "fft.h"
 #include "simd/simd.h"
 
-namespace joc::hrtf {
+namespace dekophony::hrtf {
 
 namespace {
 
@@ -605,6 +605,6 @@ void PublicFilterbank::synthesize_qmf(const std::vector<Complex>& qmf, std::size
     impl_->qmf_synthesis.process(qmf, slots, time);
 }
 
-}  // namespace joc::hrtf
+}  // namespace dekophony::hrtf
 
 

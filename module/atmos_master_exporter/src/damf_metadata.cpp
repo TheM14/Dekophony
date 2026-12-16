@@ -11,7 +11,7 @@
 #include "foundation/metadata_timing.h"
 #include "joc_version.h"
 
-namespace joc::atmos {
+namespace dekophony::atmos {
 namespace {
 
 // The LFE-only presentation uses sparse IDs (3, 10..24). For conventional
@@ -213,4 +213,4 @@ std::uint64_t DamfMetadata::write(std::ostream& out, const BedLayout& bed, std::
     return rows;
 }
 
-}  // namespace joc::atmos
+}  // namespace dekophony::atmos

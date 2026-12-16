@@ -1,4 +1,4 @@
-#include "joc/multichannel_pcm.h"
+#include "dekophony/multichannel_pcm.h"
 
 #include <algorithm>
 #include <cmath>
@@ -6,7 +6,7 @@
 
 #include "foundation/stages.h"
 
-namespace joc::multichannel {
+namespace dekophony::multichannel {
 namespace {
 
 Status invalid(const char* message) {
@@ -147,4 +147,4 @@ Status PcmSource::pull(audio::ObjectAudioFrame& output) {
     return Status::success();
 }
 
-}  // namespace joc::multichannel
+}  // namespace dekophony::multichannel

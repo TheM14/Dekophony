@@ -6,13 +6,13 @@
 #include <cstdint>
 #include <vector>
 
-#include "joc/eac3_reader.h"
-#include "joc/bitstream_api.h"
+#include "dekophony/eac3_reader.h"
+#include "dekophony/bitstream_api.h"
 #include "emdf_parser.h"
 #include "foundation/status.h"
 #include "oamd_parser.h"
 
-namespace joc::joc {
+namespace dekophony::joc {
 
 struct ObjectSymbols {
     std::uint8_t present = 0;
@@ -131,4 +131,4 @@ Status check_cross_layer(const joc_frame_params& params, const eac3::Frame* core
                          const std::vector<oamd::BedAssignment>* bed_assignments,
                          std::string* error, CrossLayerNotes* notes = nullptr);
 
-}  // namespace joc::joc
+}  // namespace dekophony::joc

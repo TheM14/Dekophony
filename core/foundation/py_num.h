@@ -6,7 +6,7 @@
 #include <cstdio>
 #include <string>
 
-namespace joc::pynum {
+namespace dekophony::pynum {
 
 inline long long py_round(double value) {
     return static_cast<long long>(std::nearbyint(value));
@@ -22,4 +22,4 @@ inline long long trunc_to_ll(double value) {
     return static_cast<long long>(value);
 }
 
-}  // namespace joc::pynum
+}  // namespace dekophony::pynum

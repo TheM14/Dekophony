@@ -3,7 +3,7 @@
 #include <cmath>
 #include <cstdlib>
 
-namespace joc::json {
+namespace dekophony::json {
 
 namespace {
 
@@ -270,4 +270,4 @@ bool as_integer(const Member& member, long long* out) {
     return true;
 }
 
-}  // namespace joc::json
+}  // namespace dekophony::json

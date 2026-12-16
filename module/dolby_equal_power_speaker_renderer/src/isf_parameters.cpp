@@ -6,7 +6,7 @@
 
 #include "isf_tables.h"
 
-namespace joc::oamd {
+namespace dekophony::oamd {
 
 namespace {
 
@@ -105,4 +105,4 @@ const IsfParameters* isf_parameters() { return &loaded_isf_parameters(); }
 
 const char* isf_parameters_error() { return ""; }
 
-}  // namespace joc::oamd
+}  // namespace dekophony::oamd

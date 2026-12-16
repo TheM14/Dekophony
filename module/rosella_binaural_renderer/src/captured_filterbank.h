@@ -5,7 +5,7 @@
 
 #include "filterbank_types.h"
 
-namespace joc::hrtf {
+namespace dekophony::hrtf {
 
 class CapturedFilterbank {
 public:

@@ -32,7 +32,7 @@
 // must stay free of objects with dynamic initialisation: a global constructor
 // would execute ISA-specific instructions before the dispatcher has had a chance
 // to look at the CPU.  Constant tables are fine -- they live in .rdata.
-namespace joc::hrtf::simd {
+namespace dekophony::hrtf::simd {
 
 enum class Isa {
     scalar = 0,
@@ -169,4 +169,4 @@ inline void complex_multiply(double* out, const double* left, const double* righ
     kernels().complex_multiply(out, left, right, count);
 }
 
-}  // namespace joc::hrtf::simd
+}  // namespace dekophony::hrtf::simd

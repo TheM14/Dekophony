@@ -2,10 +2,10 @@
 
 #include <vector>
 
-#include "joc/object_audio.h"
+#include "dekophony/object_audio.h"
 #include "speaker_layout_lookup.h"
 
-namespace joc::dolby_equal_power {
+namespace dekophony::dolby_equal_power {
 
 inline constexpr int kBedLabelCount = static_cast<int>(audio::BedChannel::kCount);
 
@@ -27,4 +27,4 @@ struct BedOutputDescription {
 // 按几何表的内部 speaker_id 匹配 layout.channel_names。混音时再转成输出顺序。
 BedOutputDescription bed_output_description(const LayoutInfo& layout);
 
-}  // namespace joc::dolby_equal_power
+}  // namespace dekophony::dolby_equal_power

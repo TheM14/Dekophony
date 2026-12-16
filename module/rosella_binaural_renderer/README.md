@@ -19,14 +19,14 @@ ctest --test-dir build/rosella -C Release --output-on-failure
 使用 CMake 的 `add_subdirectory` 加入本目录，链接静态目标 `rosella_binaural_renderer`。下例将一个对象帧渲染到 `output`。完整节目循环调用 `render`，依次收集每次输出，最后只调用一次 `finish`。
 
 ```cpp
-#include "joc/rosella_binaural.h"
+#include "dekophony/rosella_binaural.h"
 
-joc::Status render_one(const std::string& path, const joc::audio::ObjectAudioFrame& frame,
+dekophony::Status render_one(const std::string& path, const dekophony::audio::ObjectAudioFrame& frame,
                        std::vector<double>& output) {
-    joc::rosella::Options options;
+    dekophony::rosella::Options options;
     options.model_path = path;
-    std::unique_ptr<joc::binaural::Renderer> renderer;
-    auto status = joc::rosella::create(options, renderer);
+    std::unique_ptr<dekophony::binaural::Renderer> renderer;
+    auto status = dekophony::rosella::create(options, renderer);
     if (!status.ok()) { return status; }
 
     status = renderer->render(frame, output);
@@ -38,6 +38,6 @@ joc::Status render_one(const std::string& path, const joc::audio::ObjectAudioFra
 }
 ```
 
-短节目可能在 `finish` 才收到第一对采样。调用者可以实现 [`joc::binaural::Renderer`](../../include/joc/binaural_renderer.h)，在上层组装处换用自己的创建函数和资源。Rosella 的模型与参数只出现在[专属工厂](include/joc/rosella_binaural.h)中。
+短节目可能在 `finish` 才收到第一对采样。调用者可以实现 [`dekophony::binaural::Renderer`](../../include/dekophony/binaural_renderer.h)，在上层组装处换用自己的创建函数和资源。Rosella 的模型与参数只出现在[专属工厂](include/dekophony/rosella_binaural.h)中。
 
 [接口、资源与错误处理](docs/rosella-binaural.md) · [数学模型与时序推导](docs/rosella-binaural-math.md) · [独立示例和测试](tests/test_rosella_binaural.cpp) · [文件与流式调用](docs/binaural.md) · [滤波器组](docs/rosella_filterbank.en.md) · [SIMD](docs/simd.md)

@@ -28,7 +28,7 @@
 
 #include "../fft.h"
 
-namespace joc::hrtf::simd {
+namespace dekophony::hrtf::simd {
 namespace {
 
 constexpr std::size_t kFftSize = dsp::kQmfFftSize;
@@ -245,4 +245,4 @@ const Kernels kNeon{
 
 const Kernels& kernels_intrin_neon() noexcept { return kNeon; }
 
-}  // namespace joc::hrtf::simd
+}  // namespace dekophony::hrtf::simd

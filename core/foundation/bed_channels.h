@@ -4,11 +4,11 @@
 #include <cstring>
 #include <vector>
 
-#include "joc/object_audio.h"
+#include "dekophony/object_audio.h"
 
 // Fixed input positions shared by the object consumers. Output bed layouts
 // have their own speaker labels and do not define these coordinates.
-namespace joc::bed {
+namespace dekophony::bed {
 
 using audio::BedChannel;
 
@@ -88,4 +88,4 @@ inline std::vector<BedChannel> object_channels(std::uint32_t mask) {
     return channels;
 }
 
-}  // namespace joc::bed
+}  // namespace dekophony::bed

@@ -554,11 +554,11 @@ private:
         if (controls.trim_mode == EJOC_SPEAKER_TRIM_EXPLICIT && !bypass_trim) {
             // Warp feeds the floor coordinate only: the height and trim
             // coordinates see the balance map on the original Y.
-            floor_v = joc::dolby_equal_power::apply_balance(floor_v, w, controls.listener_balance,
+            floor_v = dekophony::dolby_equal_power::apply_balance(floor_v, w, controls.listener_balance,
                                                   controls.overhead_balance);
-            top_v = joc::dolby_equal_power::apply_balance(top_v, w, controls.listener_balance,
+            top_v = dekophony::dolby_equal_power::apply_balance(top_v, w, controls.listener_balance,
                                                 controls.overhead_balance);
-            trim_v = joc::dolby_equal_power::apply_balance(v, w, controls.listener_balance,
+            trim_v = dekophony::dolby_equal_power::apply_balance(v, w, controls.listener_balance,
                                                  controls.overhead_balance);
         }
         PointGains floor{};
@@ -586,7 +586,7 @@ private:
             if (controls.trim_mode == EJOC_SPEAKER_TRIM_AUTOMATIC) {
                 gain *= position_gain(trim_v, w);
             } else if (controls.trim_mode == EJOC_SPEAKER_TRIM_EXPLICIT) {
-                gain *= joc::dolby_equal_power::explicit_position_gain(controls, u, trim_v, w);
+                gain *= dekophony::dolby_equal_power::explicit_position_gain(controls, u, trim_v, w);
             }
         }
         ChannelGains internal{};
@@ -765,7 +765,7 @@ int EJOC_CALL ejoc_speaker_renderer_process(
 }  // extern "C"
 
 // Metadata application for the public object-frame renderer.
-namespace joc::dolby_equal_power {
+namespace dekophony::dolby_equal_power {
 
 namespace {
 
@@ -1798,4 +1798,4 @@ Status metadata_block_targets(const LayoutInfo& layout, const audio::Scene& scen
     return renderer.block_targets(scene, block_index, controls, trim, size_budget, out);
 }
 
-}  // namespace joc::dolby_equal_power
+}  // namespace dekophony::dolby_equal_power

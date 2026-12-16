@@ -5,7 +5,7 @@
 
 #include "master_pcm_spool.h"
 
-namespace joc::atmos {
+namespace dekophony::atmos {
 
 namespace {
 
@@ -208,4 +208,4 @@ void AdmBwfWriter::abort() {
     path_.clear();
 }
 
-}  // namespace joc::atmos
+}  // namespace dekophony::atmos

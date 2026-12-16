@@ -28,7 +28,7 @@ if(MSVC)
 endif()
 ```
 
-两个目标会传递所需的公共头文件目录。MSVC 下示例让应用与静态库使用相同的运行库。把 [PCM 音源](../module/multichannel_pcm/README.md) 的 `pull(frame)` 输出直接传给[扬声器](../module/dolby_equal_power_speaker_renderer/README.md) 的 `render(frame, pcm)`。若还要监听耳机，可把同一个只读帧传给[双耳接口](../include/joc/binaural_renderer.h)，并在结束时单独收集 `finish` 的输出。
+两个目标会传递所需的公共头文件目录。MSVC 下示例让应用与静态库使用相同的运行库。把 [PCM 音源](../module/multichannel_pcm/README.md) 的 `pull(frame)` 输出直接传给[扬声器](../module/dolby_equal_power_speaker_renderer/README.md) 的 `render(frame, pcm)`。若还要监听耳机，可把同一个只读帧传给[双耳接口](../include/dekophony/binaural_renderer.h)，并在结束时单独收集 `finish` 的输出。
 
 ## 2　共享库和文件任务
 

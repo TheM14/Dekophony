@@ -6,9 +6,9 @@
 #include <string>
 #include <vector>
 
-#include "joc/error.h"
+#include "dekophony/error.h"
 
-namespace joc::eac3 {
+namespace dekophony::eac3 {
 
 // One syncframe plus its transport-layer (L2) header.  codec/strmtyp/substreamid
 // identify the substream: within one audio frame each combination appears once.
@@ -88,4 +88,4 @@ private:
     std::size_t stream_offset_ = 0;
 };
 
-}  // namespace joc::eac3
+}  // namespace dekophony::eac3

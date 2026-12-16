@@ -2,7 +2,7 @@
 
 #include <cstring>
 
-namespace joc::io {
+namespace dekophony::io {
 
 namespace {
 
@@ -417,4 +417,4 @@ bool npy_to_c_order(const NpyArray& array, std::vector<std::uint8_t>* out, std::
     return true;
 }
 
-}  // namespace joc::io
+}  // namespace dekophony::io

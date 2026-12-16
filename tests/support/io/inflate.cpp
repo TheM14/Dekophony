@@ -2,7 +2,7 @@
 
 #include <cstring>
 
-namespace joc::io {
+namespace dekophony::io {
 
 namespace {
 
@@ -273,4 +273,4 @@ bool inflate_raw(const std::uint8_t* data, std::size_t size, std::vector<std::ui
     return true;
 }
 
-}  // namespace joc::io
+}  // namespace dekophony::io

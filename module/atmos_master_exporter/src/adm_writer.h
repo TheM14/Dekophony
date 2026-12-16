@@ -6,9 +6,9 @@
 
 #include "foundation/stages.h"
 #include "adm_tracks.h"
-#include "joc/object_audio.h"
+#include "dekophony/object_audio.h"
 
-namespace joc::atmos {
+namespace dekophony::atmos {
 
 class MasterPcmSpool;
 
@@ -43,4 +43,4 @@ private:
     bool finalized_ = false;
 };
 
-}  // namespace joc::atmos
+}  // namespace dekophony::atmos

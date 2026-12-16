@@ -17,7 +17,7 @@
 
 #include <cstdint>
 
-namespace joc::hrtf {
+namespace dekophony::hrtf {
 namespace {
 
 // Source format_version: 1
@@ -9520,4 +9520,4 @@ const PublicFilterbankTables& public_filterbank_tables() {
     return tables;
 }
 
-}  // namespace joc::hrtf
+}  // namespace dekophony::hrtf

@@ -8,7 +8,7 @@
 #include "foundation/geometry.h"
 #include "foundation/metadata_timing.h"
 
-namespace joc::timeline {
+namespace dekophony::timeline {
 
 namespace {
 
@@ -273,4 +273,4 @@ Status OamdPositionTimeline::positions_at(std::int64_t sample, double* positions
     return Status::success();
 }
 
-}  // namespace joc::timeline
+}  // namespace dekophony::timeline

@@ -8,7 +8,7 @@
 
 #include "bed_layout.h"
 
-namespace joc::atmos {
+namespace dekophony::atmos {
 
 enum class ByteOrder { Little, Big };
 
@@ -26,4 +26,4 @@ private:
     std::vector<float> block_;
 };
 
-}  // namespace joc::atmos
+}  // namespace dekophony::atmos

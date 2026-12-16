@@ -4,7 +4,7 @@
 
 ## 1　可替换的边界
 
-[`joc::binaural::Renderer`](../../../include/joc/binaural_renderer.h) 是 C++20 接口。一个实例按时间顺序处理一个节目。上层持有 `std::unique_ptr<Renderer>`。对象提供者和双耳消费者只共享 `audio::ObjectAudioFrame`，不需要转成 E-AC-3、元数据字节串、固定 16 路文件或扬声器输出。
+[`dekophony::binaural::Renderer`](../../../include/dekophony/binaural_renderer.h) 是 C++20 接口。一个实例按时间顺序处理一个节目。上层持有 `std::unique_ptr<Renderer>`。对象提供者和双耳消费者只共享 `audio::ObjectAudioFrame`，不需要转成 E-AC-3、元数据字节串、固定 16 路文件或扬声器输出。
 
 | 调用 | 成功后的约定 |
 | --- | --- |
@@ -27,7 +27,7 @@
 
 ## 3　创建 Rosella
 
-调用 [`joc::rosella::create(options, renderer, summary)`](../include/joc/rosella_binaural.h)。成功时替换输出指针，模型归新实例所有。可选的 `std::string* summary` 接收模型摘要。创建失败保留已有指针。接口返回 [`joc::Status`](../../../include/joc/status.h)，用 `ok()` 判断，失败时读取 `code()`、`stage()` 和 `message()`。
+调用 [`dekophony::rosella::create(options, renderer, summary)`](../include/dekophony/rosella_binaural.h)。成功时替换输出指针，模型归新实例所有。可选的 `std::string* summary` 接收模型摘要。创建失败保留已有指针。接口返回 [`dekophony::Status`](../../../include/dekophony/status.h)，用 `ok()` 判断，失败时读取 `code()`、`stage()` 和 `message()`。
 
 | `Options` 字段 | 取值与默认值 |
 | --- | --- |

@@ -16,7 +16,7 @@
 #include <unistd.h>
 #endif
 
-namespace joc::fs_utf8 {
+namespace dekophony::fs_utf8 {
 
 namespace fs = std::filesystem;
 
@@ -265,4 +265,4 @@ void configure_console() {
 #endif
 }
 
-}  // namespace joc::fs_utf8
+}  // namespace dekophony::fs_utf8

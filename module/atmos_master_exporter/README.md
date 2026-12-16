@@ -1,6 +1,6 @@
 # Dolby Atmos Master Exporter
 
-杜比全景声对象音频母版导出器。将内存中的[对象音频帧](../../docs/object-audio.md)写成 ADM BWF 或 DAMF。两种格式共用 [`joc::atmos::MasterExporter`](include/joc/atmos_master_exporter.h) 和 Bed 布局表。模块负责保存对象波形及空间元数据，不执行解码、对象重建或扬声器、双耳渲染。
+杜比全景声对象音频母版导出器。将内存中的[对象音频帧](../../docs/object-audio.md)写成 ADM BWF 或 DAMF。两种格式共用 [`dekophony::atmos::MasterExporter`](include/dekophony/atmos_master_exporter.h) 和 Bed 布局表。模块负责保存对象波形及空间元数据，不执行解码、对象重建或扬声器、双耳渲染。
 
 | 格式 | 默认 Bed | 其他可选 Bed | 交付文件 |
 |---|---|---|---|
@@ -45,13 +45,13 @@ endif()
 
 ```cpp
 #include <span>
-#include "joc/atmos_master_exporter.h"
+#include "dekophony/atmos_master_exporter.h"
 
-joc::Status save_master(const std::string& path, joc::atmos::Format format,
-                        std::span<const joc::audio::ObjectAudioFrame> frames) {
-    joc::atmos::Options options;
+dekophony::Status save_master(const std::string& path, dekophony::atmos::Format format,
+                        std::span<const dekophony::audio::ObjectAudioFrame> frames) {
+    dekophony::atmos::Options options;
     options.format = format;
-    joc::atmos::MasterExporter writer;
+    dekophony::atmos::MasterExporter writer;
     auto status = writer.open(path, options);
     if (!status.ok()) { return status; }
     for (const auto& frame : frames) {

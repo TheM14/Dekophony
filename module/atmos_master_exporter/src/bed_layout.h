@@ -3,9 +3,9 @@
 #include <cstdint>
 #include <string_view>
 
-#include "joc/atmos_master_exporter.h"
+#include "dekophony/atmos_master_exporter.h"
 
-namespace joc::atmos {
+namespace dekophony::atmos {
 
 inline constexpr int kObjectCount = 15;
 
@@ -64,4 +64,4 @@ inline const BedLayout* resolve_bed(const Options& options) {
     return nullptr;
 }
 
-}  // namespace joc::atmos
+}  // namespace dekophony::atmos

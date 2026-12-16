@@ -39,9 +39,9 @@ void test_variable_bits() {
     writer.write(1, 1);
     writer.write(44, 8);
     writer.write(0, 1);
-    joc::bits::BitReader reader(writer.bytes().data(), writer.bytes().size());
+    dekophony::bits::BitReader reader(writer.bytes().data(), writer.bytes().size());
     std::uint32_t value = 0;
-    CHECK(joc::emdf::variable_bits(reader, 8, 8, &value));
+    CHECK(dekophony::emdf::variable_bits(reader, 8, 8, &value));
     CHECK(value == 300);
 
     // Eight continuation groups exceed the limit and must fail, not loop.
@@ -50,8 +50,8 @@ void test_variable_bits() {
         endless.write(0, 8);
         endless.write(1, 1);
     }
-    joc::bits::BitReader endless_reader(endless.bytes().data(), endless.bytes().size());
-    CHECK(!joc::emdf::variable_bits(endless_reader, 8, 8, &value));
+    dekophony::bits::BitReader endless_reader(endless.bytes().data(), endless.bytes().size());
+    CHECK(!dekophony::emdf::variable_bits(endless_reader, 8, 8, &value));
     CHECK(endless_reader.error() == JOC_ERR_EMDF_SYNTAX);
 }
 
@@ -72,20 +72,20 @@ void test_container(unsigned shift) {
 
     const auto& bytes = writer.bytes();
     std::vector<std::size_t> offsets;
-    joc::emdf::marker_offsets(bytes.data(), bytes.size(), &offsets);
+    dekophony::emdf::marker_offsets(bytes.data(), bytes.size(), &offsets);
     CHECK(offsets.size() == 1 && offsets[0] == shift);
-    joc::emdf::Container container;
-    CHECK(joc::emdf::parse_at(bytes.data(), bytes.size(), shift, &container).ok());
+    dekophony::emdf::Container container;
+    CHECK(dekophony::emdf::parse_at(bytes.data(), bytes.size(), shift, &container).ok());
     CHECK(container.start_bit == shift && container.raw_size == 10);
     CHECK(container.payload_count == 1 && container.find(3) != nullptr);
     const auto& payload = *container.find(3);
     CHECK(payload.bit_offset == shift + 56 && payload.size == 2);
     std::vector<std::uint8_t> output;
-    CHECK(joc::emdf::extract_payload_bytes(bytes.data(), bytes.size(), payload, &output).ok());
+    CHECK(dekophony::emdf::extract_payload_bytes(bytes.data(), bytes.size(), payload, &output).ok());
     CHECK((output == std::vector<std::uint8_t>{0xA5, 0x1F}));
-    joc::emdf::extract_container_bytes(bytes.data(), bytes.size(), container, &output);
+    dekophony::emdf::extract_container_bytes(bytes.data(), bytes.size(), container, &output);
     CHECK(output.size() == 10 && output[0] == 0x58 && output[1] == 0x38 && output[7] == 0xA5);
-    CHECK(!joc::emdf::parse_at(bytes.data(), bytes.size() - 1, shift, &container).ok());
+    CHECK(!dekophony::emdf::parse_at(bytes.data(), bytes.size() - 1, shift, &container).ok());
 }
 
 }  // namespace

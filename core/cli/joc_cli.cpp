@@ -17,14 +17,14 @@
 
 #include "foundation/fs_utf8.h"
 #include "joc_core.h"
-#include "joc/eac3_file_input.h"
+#include "dekophony/eac3_file_input.h"
 #include "task/task.h"
-#include "joc/atmos_master_exporter.h"
+#include "dekophony/atmos_master_exporter.h"
 
 namespace {
 
 namespace fs = std::filesystem;
-namespace fs_utf8 = joc::fs_utf8;
+namespace fs_utf8 = dekophony::fs_utf8;
 
 constexpr double kRate = 48000.0;
 constexpr int kFrameSamples = 1536;
@@ -297,7 +297,7 @@ std::string resolve_output(const Options& options, const std::string& source,
         std::error_code error;
         const fs::path absolute = fs::absolute(fs_utf8::to_path(requested), error);
         const auto path = error ? requested : fs_utf8::from_path(absolute);
-        return options.damf ? joc::atmos::damf_manifest_path(path) : path;
+        return options.damf ? dekophony::atmos::damf_manifest_path(path) : path;
     }
     const fs::path directory = fs_utf8::to_path(executable_directory) / "output";
     const std::string stem = fs_utf8::from_path(fs_utf8::to_path(source).stem());
@@ -533,7 +533,7 @@ int main(int argc, char** argv) {
     const std::string project_directory =
         executable_dir(arguments.empty() ? std::string() : arguments.front());
     const std::string output_path = resolve_output(options, options.input, project_directory);
-    if (options.damf && joc::atmos::is_damf_member(output_path, options.report_json)) {
+    if (options.damf && dekophony::atmos::is_damf_member(output_path, options.report_json)) {
         std::fprintf(stderr, "joc_cli: --report-json would overwrite part of the DAMF master\n");
         return 2;
     }
@@ -603,11 +603,11 @@ int main(int argc, char** argv) {
 
     // Select the PCM provider here. The file pipeline only calls Decoder.
     auto decoder = options.bed.empty()
-                       ? joc::decoder::make_ffmpeg_decoder(options.ffmpeg, options.work_dir)
-                       : joc::decoder::make_pcm_reader(options.bed);
+                       ? dekophony::decoder::make_ffmpeg_decoder(options.ffmpeg, options.work_dir)
+                       : dekophony::decoder::make_pcm_reader(options.bed);
     std::vector<joc_validation_issue> issues;
     std::uint32_t errors = 0;
-    const auto validated = joc::task::validate(config, &issues, &errors, *decoder);
+    const auto validated = dekophony::task::validate(config, &issues, &errors, *decoder);
     const auto issue_count = static_cast<std::uint32_t>(issues.size());
     for (std::uint32_t index = 0; index < std::min(issue_count, 32u); ++index) {
         if (issues[index].severity >= 2u) {
@@ -640,14 +640,14 @@ int main(int argc, char** argv) {
     }
 
     joc_task_result result{};
-    joc::atmos::Statistics master_stats;
-    const joc_error status = joc::task::run(config, &sink, &result, *decoder, &master_stats).code();
+    dekophony::atmos::Statistics master_stats;
+    const joc_error status = dekophony::task::run(config, &sink, &result, *decoder, &master_stats).code();
 
     const std::string report_path =
         options.report_json_set ? options.report_json : (output_path + ".report.json");
     {
         std::string report;
-        if (joc::task::result_to_json(result, &report, &master_stats).ok()) {
+        if (dekophony::task::result_to_json(result, &report, &master_stats).ok()) {
             if (std::FILE* file = fs_utf8::fopen(report_path, "wb")) {
                 std::fwrite(report.data(), 1, report.size(), file);
                 std::fputc('\n', file);

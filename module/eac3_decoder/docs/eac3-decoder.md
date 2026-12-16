@@ -1,20 +1,20 @@
 # E-AC-3 解码接口
 
-[模块入口](../README.md) · [公共声明](../include/joc/eac3_decoder.h) · [PCM 类型](../../../include/joc/core_pcm.h) · [重建接口](../../joc_rebuilder/docs/joc-rebuilder.md)
+[模块入口](../README.md) · [公共声明](../include/dekophony/eac3_decoder.h) · [PCM 类型](../../../include/dekophony/core_pcm.h) · [重建接口](../../joc_rebuilder/docs/joc-rebuilder.md)
 
 ## 数据从哪里来
 
 文件前端取得一条从开头开始的 E-AC-3 基本流。该流有两个用途。Decoder 负责还原作为载体的声音，Rebuilder 从同一条流中读取 JOC 和对象元数据。二者按同一音频帧号会合。输入含独立和依赖子流时，一个音频帧可以有多个同步帧，两个同步帧也可能只对应 1536 个采样。分组规则见[重建接口](../../joc_rebuilder/docs/joc-rebuilder.md)。
 
-[同步帧读取接口](../include/joc/eac3_reader.h)的[实现](../src/eac3_reader.cpp)从连续字节中切出 AC-3 和 E-AC-3 同步帧，解析帧长、子流标识和声道配置。读取器从 0 开始编号。在当前组内再次遇到相同的 `(codec, strmtyp, substreamid)` 时，新同步帧开始下一组，音频帧号加一。[文件读取](../include/joc/eac3_file_input.h)、Trim 探测、元数据报告与 Rebuilder 共用这个帧号。
+[同步帧读取接口](../include/dekophony/eac3_reader.h)的[实现](../src/eac3_reader.cpp)从连续字节中切出 AC-3 和 E-AC-3 同步帧，解析帧长、子流标识和声道配置。读取器从 0 开始编号。在当前组内再次遇到相同的 `(codec, strmtyp, substreamid)` 时，新同步帧开始下一组，音频帧号加一。[文件读取](../include/dekophony/eac3_file_input.h)、Trim 探测、元数据报告与 Rebuilder 共用这个帧号。
 
-`joc::eac3::FrameReader` 可在 PCM 后端启动前使用。用 `push` 追加字节，循环调用 `next` 取出同步帧。`Ok` 表示取到一帧，`End` 表示当前没有完整帧，`Fail` 时从 `error()` 和 `error_message()` 读取错误。输入结束后调用 `finish()` 并继续读取，末尾残帧此时会报错。`Frame::data` 借用读取器的缓冲区，请在下一次 `push` 或销毁读取器前消费。该头文件与 `joc/eac3_decoder.h` 分离，替换 PCM 后端只需遵循下述 PCM 契约。
+`dekophony::eac3::FrameReader` 可在 PCM 后端启动前使用。用 `push` 追加字节，循环调用 `next` 取出同步帧。`Ok` 表示取到一帧，`End` 表示当前没有完整帧，`Fail` 时从 `error()` 和 `error_message()` 读取错误。输入结束后调用 `finish()` 并继续读取，末尾残帧此时会报错。`Frame::data` 借用读取器的缓冲区，请在下一次 `push` 或销毁读取器前消费。该头文件与 `dekophony/eac3_decoder.h` 分离，替换 PCM 后端只需遵循下述 PCM 契约。
 
 当前公开接口是 C++20 源码接口，供同一工具链下编译链接。头文件不需要媒体库头文件。原有 `joc_task_execute`、`joc_stream_push` 等 C ABI 继续可用。
 
 ## 会话
 
-`joc::decoder::Decoder` 的对象由调用方独占。一个实例顺序处理一条输入。允许在不同线程上先后调用，例如主线程打开、生产线程读取、线程结束后主线程关闭。不要并发操作同一实例。
+`dekophony::decoder::Decoder` 的对象由调用方独占。一个实例顺序处理一条输入。允许在不同线程上先后调用，例如主线程打开、生产线程读取、线程结束后主线程关闭。不要并发操作同一实例。
 
 | 操作 | 成功时的约定 |
 |---|---|
@@ -34,7 +34,7 @@
 | `target_level` | 整数目标电平，单位 dB，默认 0 表示不另行指定。可接受的非零范围取决于实现，失败向调用方报告。 |
 | `frame_limit` | 可选的播放前缀长度，单位为音频帧。0 读到末尾，非零时取它和总帧数的较小值。 |
 
-文件前端可额外包含 `joc/eac3_file_input.h`。`ElementaryFile::prepare()` 让裸流直接通过，其他容器先提取音轨，临时路径在该实例销毁时失效。`SyncframeFile::next` 返回 `false` 后检查 `status()` 区分正常结束和读取失败。`count_audio_frames` 只统计首个错误前已读到的音频帧，不能替代完整性检查。配置特定可执行文件和工作目录的 `make_ffmpeg_decoder` 仅供组装层使用，统一的 `Decoder` 接口不包含这些参数。
+文件前端可额外包含 `dekophony/eac3_file_input.h`。`ElementaryFile::prepare()` 让裸流直接通过，其他容器先提取音轨，临时路径在该实例销毁时失效。`SyncframeFile::next` 返回 `false` 后检查 `status()` 区分正常结束和读取失败。`count_audio_frames` 只统计首个错误前已读到的音频帧，不能替代完整性检查。配置特定可执行文件和工作目录的 `make_ffmpeg_decoder` 仅供组装层使用，统一的 `Decoder` 接口不包含这些参数。
 
 `make_default_decoder()` 返回当前命令行后端。`make_pcm_reader(path)` 返回遵守相同读帧约定的外部 PCM 源。后者使用已经解码好的样本，不会再施加动态范围或目标电平控制。
 
@@ -72,7 +72,7 @@ ffmpeg -hide_banner -loglevel error [-target_level LEVEL] -drc_scale SCALE -y -i
 
 ## 错误与替换
 
-每次操作检查 `joc::Status::ok()`。错误包含 `code()`、`stage()`、`message()`。参数有误返回 `JOC_ERR_INVALID_ARGUMENT`，未打开读取返回 `JOC_ERR_STATE`，缺少执行文件为 `JOC_ERR_LIBRARY_MISSING`，输入不存在为 `JOC_ERR_INPUT_NOT_FOUND`，长度错误、短读或解码失败通常为 `JOC_ERR_INPUT_FORMAT`。失败不产生有效输出。关闭或重新打开后再读。文件任务还会在预期帧数之前收到 EOF 时失败。
+每次操作检查 `dekophony::Status::ok()`。错误包含 `code()`、`stage()`、`message()`。参数有误返回 `JOC_ERR_INVALID_ARGUMENT`，未打开读取返回 `JOC_ERR_STATE`，缺少执行文件为 `JOC_ERR_LIBRARY_MISSING`，输入不存在为 `JOC_ERR_INPUT_NOT_FOUND`，长度错误、短读或解码失败通常为 `JOC_ERR_INPUT_FORMAT`。失败不产生有效输出。关闭或重新打开后再读。文件任务还会在预期帧数之前收到 EOF 时失败。
 
 自编实现继承 `Decoder`，实现 `open/read/close`，按需实现 `check`。在 [CLI](../../../core/cli/joc_cli.cpp) 创建后端的位置改为自己的工厂，把实例引用传给 `task::validate` 和 `task::run`，并在构建时链接实现。文件任务负责准备输入、根据布局打开后端并逐帧调用。`--backend` 保持原有 DSP 含义。兼容 C API 在 [joc_task_api.cpp](../../../core/api/joc_task_api.cpp) 自行选择原有默认实现。若希望这个入口也切换，只需改其工厂。容器提取可继续独立使用。重建、渲染和 ADM 不参与选择。
 

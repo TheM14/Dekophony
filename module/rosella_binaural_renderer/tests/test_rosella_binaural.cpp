@@ -1,4 +1,4 @@
-#include "joc/rosella_binaural.h"
+#include "dekophony/rosella_binaural.h"
 
 #include <algorithm>
 #include <cmath>
@@ -11,8 +11,8 @@ namespace {
     std::fprintf(stderr, "line %d: %s\n", __LINE__, #condition); return 1; \
 } } while (false)
 
-joc::audio::ObjectAudioFrame impulse(unsigned pts, unsigned count, unsigned objects) {
-    joc::audio::ObjectAudioFrame frame;
+dekophony::audio::ObjectAudioFrame impulse(unsigned pts, unsigned count, unsigned objects) {
+    dekophony::audio::ObjectAudioFrame frame;
     frame.pts_samples = pts;
     frame.frame_samples = count;
     frame.object_count = objects;
@@ -30,13 +30,13 @@ joc::audio::ObjectAudioFrame impulse(unsigned pts, unsigned count, unsigned obje
     return frame;
 }
 
-int render(const char* path, joc::rosella::Filterbank bank, unsigned delay) {
-    joc::rosella::Options options;
+int render(const char* path, dekophony::rosella::Filterbank bank, unsigned delay) {
+    dekophony::rosella::Options options;
     options.model_path = path;
     options.filterbank = bank;
     options.tail_seconds = 0.02;
-    std::unique_ptr<joc::binaural::Renderer> renderer;
-    const auto status = joc::rosella::create(options, renderer);
+    std::unique_ptr<dekophony::binaural::Renderer> renderer;
+    const auto status = dekophony::rosella::create(options, renderer);
     if (!status.ok()) { std::fprintf(stderr, "%s\n", status.message().c_str()); }
     CHECK(status.ok() && renderer);
     CHECK(renderer->stats().latency_samples == delay);
@@ -77,25 +77,25 @@ int render(const char* path, joc::rosella::Filterbank bank, unsigned delay) {
 
 int main(int argc, char** argv) {
     if (argc == 2) {
-        CHECK(render(argv[1], joc::rosella::Filterbank::Public, 961) == 0);
-        CHECK(render(argv[1], joc::rosella::Filterbank::Captured, 448) == 0);
+        CHECK(render(argv[1], dekophony::rosella::Filterbank::Public, 961) == 0);
+        CHECK(render(argv[1], dekophony::rosella::Filterbank::Captured, 448) == 0);
         return 0;
     }
-    std::unique_ptr<joc::binaural::Renderer> renderer;
-    joc::rosella::Options options;
-    CHECK(joc::rosella::create(options, renderer).code() == JOC_ERR_INVALID_ARGUMENT);
+    std::unique_ptr<dekophony::binaural::Renderer> renderer;
+    dekophony::rosella::Options options;
+    CHECK(dekophony::rosella::create(options, renderer).code() == JOC_ERR_INVALID_ARGUMENT);
     options.model_path = "missing-file-for-test.personalized_headphone";
-    CHECK(joc::rosella::create(options, renderer).code() == JOC_ERR_HRTF_NOT_FOUND);
+    CHECK(dekophony::rosella::create(options, renderer).code() == JOC_ERR_HRTF_NOT_FOUND);
     options.model_path = "truncated.personalized_headphone";
-    CHECK(joc::rosella::create(options, renderer).code() == JOC_ERR_HRTF_FORMAT);
-    options.filterbank = static_cast<joc::rosella::Filterbank>(0);
-    CHECK(joc::rosella::create(options, renderer).code() == JOC_ERR_INVALID_ARGUMENT);
-    options.filterbank = joc::rosella::Filterbank::Public;
-    options.profile = static_cast<joc::rosella::Profile>(-1);
-    CHECK(joc::rosella::create(options, renderer).code() == JOC_ERR_INVALID_ARGUMENT);
-    options.profile = joc::rosella::Profile::Near;
+    CHECK(dekophony::rosella::create(options, renderer).code() == JOC_ERR_HRTF_FORMAT);
+    options.filterbank = static_cast<dekophony::rosella::Filterbank>(0);
+    CHECK(dekophony::rosella::create(options, renderer).code() == JOC_ERR_INVALID_ARGUMENT);
+    options.filterbank = dekophony::rosella::Filterbank::Public;
+    options.profile = static_cast<dekophony::rosella::Profile>(-1);
+    CHECK(dekophony::rosella::create(options, renderer).code() == JOC_ERR_INVALID_ARGUMENT);
+    options.profile = dekophony::rosella::Profile::Near;
     options.tail_seconds = std::numeric_limits<double>::infinity();
-    CHECK(joc::rosella::create(options, renderer).code() == JOC_ERR_INVALID_ARGUMENT);
+    CHECK(dekophony::rosella::create(options, renderer).code() == JOC_ERR_INVALID_ARGUMENT);
     CHECK(!renderer);
     return 0;
 }

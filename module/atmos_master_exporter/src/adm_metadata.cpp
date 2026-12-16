@@ -6,7 +6,7 @@
 
 #include "foundation/py_num.h"
 
-namespace joc::atmos::adm {
+namespace dekophony::atmos::adm {
 
 namespace {
 
@@ -422,4 +422,4 @@ std::string build_axml(const std::vector<Track>& tracks, double duration_sec, st
     return out;
 }
 
-}  // namespace joc::atmos::adm
+}  // namespace dekophony::atmos::adm

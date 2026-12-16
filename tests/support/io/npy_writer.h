@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace joc::io {
+namespace dekophony::io {
 
 // NPY 1.0 images and a minimal ZIP container for little-endian C-order arrays.
 struct NpyMember {
@@ -34,4 +34,4 @@ std::vector<std::uint8_t> utf8_to_utf32le(const std::string& text);
 // exponent rules, matching json.dumps.
 std::string python_float_repr(double value);
 
-}  // namespace joc::io
+}  // namespace dekophony::io

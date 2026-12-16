@@ -9,7 +9,7 @@
 #include "foundation/status.h"
 #include "joc_core.h"
 
-namespace joc::joc {
+namespace dekophony::joc {
 
 // Rebuilds the 16-channel object frame ([16][1536] planar float32) for one
 // audio frame through the kernel's frame-level state machine.  bed_planar is
@@ -28,4 +28,4 @@ Status rebuild_object_frame(ejoc_renderer_handle handle, const joc_frame_params&
                          std::uint32_t core_channel_count, bool has_metadata, float gain,
                          std::vector<float>* out16, std::string* error);
 
-}  // namespace joc::joc
+}  // namespace dekophony::joc

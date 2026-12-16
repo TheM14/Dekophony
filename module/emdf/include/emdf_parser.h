@@ -6,9 +6,9 @@
 #include <vector>
 
 #include "joc_core.h"
-#include "joc/status.h"
+#include "dekophony/status.h"
 
-namespace joc::emdf {
+namespace dekophony::emdf {
 
 inline constexpr std::uint16_t kSyncword = 0x5838;
 inline constexpr std::size_t kMaxPayloads = JOC_MAX_EMDF_PAYLOADS;
@@ -53,4 +53,4 @@ void extract_container_bytes(const std::uint8_t* data, std::size_t size, const C
 Status extract_payload_bytes(const std::uint8_t* data, std::size_t size, const Payload& payload,
                              std::vector<std::uint8_t>* out);
 
-}  // namespace joc::emdf
+}  // namespace dekophony::emdf

@@ -18,7 +18,7 @@
 
 #include "foundation/status.h"
 
-namespace joc::oamd {
+namespace dekophony::oamd {
 
 // One ISF configuration: the compressed basis matrix and the two row maps
 // that expand it to the layout output channels.
@@ -79,4 +79,4 @@ struct IsfParameters {
 const IsfParameters* isf_parameters();
 const char* isf_parameters_error();
 
-}  // namespace joc::oamd
+}  // namespace dekophony::oamd

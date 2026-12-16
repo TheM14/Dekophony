@@ -14,7 +14,7 @@
 
 #include <cstdint>
 
-namespace joc::oamd::isf_tables {
+namespace dekophony::oamd::isf_tables {
 
 inline constexpr int kConfigCount = 6;
 inline constexpr int kLayoutCount = 12;
@@ -1075,4 +1075,4 @@ inline constexpr std::uint8_t kPairedColumns[73] = {
     1, 1, 1, 1, 1, 1, 1, 1, 1,
 };
 
-}  // namespace joc::oamd::isf_tables
+}  // namespace dekophony::oamd::isf_tables

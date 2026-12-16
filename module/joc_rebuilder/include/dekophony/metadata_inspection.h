@@ -4,10 +4,10 @@
 #include <optional>
 #include <span>
 
-#include "joc/object_audio.h"
-#include "joc/status.h"
+#include "dekophony/object_audio.h"
+#include "dekophony/status.h"
 
-namespace joc::rebuild {
+namespace dekophony::rebuild {
 
 // Read-only diagnostics for the file frontend. Each input is one syncframe.
 // An absent ID11/ID14 pair yields an empty result. Ambiguity is an error.
@@ -31,4 +31,4 @@ struct BedDescription {
 };
 std::optional<BedDescription> describe_bed(const audio::ProgramState& program);
 
-}  // namespace joc::rebuild
+}  // namespace dekophony::rebuild

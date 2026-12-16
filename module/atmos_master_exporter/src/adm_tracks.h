@@ -8,7 +8,7 @@
 
 #include "adm_metadata.h"
 
-namespace joc::atmos::adm {
+namespace dekophony::atmos::adm {
 
 struct OamdEvent {
     std::int64_t sample = 0;
@@ -39,4 +39,4 @@ private:
     double fixed_xyz_[kObjectCount][3] = {};
 };
 
-}  // namespace joc::atmos::adm
+}  // namespace dekophony::atmos::adm

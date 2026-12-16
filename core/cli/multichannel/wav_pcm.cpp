@@ -5,7 +5,7 @@
 #include <iterator>
 #include <limits>
 
-namespace joc::io {
+namespace dekophony::io {
 
 namespace {
 
@@ -204,4 +204,4 @@ Status write_wav_float32(const std::string& path, std::uint32_t sample_rate,
     return Status::success();
 }
 
-}  // namespace joc::io
+}  // namespace dekophony::io

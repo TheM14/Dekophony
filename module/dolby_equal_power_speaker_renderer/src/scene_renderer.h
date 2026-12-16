@@ -8,11 +8,11 @@
 
 #include "eac3joc_core.h"
 #include "foundation/status.h"
-#include "joc/object_audio.h"
+#include "dekophony/object_audio.h"
 #include "speaker_layout_lookup.h"
 #include "speaker_trim.h"
 
-namespace joc::dolby_equal_power {
+namespace dekophony::dolby_equal_power {
 
 // One metadata target matrix: object_count x layout channel_count in the
 // renderer's internal channel order, before the ramp/timing stage.
@@ -76,4 +76,4 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace joc::dolby_equal_power
+}  // namespace dekophony::dolby_equal_power

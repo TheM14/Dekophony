@@ -8,7 +8,7 @@
 // Complex transforms shared by the HRTF and Rosella DSP cores.  The convention is
 // NumPy's: the forward transform is unnormalised and the inverse scales by 1/N,
 // so a ported pipeline keeps the reference's arithmetic bit for bit.
-namespace joc::hrtf::dsp {
+namespace dekophony::hrtf::dsp {
 
 using Complex = std::complex<double>;
 
@@ -65,4 +65,4 @@ std::size_t next_fast_len(std::size_t value);
 
 std::size_t next_power_of_two(std::size_t value);
 
-}  // namespace joc::hrtf::dsp
+}  // namespace dekophony::hrtf::dsp

@@ -14,7 +14,7 @@
 
 #include <cstddef>
 
-namespace joc::hrtf::simd {
+namespace dekophony::hrtf::simd {
 namespace {
 
 // Two interleaved complexes per vector.
@@ -250,4 +250,4 @@ const Kernels kAvx2{
 
 const Kernels& kernels_intrin_avx2() noexcept { return kAvx2; }
 
-}  // namespace joc::hrtf::simd
+}  // namespace dekophony::hrtf::simd

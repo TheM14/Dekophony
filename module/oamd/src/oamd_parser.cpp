@@ -10,7 +10,7 @@
 #include "foundation/bit_reader.h"
 #include "foundation/stages.h"
 
-namespace joc::oamd {
+namespace dekophony::oamd {
 
 namespace {
 
@@ -1446,4 +1446,4 @@ Status parse_trim(const std::uint8_t* payload, std::size_t payload_size, OamdTri
     return Status::success();
 }
 
-}  // namespace joc::oamd
+}  // namespace dekophony::oamd

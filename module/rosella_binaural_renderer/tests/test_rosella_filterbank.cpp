@@ -21,11 +21,11 @@ void check(bool passed, const char* name) {
     }
 }
 
-using joc::hrtf::Complex;
-using joc::hrtf::PublicFilterbank;
-using joc::hrtf::RosellaBank;
-using joc::hrtf::RosellaBankKind;
-using joc::hrtf::CapturedFilterbank;
+using dekophony::hrtf::Complex;
+using dekophony::hrtf::PublicFilterbank;
+using dekophony::hrtf::RosellaBank;
+using dekophony::hrtf::RosellaBankKind;
+using dekophony::hrtf::CapturedFilterbank;
 
 template <typename Value, typename Expected>
 void check_samples(const std::vector<Value>& actual, const Expected& expected, const char* name) {
@@ -183,7 +183,7 @@ void test_bank_selection() {
     for (const RosellaBankKind kind : {RosellaBankKind::Public, RosellaBankKind::Captured}) {
         std::vector<Complex> direct_qmf, direct_hybrid;
         if (kind == RosellaBankKind::Public) {
-            PublicFilterbank bank(joc::hrtf::public_filterbank_tables(), channels);
+            PublicFilterbank bank(dekophony::hrtf::public_filterbank_tables(), channels);
             bank.analyze_qmf(hops, slots, &direct_qmf);
             bank.analyze_hybrid(direct_qmf, slots, &direct_hybrid);
         } else {
@@ -238,20 +238,20 @@ std::size_t roundtrip_peak(RosellaBank& bank, std::size_t slots) {
 }
 
 void test_bank_latency_and_reset() {
-    check(joc::hrtf::rosella_bank_latency(RosellaBankKind::Public) ==
-              static_cast<std::uint32_t>(joc::hrtf::PublicFilterbank::kLatencySamples),
+    check(dekophony::hrtf::rosella_bank_latency(RosellaBankKind::Public) ==
+              static_cast<std::uint32_t>(dekophony::hrtf::PublicFilterbank::kLatencySamples),
           "public latency is the public filterbank latency");
-    check(joc::hrtf::rosella_bank_latency(RosellaBankKind::Captured) ==
+    check(dekophony::hrtf::rosella_bank_latency(RosellaBankKind::Captured) ==
               static_cast<std::uint32_t>(CapturedFilterbank::kLatencySamples),
           "captured latency is the Rosella filterbank latency");
-    check(joc::hrtf::rosella_bank_latency(RosellaBankKind::Public) == 961u,
+    check(dekophony::hrtf::rosella_bank_latency(RosellaBankKind::Public) == 961u,
           "public latency is 961 samples");
-    check(joc::hrtf::rosella_bank_latency(RosellaBankKind::Captured) == 448u,
+    check(dekophony::hrtf::rosella_bank_latency(RosellaBankKind::Captured) == 448u,
           "captured latency is 448 samples");
     for (const RosellaBankKind kind : {RosellaBankKind::Public, RosellaBankKind::Captured}) {
         std::unique_ptr<RosellaBank> bank = RosellaBank::create(kind, 1);
         const std::size_t first = roundtrip_peak(*bank, 64);
-        check(first == joc::hrtf::rosella_bank_latency(kind), "bank roundtrip latency");
+        check(first == dekophony::hrtf::rosella_bank_latency(kind), "bank roundtrip latency");
         bank->reset();
         check(roundtrip_peak(*bank, 64) == first, "bank reset restores the startup delay");
     }

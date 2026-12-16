@@ -23,7 +23,7 @@
 #include "rosella_model.h"
 #include "bitstream/joc_huffman_tables.h"
 #include "bitstream/joc_parser.h"
-#include "joc/dolby_equal_power_speaker.h"
+#include "dekophony/dolby_equal_power_speaker.h"
 #include "joc_core.h"
 #include "foundation/mini_json.h"
 #include "foundation/sha256.h"
@@ -43,9 +43,9 @@
 
 namespace {
 
-namespace adm = joc::atmos::adm;
-namespace atmos = joc::atmos;
-namespace equal_power = joc::dolby_equal_power;
+namespace adm = dekophony::atmos::adm;
+namespace atmos = dekophony::atmos;
+namespace equal_power = dekophony::dolby_equal_power;
 
 int g_failures = 0;
 int g_checks = 0;
@@ -102,7 +102,7 @@ std::vector<double> speaker_gains(const equal_power::LayoutInfo& layout,
                                  JOC_OUTPUT_CHANNELS,
                              0.0f);
     input[1] = 1.0f;  // object slot 1, sample 0
-    std::uint16_t positions[joc::oamd::kObjects][3] = {};
+    std::uint16_t positions[dekophony::oamd::kObjects][3] = {};
     positions[0][0] = u;
     positions[0][1] = v;
     positions[0][2] = z;
@@ -141,50 +141,50 @@ void check_gains(const std::vector<double>& actual, const std::vector<double>& e
 }
 
 void test_sha256() {
-    CHECK(joc::crypto::sha256_hex("", 0) ==
+    CHECK(dekophony::crypto::sha256_hex("", 0) ==
           "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
-    CHECK(joc::crypto::sha256_hex("abc", 3) ==
+    CHECK(dekophony::crypto::sha256_hex("abc", 3) ==
           "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     const char* two_block = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
-    CHECK(joc::crypto::sha256_hex(two_block, std::strlen(two_block)) ==
+    CHECK(dekophony::crypto::sha256_hex(two_block, std::strlen(two_block)) ==
           "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
     std::vector<char> million(1000000, 'a');
-    CHECK(joc::crypto::sha256_hex(million.data(), million.size()) ==
+    CHECK(dekophony::crypto::sha256_hex(million.data(), million.size()) ==
           "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
     // Incremental updates must equal a single-shot hash.
-    joc::crypto::Sha256 incremental;
+    dekophony::crypto::Sha256 incremental;
     incremental.update("ab", 2);
     incremental.update("c", 1);
-    CHECK(incremental.finish_hex() == joc::crypto::sha256_hex("abc", 3));
+    CHECK(incremental.finish_hex() == dekophony::crypto::sha256_hex("abc", 3));
 }
 
 void test_crc32_and_inflate() {
-    CHECK(joc::io::crc32_of(reinterpret_cast<const std::uint8_t*>("123456789"), 9) == 0xCBF43926u);
+    CHECK(dekophony::io::crc32_of(reinterpret_cast<const std::uint8_t*>("123456789"), 9) == 0xCBF43926u);
     // One stored DEFLATE block: BFINAL=1, BTYPE=00, LEN=3, NLEN=~LEN, "abc".
     const std::uint8_t stored[] = {0x01, 0x03, 0x00, 0xFC, 0xFF, 'a', 'b', 'c'};
     std::vector<std::uint8_t> out;
-    CHECK(joc::io::inflate_raw(stored, sizeof(stored), &out));
+    CHECK(dekophony::io::inflate_raw(stored, sizeof(stored), &out));
     CHECK(out.size() == 3 && std::memcmp(out.data(), "abc", 3) == 0);
     const std::uint8_t truncated[] = {0x01, 0x10, 0x00, 0xEF, 0xFF, 'a'};
-    CHECK(!joc::io::inflate_raw(truncated, sizeof(truncated), &out));
+    CHECK(!dekophony::io::inflate_raw(truncated, sizeof(truncated), &out));
 }
 
 void test_bit_reader() {
     const std::uint8_t data[] = {0xB2, 0x5D};  // 1011 0010 0101 1101
-    joc::bits::BitReader reader(data, sizeof(data));
+    dekophony::bits::BitReader reader(data, sizeof(data));
     CHECK(reader.read(3) == 0x5);
     CHECK(reader.read(5) == 0x12);
     CHECK(reader.read(8) == 0x5D);
     CHECK(reader.position() == 16);
     CHECK(!reader.failed());
 
-    joc::bits::BitReader short_read(data, 1);
+    dekophony::bits::BitReader short_read(data, 1);
     CHECK(short_read.read(9) == 0);
     CHECK(short_read.failed());
     CHECK(short_read.error() == JOC_ERR_BITSTREAM_TRUNCATED);
     CHECK(short_read.position() == 0);
 
-    joc::bits::BitReader limited(data, sizeof(data));
+    dekophony::bits::BitReader limited(data, sizeof(data));
     limited.set_limit_bits(4);
     CHECK(limited.read(4) == 0xB);
     CHECK(limited.read(1) == 0 && limited.failed());
@@ -225,43 +225,43 @@ void test_eac3_frame_bytes() {
 
 void test_mini_json() {
     const std::string text = R"({"a":1,"b":"x\ny","c":{"d":true},"e":-2.5})";
-    std::vector<joc::json::Member> members;
+    std::vector<dekophony::json::Member> members;
     std::string error;
-    CHECK(joc::json::parse_object(text, &members, &error));
+    CHECK(dekophony::json::parse_object(text, &members, &error));
     double number = 0.0;
-    CHECK(joc::json::as_number(*joc::json::find(members, "a"), &number) && number == 1.0);
-    CHECK(joc::json::as_number(*joc::json::find(members, "e"), &number) && number == -2.5);
+    CHECK(dekophony::json::as_number(*dekophony::json::find(members, "a"), &number) && number == 1.0);
+    CHECK(dekophony::json::as_number(*dekophony::json::find(members, "e"), &number) && number == -2.5);
     std::string value;
-    CHECK(joc::json::as_string(*joc::json::find(members, "b"), &value) && value == "x\ny");
-    CHECK(joc::json::find(members, "c")->raw == R"({"d":true})");
-    std::vector<joc::json::Member> duplicate;
-    CHECK(!joc::json::parse_object(R"({"a":1,"a":2})", &duplicate, &error));
-    CHECK(!joc::json::parse_object("[1,2]", &duplicate, &error));
+    CHECK(dekophony::json::as_string(*dekophony::json::find(members, "b"), &value) && value == "x\ny");
+    CHECK(dekophony::json::find(members, "c")->raw == R"({"d":true})");
+    std::vector<dekophony::json::Member> duplicate;
+    CHECK(!dekophony::json::parse_object(R"({"a":1,"a":2})", &duplicate, &error));
+    CHECK(!dekophony::json::parse_object("[1,2]", &duplicate, &error));
 }
 
 void test_json_text() {
     // Escaping matches json.dumps(..., ensure_ascii=False): the named escapes,
     // \u00XX for the other control characters, UTF-8 bytes passed through.
-    CHECK(joc::json::quote("") == "\"\"");
-    CHECK(joc::json::quote("a\"b\\c") == "\"a\\\"b\\\\c\"");
-    CHECK(joc::json::quote("x\ny\tz") == "\"x\\ny\\tz\"");
-    CHECK(joc::json::quote(std::string("\b\f", 2u)) == "\"\\b\\f\"");
-    CHECK(joc::json::quote("\x01") == "\"\\u0001\"");
-    CHECK(joc::json::quote("月と私") == "\"月と私\"");
+    CHECK(dekophony::json::quote("") == "\"\"");
+    CHECK(dekophony::json::quote("a\"b\\c") == "\"a\\\"b\\\\c\"");
+    CHECK(dekophony::json::quote("x\ny\tz") == "\"x\\ny\\tz\"");
+    CHECK(dekophony::json::quote(std::string("\b\f", 2u)) == "\"\\b\\f\"");
+    CHECK(dekophony::json::quote("\x01") == "\"\\u0001\"");
+    CHECK(dekophony::json::quote("月と私") == "\"月と私\"");
 
     // Two-space indentation, one member per line, no trailing newline.
-    CHECK(joc::json::pretty_object({}) == "{}");
-    const std::string document = joc::json::pretty_object({
+    CHECK(dekophony::json::pretty_object({}) == "{}");
+    const std::string document = dekophony::json::pretty_object({
         {"status", "0"},
-        {"message", joc::json::quote("cannot open C:\\out\\a.wav")},
+        {"message", dekophony::json::quote("cannot open C:\\out\\a.wav")},
     });
     CHECK(document == "{\n  \"status\": 0,\n  \"message\": "
                       "\"cannot open C:\\\\out\\\\a.wav\"\n}");
-    std::vector<joc::json::Member> members;
+    std::vector<dekophony::json::Member> members;
     std::string error;
-    CHECK(joc::json::parse_object(document, &members, &error));
+    CHECK(dekophony::json::parse_object(document, &members, &error));
     std::string message;
-    CHECK(joc::json::as_string(*joc::json::find(members, "message"), &message) &&
+    CHECK(dekophony::json::as_string(*dekophony::json::find(members, "message"), &message) &&
           message == "cannot open C:\\out\\a.wav");
 }
 
@@ -277,17 +277,17 @@ void test_task_result_json() {
     result.output_peak = 1.5;
     result.t_total = 6.355818;
     std::string text;
-    CHECK(joc::task::result_to_json(result, &text).ok());
+    CHECK(dekophony::task::result_to_json(result, &text).ok());
     CHECK(text.find("\n  \"error_message\": ") != std::string::npos);
-    std::vector<joc::json::Member> members;
+    std::vector<dekophony::json::Member> members;
     std::string error;
-    CHECK(joc::json::parse_object(text, &members, &error));
+    CHECK(dekophony::json::parse_object(text, &members, &error));
     std::string message;
-    CHECK(joc::json::as_string(*joc::json::find(members, "error_message"), &message) &&
+    CHECK(dekophony::json::as_string(*dekophony::json::find(members, "error_message"), &message) &&
           message == "cannot write \"C:\\out\\a.wav\"");
     double number = 0.0;
-    CHECK(joc::json::as_number(*joc::json::find(members, "output_peak"), &number) && number == 1.5);
-    CHECK(joc::json::as_number(*joc::json::find(members, "t_total"), &number) &&
+    CHECK(dekophony::json::as_number(*dekophony::json::find(members, "output_peak"), &number) && number == 1.5);
+    CHECK(dekophony::json::as_number(*dekophony::json::find(members, "t_total"), &number) &&
           number == 6.355818);
 }
 
@@ -311,22 +311,22 @@ void test_npy() {
     const std::uint8_t* raw = reinterpret_cast<const std::uint8_t*>(values);
     image.insert(image.end(), raw, raw + sizeof(values));
 
-    joc::io::NpyArray array;
+    dekophony::io::NpyArray array;
     std::string error;
-    CHECK(joc::io::parse_npy(image.data(), image.size(), &array, &error));
+    CHECK(dekophony::io::parse_npy(image.data(), image.size(), &array, &error));
     CHECK(array.descr == "<f8");
     CHECK(array.shape.size() == 1 && array.shape[0] == 2);
     CHECK(!array.fortran_order);
     std::vector<double> loaded;
-    CHECK(joc::io::npy_to_double(array, &loaded, &error));
+    CHECK(dekophony::io::npy_to_double(array, &loaded, &error));
     CHECK(loaded.size() == 2 && loaded[0] == 1.5 && loaded[1] == -0.25);
 }
 
 void test_oamd_and_adm_helpers() {
-    CHECK(joc::oamd::q_of(0, 62) == 0);
-    CHECK(joc::oamd::q_of(62, 62) == 32767);
-    CHECK(joc::oamd::q_of(31, 62) == 16384);
-    CHECK(joc::oamd::q_of(15, 15) == 32767);
+    CHECK(dekophony::oamd::q_of(0, 62) == 0);
+    CHECK(dekophony::oamd::q_of(62, 62) == 32767);
+    CHECK(dekophony::oamd::q_of(31, 62) == 16384);
+    CHECK(dekophony::oamd::q_of(15, 15) == 32767);
 
     CHECK(adm::ts(0.0) == "00:00:00.00000");
     CHECK(adm::ts(1.5) == "00:00:01.50000");
@@ -337,9 +337,9 @@ void test_oamd_and_adm_helpers() {
     double x = 0.0;
     double y = 0.0;
     double z = 0.0;
-    joc::geometry::q_to_adm_xyz(0, 32767, 0, &x, &y, &z);
+    dekophony::geometry::q_to_adm_xyz(0, 32767, 0, &x, &y, &z);
     CHECK(x == -1.0 && y == -1.0 && z == 0.0);
-    joc::geometry::q_to_adm_xyz(32767, 0, 0, &x, &y, &z);
+    dekophony::geometry::q_to_adm_xyz(32767, 0, 0, &x, &y, &z);
     CHECK(x == 1.0 && y == 1.0 && z == 0.0);
 }
 
@@ -413,26 +413,26 @@ void test_oamd_trim_parse() {
     // (centre 6 dB, surround -15 dB, height -36 dB, balance +1 / -0.5), the
     // rest default; objects 1 and 5 bypassed.
     const std::vector<std::uint8_t> explicit_payload = from_hex("1f049c8a9f0eff9ffa2000");
-    joc::oamd::OamdTrim trim;
+    dekophony::oamd::OamdTrim trim;
     bool present = false;
-    CHECK(joc::oamd::parse_trim(explicit_payload.data(), explicit_payload.size(), &trim,
+    CHECK(dekophony::oamd::parse_trim(explicit_payload.data(), explicit_payload.size(), &trim,
                                 &present)
               .ok());
     CHECK(present);
     CHECK(trim.warp_mode == 2);
     CHECK(trim.global_trim_mode == 2);
     CHECK(trim.object_count == 16);
-    CHECK(trim.configs[0].kind == joc::oamd::TrimConfigKind::kDefault);
-    CHECK(trim.configs[1].kind == joc::oamd::TrimConfigKind::kDisabled);
-    CHECK(trim.configs[2].kind == joc::oamd::TrimConfigKind::kExplicit);
+    CHECK(trim.configs[0].kind == dekophony::oamd::TrimConfigKind::kDefault);
+    CHECK(trim.configs[1].kind == dekophony::oamd::TrimConfigKind::kDisabled);
+    CHECK(trim.configs[2].kind == dekophony::oamd::TrimConfigKind::kExplicit);
     CHECK(trim.configs[2].presence == 0x1F);
     CHECK(trim.configs[2].centre == 6.0);
     CHECK(trim.configs[2].surround == -15.0);
     CHECK(trim.configs[2].height == -36.0);
     CHECK(trim.configs[2].balance_overhead == 1.0);
     CHECK(trim.configs[2].balance_listener == -0.5);
-    CHECK(trim.configs[3].kind == joc::oamd::TrimConfigKind::kDefault);
-    CHECK(trim.configs[8].kind == joc::oamd::TrimConfigKind::kDefault);
+    CHECK(trim.configs[3].kind == dekophony::oamd::TrimConfigKind::kDefault);
+    CHECK(trim.configs[8].kind == dekophony::oamd::TrimConfigKind::kDefault);
     CHECK(trim.disable_per_object[1]);
     CHECK(trim.disable_per_object[5]);
     CHECK(!trim.disable_per_object[0]);
@@ -440,15 +440,15 @@ void test_oamd_trim_parse() {
 
     // warp 1, automatic trim, no configuration records and no bypass table.
     const std::vector<std::uint8_t> auto_payload = from_hex("1f048040");
-    CHECK(joc::oamd::parse_trim(auto_payload.data(), auto_payload.size(), &trim, &present)
+    CHECK(dekophony::oamd::parse_trim(auto_payload.data(), auto_payload.size(), &trim, &present)
               .ok());
     CHECK(present);
     CHECK(trim.warp_mode == 1);
     CHECK(trim.global_trim_mode == 0);
-    for (int index = 0; index < joc::oamd::kTrimConfigs; ++index) {
-        CHECK(trim.configs[index].kind == joc::oamd::TrimConfigKind::kAbsent);
+    for (int index = 0; index < dekophony::oamd::kTrimConfigs; ++index) {
+        CHECK(trim.configs[index].kind == dekophony::oamd::TrimConfigKind::kAbsent);
     }
-    for (int slot = 0; slot < joc::oamd::kMaxSlots; ++slot) {
+    for (int slot = 0; slot < dekophony::oamd::kMaxSlots; ++slot) {
         CHECK(!trim.disable_per_object[slot]);
     }
 }
@@ -482,23 +482,23 @@ void test_speaker_trim_parameters() {
     CHECK(equal_power::parameters_from_oamd(nullptr, layout714, &controls).ok());
     CHECK(controls.trim_mode == EJOC_SPEAKER_TRIM_DISABLED);
 
-    joc::oamd::OamdTrim trim{};
+    dekophony::oamd::OamdTrim trim{};
     trim.warp_mode = 1;
     trim.global_trim_mode = 1;
     CHECK(equal_power::parameters_from_oamd(&trim, layout51, &controls).ok());
     CHECK(controls.warp_mode == 1);
     CHECK(controls.trim_mode == EJOC_SPEAKER_TRIM_DISABLED);
 
-    trim = joc::oamd::OamdTrim{};
+    trim = dekophony::oamd::OamdTrim{};
     trim.global_trim_mode = 2;
-    trim.configs[1].kind = joc::oamd::TrimConfigKind::kDefault;
+    trim.configs[1].kind = dekophony::oamd::TrimConfigKind::kDefault;
     CHECK(equal_power::parameters_from_oamd(&trim, layout51, &controls).ok());
     CHECK(controls.trim_mode == EJOC_SPEAKER_TRIM_AUTOMATIC);
-    trim.configs[1].kind = joc::oamd::TrimConfigKind::kDisabled;
+    trim.configs[1].kind = dekophony::oamd::TrimConfigKind::kDisabled;
     CHECK(equal_power::parameters_from_oamd(&trim, layout51, &controls).ok());
     CHECK(controls.trim_mode == EJOC_SPEAKER_TRIM_DISABLED);
 
-    trim.configs[1].kind = joc::oamd::TrimConfigKind::kExplicit;
+    trim.configs[1].kind = dekophony::oamd::TrimConfigKind::kExplicit;
     trim.configs[1].centre = 1.5;
     trim.configs[1].surround = 3.0;
     trim.configs[1].height = -6.0;
@@ -740,12 +740,12 @@ void test_speaker_surround_fold() {
 // Each scene can update the programme trim. Other scenes keep the previous controls.
 void test_speaker_frame_trim_events() {
     equal_power::Renderer renderer;
-    joc::speaker::Options options;
+    dekophony::speaker::Options options;
     options.layout = "5.1";
     options.metadata_offset = 1473;
     CHECK(renderer.open(options).ok());
 
-    joc::audio::ObjectAudioFrame frame;
+    dekophony::audio::ObjectAudioFrame frame;
     frame.object_count = 1;
     frame.pcm_planar.assign(2 * frame.frame_samples, 0.0f);
     std::fill_n(frame.pcm_planar.data() + frame.frame_samples, frame.frame_samples, 1.0f);
@@ -773,21 +773,21 @@ void test_speaker_frame_trim_events() {
 }
 
 void test_dbmd_and_axml_trim() {
-    joc::oamd::OamdTrim trim{};
+    dekophony::oamd::OamdTrim trim{};
     trim.warp_mode = 2;
     trim.global_trim_mode = 2;
     trim.object_count = 16;
-    trim.configs[0].kind = joc::oamd::TrimConfigKind::kDefault;
-    trim.configs[1].kind = joc::oamd::TrimConfigKind::kDisabled;
-    trim.configs[2].kind = joc::oamd::TrimConfigKind::kExplicit;
+    trim.configs[0].kind = dekophony::oamd::TrimConfigKind::kDefault;
+    trim.configs[1].kind = dekophony::oamd::TrimConfigKind::kDisabled;
+    trim.configs[2].kind = dekophony::oamd::TrimConfigKind::kExplicit;
     trim.configs[2].presence = 0x1F;
     trim.configs[2].centre = 6.0;
     trim.configs[2].surround = -15.0;
     trim.configs[2].height = -36.0;
     trim.configs[2].balance_overhead = 1.0;
     trim.configs[2].balance_listener = -0.5;
-    for (int index = 3; index < joc::oamd::kTrimConfigs; ++index) {
-        trim.configs[index].kind = joc::oamd::TrimConfigKind::kDefault;
+    for (int index = 3; index < dekophony::oamd::kTrimConfigs; ++index) {
+        trim.configs[index].kind = dekophony::oamd::TrimConfigKind::kDefault;
     }
 
     std::string dbmd;
@@ -911,16 +911,16 @@ void test_adm_object_metadata() {
     // TrajectoryBuilder carries block-0 metadata and drops divergence when the
     // next payload does not send it, matching the speaker renderer.
     adm::TrajectoryBuilder builder;
-    joc::audio::ObjectAudioFrame frame;
+    dekophony::audio::ObjectAudioFrame frame;
     auto& scene = frame.metadata.emplace();
     scene.object_count = 3;
     scene.block_count = 1;
     scene.blocks.resize(1);
     scene.objects.resize(3);
-    scene.objects[0].kind = joc::audio::ObjectKind::kBed;
-    scene.program.bed_labels = {joc::audio::BedChannel::kLfe};
+    scene.objects[0].kind = dekophony::audio::ObjectKind::kBed;
+    scene.program.bed_labels = {dekophony::audio::BedChannel::kLfe};
     auto& element = scene.objects[2];
-    element.kind = joc::oamd::ObjectKind::kDynamic;
+    element.kind = dekophony::oamd::ObjectKind::kDynamic;
     element.blocks.resize(1);
     auto& render = element.blocks[0].render;
     render.gain_q = 2048;
@@ -941,11 +941,11 @@ void test_adm_object_metadata() {
 void test_pcm_resampler() {
     std::vector<float> dc(200, 0.5f);
     std::vector<float> up;
-    CHECK(joc::io::resample_interleaved(dc.data(), 100, 2, 48000, 96000, &up).ok());
+    CHECK(dekophony::io::resample_interleaved(dc.data(), 100, 2, 48000, 96000, &up).ok());
     CHECK(up.size() == 400);
     CHECK(std::fabs(up[100] - 0.5f) < 1.0e-3f);
     std::vector<float> down;
-    CHECK(joc::io::resample_interleaved(up.data(), 200, 2, 96000, 48000, &down).ok());
+    CHECK(dekophony::io::resample_interleaved(up.data(), 200, 2, 96000, 48000, &down).ok());
     CHECK(down.size() == 200);
     CHECK(std::fabs(down[100] - 0.5f) < 1.0e-3f);
 
@@ -953,7 +953,7 @@ void test_pcm_resampler() {
          {44100u, 88200u, 176400u, 48000u, 96000u, 192000u}) {
         std::vector<float> input(200, 0.5f);
         std::vector<float> output;
-        CHECK(joc::io::resample_interleaved(
+        CHECK(dekophony::io::resample_interleaved(
                   input.data(), 100, 2, rate, 48000, &output)
                   .ok());
         const std::size_t expected = static_cast<std::size_t>(
@@ -967,7 +967,7 @@ void test_int24_packing() {
     // Interleaved (L,R) for two frames: 0.0, +1.0, -1.0, +2.0 (clips).
     const float values[4] = {0.0f, 1.0f, -1.0f, 2.0f};
     std::string packed;
-    joc::io::pack_int24(values, 2, 2, &packed);
+    dekophony::io::pack_int24(values, 2, 2, &packed);
     CHECK(packed.size() == 12);
     auto byte = [&](std::size_t index) {
         return static_cast<std::uint8_t>(packed[index]);
@@ -982,39 +982,39 @@ void test_utf8_paths() {
     // Non-ASCII paths must survive the OS boundary on every platform: this is the
     // regression guard for the ANSI-code-page bug class (a Japanese path used to
     // reach ffmpeg as mojibake on Windows).
-    const std::string directory = joc::fs_utf8::temp_directory();
+    const std::string directory = dekophony::fs_utf8::temp_directory();
     CHECK(!directory.empty());
-    const std::string path = joc::fs_utf8::from_path(
-        joc::fs_utf8::to_path(directory) / joc::fs_utf8::to_path("joc_テスト_須田景凪_测试.bin"));
-    CHECK(joc::fs_utf8::from_path(joc::fs_utf8::to_path(path)) == path);
+    const std::string path = dekophony::fs_utf8::from_path(
+        dekophony::fs_utf8::to_path(directory) / dekophony::fs_utf8::to_path("joc_テスト_須田景凪_测试.bin"));
+    CHECK(dekophony::fs_utf8::from_path(dekophony::fs_utf8::to_path(path)) == path);
 
-    std::FILE* file = joc::fs_utf8::fopen(path, "wb");
+    std::FILE* file = dekophony::fs_utf8::fopen(path, "wb");
     CHECK(file != nullptr);
     if (file != nullptr) {
         const char payload[] = "joc-utf8";
         CHECK(std::fwrite(payload, 1, sizeof(payload) - 1u, file) == sizeof(payload) - 1u);
         std::fclose(file);
     }
-    CHECK(joc::fs_utf8::exists(path));
+    CHECK(dekophony::fs_utf8::exists(path));
     std::error_code error;
-    CHECK(joc::fs_utf8::file_size(path, error) == sizeof("joc-utf8") - 1u);
+    CHECK(dekophony::fs_utf8::file_size(path, error) == sizeof("joc-utf8") - 1u);
 
-    std::ifstream input = joc::fs_utf8::open_input(path);
+    std::ifstream input = dekophony::fs_utf8::open_input(path);
     CHECK(input.good());
     std::string content(sizeof("joc-utf8") - 1u, '\0');
     input.read(content.data(), static_cast<std::streamsize>(content.size()));
     CHECK(content == "joc-utf8");
     input.close();
 
-    std::ofstream output = joc::fs_utf8::open_output(path + ".copy");
+    std::ofstream output = dekophony::fs_utf8::open_output(path + ".copy");
     CHECK(output.good());
     output << content;
     output.close();
-    CHECK(joc::fs_utf8::exists(path + ".copy"));
+    CHECK(dekophony::fs_utf8::exists(path + ".copy"));
 
-    CHECK(joc::fs_utf8::remove(path) == 0);
-    CHECK(joc::fs_utf8::remove(path + ".copy") == 0);
-    CHECK(!joc::fs_utf8::exists(path));
+    CHECK(dekophony::fs_utf8::remove(path) == 0);
+    CHECK(dekophony::fs_utf8::remove(path + ".copy") == 0);
+    CHECK(!dekophony::fs_utf8::exists(path));
 }
 
 void test_process_runner() {
@@ -1024,8 +1024,8 @@ void test_process_runner() {
 #else
     const std::vector<std::string> command = {"/bin/sh", "-c", "echo boom 1>&2; exit 3"};
 #endif
-    joc::decoder::ProcessResult result;
-    const joc::Status status = joc::decoder::run_process(command, &result);
+    dekophony::decoder::ProcessResult result;
+    const dekophony::Status status = dekophony::decoder::run_process(command, &result);
     CHECK(!status.ok());
     CHECK(result.exit_code == 3u);
     CHECK(result.output.find("boom") != std::string::npos);
@@ -1041,56 +1041,56 @@ void test_find_executable() {
 #else
         "sh";
 #endif
-    const std::string resolved = joc::fs_utf8::find_executable(bare);
+    const std::string resolved = dekophony::fs_utf8::find_executable(bare);
     CHECK(!resolved.empty());
     CHECK(resolved.find_first_of("/\\") != std::string::npos);
-    CHECK(joc::fs_utf8::exists(resolved));
+    CHECK(dekophony::fs_utf8::exists(resolved));
     // An already concrete path is kept verbatim instead of being searched for again.
-    CHECK(joc::fs_utf8::find_executable(resolved) == resolved);
-    CHECK(joc::fs_utf8::find_executable("").empty());
-    CHECK(joc::fs_utf8::find_executable("joc_no_such_program_9f2c").empty());
+    CHECK(dekophony::fs_utf8::find_executable(resolved) == resolved);
+    CHECK(dekophony::fs_utf8::find_executable("").empty());
+    CHECK(dekophony::fs_utf8::find_executable("joc_no_such_program_9f2c").empty());
     // A reference with a directory separator names a location, so it is never answered
     // by a same-named program found somewhere else.
-    CHECK(joc::fs_utf8::find_executable("joc_no_such_dir/joc_no_such_program_9f2c").empty());
+    CHECK(dekophony::fs_utf8::find_executable("joc_no_such_dir/joc_no_such_program_9f2c").empty());
 #if !defined(_WIN32)
     // Without the execute bit the kernel refuses the file, so it is not a match.
-    const std::string plain = joc::fs_utf8::from_path(
-        joc::fs_utf8::to_path(joc::fs_utf8::temp_directory()) /
-        joc::fs_utf8::to_path("joc_not_executable_9f2c"));
-    std::FILE* file = joc::fs_utf8::fopen(plain, "wb");
+    const std::string plain = dekophony::fs_utf8::from_path(
+        dekophony::fs_utf8::to_path(dekophony::fs_utf8::temp_directory()) /
+        dekophony::fs_utf8::to_path("joc_not_executable_9f2c"));
+    std::FILE* file = dekophony::fs_utf8::fopen(plain, "wb");
     CHECK(file != nullptr);
     if (file != nullptr) {
         std::fclose(file);
     }
-    CHECK(joc::fs_utf8::find_executable(plain).empty());
-    CHECK(joc::fs_utf8::remove(plain) == 0);
+    CHECK(dekophony::fs_utf8::find_executable(plain).empty());
+    CHECK(dekophony::fs_utf8::remove(plain) == 0);
 #endif
 }
 
 void test_npy_and_zip_writers() {
-    using joc::io::NpyMember;
+    using dekophony::io::NpyMember;
     // Python's repr, which is what json.dumps writes into the cache metadata.
-    CHECK(joc::io::python_float_repr(48000.0) == "48000.0");
-    CHECK(joc::io::python_float_repr(1.0) == "1.0");
-    CHECK(joc::io::python_float_repr(0.001) == "0.001");
-    CHECK(joc::io::python_float_repr(1.0e-5) == "1e-05");
-    CHECK(joc::io::python_float_repr(1.5) == "1.5");
-    CHECK(joc::io::python_float_repr(-2.25) == "-2.25");
-    CHECK(joc::io::python_float_repr(1.0e16) == "1e+16");
-    CHECK(joc::io::python_float_repr(1234567890123456.0) == "1234567890123456.0");
+    CHECK(dekophony::io::python_float_repr(48000.0) == "48000.0");
+    CHECK(dekophony::io::python_float_repr(1.0) == "1.0");
+    CHECK(dekophony::io::python_float_repr(0.001) == "0.001");
+    CHECK(dekophony::io::python_float_repr(1.0e-5) == "1e-05");
+    CHECK(dekophony::io::python_float_repr(1.5) == "1.5");
+    CHECK(dekophony::io::python_float_repr(-2.25) == "-2.25");
+    CHECK(dekophony::io::python_float_repr(1.0e16) == "1e+16");
+    CHECK(dekophony::io::python_float_repr(1234567890123456.0) == "1234567890123456.0");
 
     // An NPY image must round-trip through the reader that loads the cache.
     const std::vector<double> values = {1.5, -2.25, 3.75, 4.0, 0.5, 0.25};
     std::vector<std::uint8_t> payload(values.size() * sizeof(double));
     std::memcpy(payload.data(), values.data(), payload.size());
-    const std::vector<std::uint8_t> image = joc::io::npy_image("<f8", {2u, 3u}, payload);
-    joc::io::NpyArray array;
+    const std::vector<std::uint8_t> image = dekophony::io::npy_image("<f8", {2u, 3u}, payload);
+    dekophony::io::NpyArray array;
     std::string error;
-    CHECK(joc::io::parse_npy(image.data(), image.size(), &array, &error));
+    CHECK(dekophony::io::parse_npy(image.data(), image.size(), &array, &error));
     CHECK(array.descr == "<f8");
-    CHECK(joc::io::npy_shape_is(array, {2, 3}));
+    CHECK(dekophony::io::npy_shape_is(array, {2, 3}));
     std::vector<double> restored;
-    CHECK(joc::io::npy_to_double(array, &restored, &error));
+    CHECK(dekophony::io::npy_to_double(array, &restored, &error));
     CHECK(restored.size() == values.size());
     bool same = restored.size() == values.size();
     for (std::size_t index = 0; index < restored.size() && same; ++index) {
@@ -1100,19 +1100,19 @@ void test_npy_and_zip_writers() {
 
     // A Unicode scalar string member, as the cache stores its metadata.
     const std::string text = "{\"k\":\"v\"}";
-    const std::vector<std::uint8_t> unicode = joc::io::utf8_to_utf32le(text);
+    const std::vector<std::uint8_t> unicode = dekophony::io::utf8_to_utf32le(text);
     CHECK(unicode.size() == text.size() * 4u);
     CHECK(unicode[0] == static_cast<std::uint8_t>('{') && unicode[1] == 0u &&
           unicode[3] == 0u);
     const std::vector<std::uint8_t> text_image =
-        joc::io::npy_image("<U" + std::to_string(text.size()), {}, unicode);
-    CHECK(joc::io::parse_npy(text_image.data(), text_image.size(), &array, &error));
+        dekophony::io::npy_image("<U" + std::to_string(text.size()), {}, unicode);
+    CHECK(dekophony::io::parse_npy(text_image.data(), text_image.size(), &array, &error));
     std::string decoded;
-    CHECK(joc::io::npy_unicode_to_utf8(array, &decoded, &error));
+    CHECK(dekophony::io::npy_unicode_to_utf8(array, &decoded, &error));
     CHECK(decoded == text);
 
     // The ZIP container round-trips through the archive reader.
-    const std::string path = joc::fs_utf8::temp_directory() + "/joc_writer_test.npz";
+    const std::string path = dekophony::fs_utf8::temp_directory() + "/joc_writer_test.npz";
     std::vector<NpyMember> members;
     NpyMember member;
     member.name = "band_center_frequencies_hz";
@@ -1120,8 +1120,8 @@ void test_npy_and_zip_writers() {
     member.shape = {2u, 3u};
     member.data = payload;
     members.push_back(member);
-    CHECK(joc::io::write_zip(path, members, &error));
-    joc::io::ZipArchive archive;
+    CHECK(dekophony::io::write_zip(path, members, &error));
+    dekophony::io::ZipArchive archive;
     CHECK(archive.open(path, &error));
     CHECK(archive.entries().size() == 1u);
     std::vector<std::uint8_t> read_back;
@@ -1129,7 +1129,7 @@ void test_npy_and_zip_writers() {
     CHECK(read_back.size() == image.size());
     CHECK(read_back.size() == image.size() &&
           std::memcmp(read_back.data(), image.data(), image.size()) == 0);
-    CHECK(joc::fs_utf8::remove(path) == 0);
+    CHECK(dekophony::fs_utf8::remove(path) == 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -1154,46 +1154,46 @@ void test_rosella_model_errors() {
     // A real model is proprietary user data and is not part of this repository.
     // What can be checked without one is that every malformed input is reported
     // instead of being half-loaded.
-    joc::hrtf::RosellaModel model;
-    const std::string missing = joc::fs_utf8::temp_directory() + "/joc_absent.headphone";
-    CHECK(!joc::hrtf::load_personalized_headphone(missing, &model).ok());
-    CHECK(!joc::hrtf::load_personalized_headphone(missing, nullptr).ok());
+    dekophony::hrtf::RosellaModel model;
+    const std::string missing = dekophony::fs_utf8::temp_directory() + "/joc_absent.headphone";
+    CHECK(!dekophony::hrtf::load_personalized_headphone(missing, &model).ok());
+    CHECK(!dekophony::hrtf::load_personalized_headphone(missing, nullptr).ok());
 
-    const std::string raw = joc::fs_utf8::temp_directory() + "/joc_raw.headphone";
+    const std::string raw = dekophony::fs_utf8::temp_directory() + "/joc_raw.headphone";
     {
-        std::ofstream stream = joc::fs_utf8::open_output(raw);
+        std::ofstream stream = dekophony::fs_utf8::open_output(raw);
         stream << "rp binary model, not JSON";
     }
-    const joc::Status raw_status = joc::hrtf::load_personalized_headphone(raw, &model);
+    const dekophony::Status raw_status = dekophony::hrtf::load_personalized_headphone(raw, &model);
     CHECK(!raw_status.ok());
     CHECK(raw_status.message().find("JSON") != std::string::npos);
-    CHECK(joc::fs_utf8::remove(raw) == 0);
+    CHECK(dekophony::fs_utf8::remove(raw) == 0);
 
-    const std::string empty = joc::fs_utf8::temp_directory() + "/joc_empty.headphone";
+    const std::string empty = dekophony::fs_utf8::temp_directory() + "/joc_empty.headphone";
     {
-        std::ofstream stream = joc::fs_utf8::open_output(empty);
+        std::ofstream stream = dekophony::fs_utf8::open_output(empty);
         stream << "{}";
     }
-    CHECK(!joc::hrtf::load_personalized_headphone(empty, &model).ok());
-    CHECK(joc::fs_utf8::remove(empty) == 0);
+    CHECK(!dekophony::hrtf::load_personalized_headphone(empty, &model).ok());
+    CHECK(dekophony::fs_utf8::remove(empty) == 0);
 
-    const std::string no_coefficients = joc::fs_utf8::temp_directory() + "/joc_no_coeff.headphone";
+    const std::string no_coefficients = dekophony::fs_utf8::temp_directory() + "/joc_no_coeff.headphone";
     {
-        std::ofstream stream = joc::fs_utf8::open_output(no_coefficients);
+        std::ofstream stream = dekophony::fs_utf8::open_output(no_coefficients);
         stream << "{\"personalized_hrtf\":{\"virtualizer_parameters\":{}}}";
     }
-    const joc::Status status =
-        joc::hrtf::load_personalized_headphone(no_coefficients, &model);
+    const dekophony::Status status =
+        dekophony::hrtf::load_personalized_headphone(no_coefficients, &model);
     CHECK(!status.ok());
     CHECK(status.message().find("rosella_coefficients") != std::string::npos);
-    CHECK(joc::fs_utf8::remove(no_coefficients) == 0);
+    CHECK(dekophony::fs_utf8::remove(no_coefficients) == 0);
 }
 
 void test_public_filterbank_tables() {
     // The filterbank tables are compiled in, and their content must stay identical
     // to the standard-defined archive the file loader accepts.  The hashes below are
     // the SHA-256 of each member's C-order bytes.
-    const joc::hrtf::PublicFilterbankTables& tables = joc::hrtf::public_filterbank_tables();
+    const dekophony::hrtf::PublicFilterbankTables& tables = dekophony::hrtf::public_filterbank_tables();
     CHECK(tables.qmf_analysis.size() == 640);
     CHECK(tables.hybrid_low.size() == 2496);
     CHECK(tables.hybrid_indices.size() == 616);
@@ -1203,7 +1203,7 @@ void test_public_filterbank_tables() {
     CHECK(tables.hybrid_count == 154);
 
     auto hash_floats = [](const std::vector<double>& values, bool narrow) {
-        joc::crypto::Sha256 hash;
+        dekophony::crypto::Sha256 hash;
         if (narrow) {
             std::vector<float> raw(values.size());
             for (std::size_t i = 0; i < values.size(); ++i) {
@@ -1225,7 +1225,7 @@ void test_public_filterbank_tables() {
           "a0c4a55385f6d6c7c92d7615c83ad5fbda51046d9ef785cac0b9ac9a760dc527");
     CHECK(hash_floats(tables.qmf_taps, false) ==
           "cd7756d060d51fbf02f44c1ce53cb6225b221099505c94c3f58d3bee6f428150");
-    joc::crypto::Sha256 indices;
+    dekophony::crypto::Sha256 indices;
     indices.update(tables.hybrid_indices.data(),
                    tables.hybrid_indices.size() * sizeof(std::int16_t));
     CHECK(indices.finish_hex() ==
@@ -1238,12 +1238,12 @@ void test_public_filterbank_tables() {
 std::vector<float> drive_objects16_stream(const std::vector<float>& block, std::size_t frames,
                                           bool frame_at_a_time, std::size_t* peak) {
     constexpr std::size_t kFrameValues = JOC_OUTPUT_CHANNELS * JOC_FRAME_SAMPLES;
-    joc::stream::Stream stream;
-    joc::stream::Config config;
+    dekophony::stream::Stream stream;
+    dekophony::stream::Config config;
     config.input = JOC_STREAM_IN_PCM_OBJECTS16;
     config.output = JOC_STREAM_OUT_SPEAKER;
     config.layout = "5.1";
-    const joc::Status created = stream.create(config);
+    const dekophony::Status created = stream.create(config);
     CHECK(created.ok());
     if (!created.ok()) {
         return {};
@@ -1255,7 +1255,7 @@ std::vector<float> drive_objects16_stream(const std::vector<float>& block, std::
     const auto drain = [&] {
         for (;;) {
             std::size_t produced = 0;
-            const joc::Status status = stream.pull(pulled.data(), 4096u, &produced);
+            const dekophony::Status status = stream.pull(pulled.data(), 4096u, &produced);
             CHECK(status.ok());
             if (!status.ok() || produced == 0u) {
                 return;
@@ -1269,7 +1269,7 @@ std::vector<float> drive_objects16_stream(const std::vector<float>& block, std::
     while (consumed < frames) {
         const std::size_t count = frame_at_a_time ? 1u : frames - consumed;
         std::size_t taken = 0;
-        const joc::Status pushed = stream.push_objects16(
+        const dekophony::Status pushed = stream.push_objects16(
             block.data() + consumed * kFrameValues, count * JOC_FRAME_SAMPLES, &taken);
         CHECK(pushed.ok());
         if (!pushed.ok()) {
@@ -1300,7 +1300,7 @@ void test_rosella_filterbank_config() {
         config.rosella_filterbank = selector;
         std::vector<joc_validation_issue> issues;
         std::uint32_t errors = 0;
-        joc::task::validate(config, &issues, &errors, *joc::decoder::make_default_decoder());
+        dekophony::task::validate(config, &issues, &errors, *dekophony::decoder::make_default_decoder());
         for (const joc_validation_issue& issue : issues) {
             if (std::string(issue.field) == field) {
                 return true;
@@ -1759,7 +1759,7 @@ void test_joc_clipgain_formula() {
         spec.seq = 7;
         const std::vector<std::uint8_t> payload = make_id14_payload(spec);
         joc_frame_params params{};
-        CHECK(joc::joc::parse_id14(payload.data(), payload.size(), &params, nullptr).ok());
+        CHECK(dekophony::joc::parse_id14(payload.data(), payload.size(), &params, nullptr).ok());
         CHECK(params.status == JOC_FRAME_STATUS_OK);
         CHECK(params.clipgain == item.expected);
         CHECK(params.seq_count == 7u);
@@ -1775,7 +1775,7 @@ void test_joc_parse_status_and_offset_ts() {
         spec.dmx_config_idx = 5;
         const std::vector<std::uint8_t> payload = make_id14_payload(spec);
         joc_frame_params params{};
-        CHECK(joc::joc::parse_id14(payload.data(), payload.size(), &params, nullptr).ok());
+        CHECK(dekophony::joc::parse_id14(payload.data(), payload.size(), &params, nullptr).ok());
         CHECK(params.status == JOC_FRAME_STATUS_UNSUPPORTED_DMX);
         CHECK(params.n_channels == 0u);
         CHECK(params.n_objects == 0u);
@@ -1787,7 +1787,7 @@ void test_joc_parse_status_and_offset_ts() {
         spec.num_objects_bits = 15;  // declares 16 objects
         const std::vector<std::uint8_t> payload = make_id14_payload(spec);
         joc_frame_params params{};
-        CHECK(joc::joc::parse_id14(payload.data(), payload.size(), &params, nullptr).ok());
+        CHECK(dekophony::joc::parse_id14(payload.data(), payload.size(), &params, nullptr).ok());
         CHECK(params.status == JOC_FRAME_STATUS_OBJECTS_CLAMPED);
         CHECK(params.objects_clamped == 1u);
         CHECK(params.n_objects == 15u);
@@ -1803,7 +1803,7 @@ void test_joc_parse_status_and_offset_ts() {
         spec.offset1 = 10;
         const std::vector<std::uint8_t> payload = make_id14_payload(spec);
         joc_frame_params params{};
-        CHECK(joc::joc::parse_id14(payload.data(), payload.size(), &params, nullptr).ok());
+        CHECK(dekophony::joc::parse_id14(payload.data(), payload.size(), &params, nullptr).ok());
         CHECK(params.status == JOC_FRAME_STATUS_OK);
         CHECK(params.objects[0].offset_ts[0] == 5u);
         CHECK(params.objects[0].offset_ts[1] == 10u);
@@ -1820,7 +1820,7 @@ void test_joc_parse_status_and_offset_ts() {
         spec.offset1 = 25;
         const std::vector<std::uint8_t> payload = make_id14_payload(spec);
         joc_frame_params params{};
-        CHECK(joc::joc::parse_id14(payload.data(), payload.size(), &params, nullptr).ok());
+        CHECK(dekophony::joc::parse_id14(payload.data(), payload.size(), &params, nullptr).ok());
         CHECK(params.status == JOC_FRAME_STATUS_BAD_OFFSET_TS);
         CHECK(params.objects[0].offset_ts[0] == 24u);
     }
@@ -1834,7 +1834,7 @@ void test_joc_parse_status_and_offset_ts() {
         spec.offset1 = 10;
         const std::vector<std::uint8_t> payload = make_id14_payload(spec);
         joc_frame_params params{};
-        CHECK(joc::joc::parse_id14(payload.data(), payload.size(), &params, nullptr).ok());
+        CHECK(dekophony::joc::parse_id14(payload.data(), payload.size(), &params, nullptr).ok());
         CHECK(params.status == JOC_FRAME_STATUS_BAD_OFFSET_TS);
     }
     // Data after the byte alignment of joc_data -> status 6.
@@ -1844,7 +1844,7 @@ void test_joc_parse_status_and_offset_ts() {
         spec.trailing = true;
         const std::vector<std::uint8_t> payload = make_id14_payload(spec);
         joc_frame_params params{};
-        CHECK(joc::joc::parse_id14(payload.data(), payload.size(), &params, nullptr).ok());
+        CHECK(dekophony::joc::parse_id14(payload.data(), payload.size(), &params, nullptr).ok());
         CHECK(params.status == JOC_FRAME_STATUS_TRAILING_DATA);
         CHECK(params.trailing_bits > 0u);
     }
@@ -1854,7 +1854,7 @@ void test_joc_parse_status_and_offset_ts() {
         spec.present = true;
         const std::vector<std::uint8_t> payload = make_id14_payload(spec);
         joc_frame_params params{};
-        CHECK(joc::joc::parse_id14(payload.data(), payload.size(), &params, nullptr).ok());
+        CHECK(dekophony::joc::parse_id14(payload.data(), payload.size(), &params, nullptr).ok());
         CHECK(params.status == JOC_FRAME_STATUS_OK);
         CHECK(params.objects[0].n_bands == 1u);
         CHECK(params.present_mask == 1u);
@@ -1911,13 +1911,13 @@ void test_joc_truncated_payload_status() {
     spec.present = true;
     const std::vector<std::uint8_t> full = make_id14_payload(spec);
     joc_frame_params parsed{};
-    CHECK(joc::joc::parse_id14(full.data(), full.size(), &parsed, nullptr).ok());
+    CHECK(dekophony::joc::parse_id14(full.data(), full.size(), &parsed, nullptr).ok());
     CHECK(parsed.status == JOC_FRAME_STATUS_OK);
 
     // Drop the last byte: object 0's five dense MTX symbols no longer fit.
     std::vector<std::uint8_t> cut(full.begin(), full.end() - 1);
     joc_frame_params params{};
-    CHECK(joc::joc::parse_id14(cut.data(), cut.size(), &params, nullptr).ok());
+    CHECK(dekophony::joc::parse_id14(cut.data(), cut.size(), &params, nullptr).ok());
     CHECK(params.status == JOC_FRAME_STATUS_TRUNCATED);
     CHECK(params.dmx_config_idx == 3u);
     CHECK(params.n_channels == 5u);
@@ -1934,14 +1934,14 @@ void test_joc_truncated_payload_status() {
     for (std::size_t short_len = 1u; short_len <= 3u; ++short_len) {
         std::vector<std::uint8_t> short_payload(full.begin(), full.begin() + short_len);
         joc_frame_params short_params{};
-        CHECK(joc::joc::parse_id14(short_payload.data(), short_payload.size(), &short_params,
+        CHECK(dekophony::joc::parse_id14(short_payload.data(), short_payload.size(), &short_params,
                                    nullptr)
                   .code() == JOC_ERR_BITSTREAM_TRUNCATED);
     }
 
     // The strict padding verifier keeps reporting the truncation.
     std::uint32_t trailing = 0;
-    CHECK(joc::joc::check_id14_padding(cut.data(), cut.size(), &trailing).code() ==
+    CHECK(dekophony::joc::check_id14_padding(cut.data(), cut.size(), &trailing).code() ==
           JOC_ERR_BITSTREAM_TRUNCATED);
 }
 
@@ -1951,20 +1951,20 @@ void test_joc_container_selection() {
     const std::vector<std::uint8_t> oamd(8, 0);
     const auto good = make_joc_emdf_container(oamd, make_id14_payload(spec));
     const auto bad = make_joc_emdf_container(oamd, {});
-    joc::emdf::Container container;
+    dekophony::emdf::Container container;
     bool present = true;
     bool extra = true;
     const std::uint8_t core[] = {0, 0, 0, 0};
-    CHECK(joc::joc::find_joc_emdf(core, sizeof(core), &container, &present, &extra).ok());
+    CHECK(dekophony::joc::find_joc_emdf(core, sizeof(core), &container, &present, &extra).ok());
     CHECK(!present && !extra);
-    CHECK(joc::joc::find_joc_emdf(core, sizeof(core), &container).code() == JOC_ERR_EMDF_TRANSPORT);
+    CHECK(dekophony::joc::find_joc_emdf(core, sizeof(core), &container).code() == JOC_ERR_EMDF_TRANSPORT);
 
     auto frame = bad;
     frame.insert(frame.end(), good.begin(), good.end());
-    CHECK(joc::joc::find_joc_emdf(frame.data(), frame.size(), &container, &present, &extra).ok());
+    CHECK(dekophony::joc::find_joc_emdf(frame.data(), frame.size(), &container, &present, &extra).ok());
     CHECK(present && extra && container.start_bit == 8 * bad.size());
     frame.insert(frame.end(), good.begin(), good.end());
-    CHECK(joc::joc::find_joc_emdf(frame.data(), frame.size(), &container, &present, &extra).code()
+    CHECK(dekophony::joc::find_joc_emdf(frame.data(), frame.size(), &container, &present, &extra).code()
           == JOC_ERR_EMDF_TRANSPORT);
 }
 
@@ -1978,7 +1978,7 @@ void test_eac3_frame_truncated_joc_payload() {
     {
         const std::vector<std::uint8_t> frame = make_joc_emdf_container(oamd, joc);
         joc_frame_params params{};
-        CHECK(joc::joc::parse_eac3_frame(frame.data(), frame.size(), &params, nullptr, nullptr)
+        CHECK(dekophony::joc::parse_eac3_frame(frame.data(), frame.size(), &params, nullptr, nullptr)
                   .ok());
         CHECK(params.status == JOC_FRAME_STATUS_OK);
     }
@@ -1986,14 +1986,14 @@ void test_eac3_frame_truncated_joc_payload() {
         joc.pop_back();
         const std::vector<std::uint8_t> frame = make_joc_emdf_container(oamd, joc);
         joc_frame_params params{};
-        joc::emdf::Container container;
-        CHECK(joc::joc::parse_eac3_frame(frame.data(), frame.size(), &params, &container,
+        dekophony::emdf::Container container;
+        CHECK(dekophony::joc::parse_eac3_frame(frame.data(), frame.size(), &params, &container,
                                         nullptr)
                   .ok());
         CHECK(params.status == JOC_FRAME_STATUS_TRUNCATED);
         CHECK(params.present_mask == 1u);
-        CHECK(container.find(joc::joc::kIdJoc) != nullptr);
-        CHECK(container.find(joc::joc::kIdOamd) != nullptr);
+        CHECK(container.find(dekophony::joc::kIdJoc) != nullptr);
+        CHECK(container.find(dekophony::joc::kIdOamd) != nullptr);
     }
     {
         // The same container with a declared length past the buffer is still a
@@ -2003,8 +2003,8 @@ void test_eac3_frame_truncated_joc_payload() {
         frame[2] = 0x7F;
         frame[3] = 0xFF;
         joc_frame_params params{};
-        const joc::Status status =
-            joc::joc::parse_eac3_frame(frame.data(), frame.size(), &params, nullptr, nullptr);
+        const dekophony::Status status =
+            dekophony::joc::parse_eac3_frame(frame.data(), frame.size(), &params, nullptr, nullptr);
         CHECK(!status.ok());
         CHECK(status.code() == JOC_ERR_EMDF_TRANSPORT);
     }
@@ -2458,27 +2458,27 @@ void test_binaural_timeline_full_frame_state() {
     // Two position blocks in one object element (dynamic_object_only=1, lfe_present=0):
     // track 0 maps to OAMD object 0 rather than skipping it.
     const std::vector<std::uint8_t> multiblock = from_hex("0104600800450132831d6a00");
-    joc::oamd::OamdUpdate update;
-    CHECK(joc::oamd::parse_id11_state(multiblock.data(), multiblock.size(), &update).ok());
+    dekophony::oamd::OamdUpdate update;
+    CHECK(dekophony::oamd::parse_id11_state(multiblock.data(), multiblock.size(), &update).ok());
     CHECK(update.has_frame_state);
     CHECK(update.frame_state.block_count == 2);
-    joc::timeline::OamdPositionTimeline timeline;
+    dekophony::timeline::OamdPositionTimeline timeline;
     CHECK(timeline.submit_update(update.frame_state, 0, 0, 1473, 0).ok());
     CHECK(timeline.initialized());
     CHECK(timeline.payload_count() == 1);
-    double positions[joc::timeline::kTimelineObjects][3] = {};
-    CHECK(timeline.positions_at(0, &positions[0][0], joc::timeline::kTimelineObjects).ok());
+    double positions[dekophony::timeline::kTimelineObjects][3] = {};
+    CHECK(timeline.positions_at(0, &positions[0][0], dekophony::timeline::kTimelineObjects).ok());
     double expected_x = 0.0;
     double expected_y = 0.0;
     double expected_z = 0.0;
-    joc::geometry::q_to_adm_xyz(6342, 21141, 0, &expected_x, &expected_y, &expected_z);
+    dekophony::geometry::q_to_adm_xyz(6342, 21141, 0, &expected_x, &expected_y, &expected_z);
     CHECK(std::fabs(positions[0][0] - expected_x) < 1e-12);
     CHECK(std::fabs(positions[0][1] - expected_y) < 1e-12);
     CHECK(std::fabs(positions[0][2] - expected_z) < 1e-12);
 
     // ADM TrajectoryBuilder uses the same non-LFE mapping when lfe_present=0.
     adm::TrajectoryBuilder adm_tracks;
-    joc::audio::ObjectAudioFrame adm_frame;
+    dekophony::audio::ObjectAudioFrame adm_frame;
     adm_frame.metadata = update.frame_state;
     adm_tracks.submit_frame(adm_frame);
     std::vector<adm::Track> built_tracks;
@@ -2494,10 +2494,10 @@ void test_binaural_timeline_full_frame_state() {
         "21044E600022A29808054530100A8A60201514C0402A29808054530100A8A60201514C040"
         "2A29808054530100A8A60201514C0402A29808054530100A8A60201514C0402A2980800";
     const std::vector<std::uint8_t> many_objects = from_hex(many_objects_hex);
-    joc::oamd::OamdUpdate many;
-    CHECK(joc::oamd::parse_id11_state(many_objects.data(), many_objects.size(), &many).ok());
+    dekophony::oamd::OamdUpdate many;
+    CHECK(dekophony::oamd::parse_id11_state(many_objects.data(), many_objects.size(), &many).ok());
     CHECK(many.frame_state.object_count == 17);
-    joc::timeline::OamdPositionTimeline wide;
+    dekophony::timeline::OamdPositionTimeline wide;
     CHECK(wide.submit_update(many.frame_state, 0, 0, 1473, 0).ok());
     CHECK(wide.object_count() == 17);
     double wide_positions[17][3] = {};
@@ -2508,16 +2508,16 @@ void test_binaural_timeline_full_frame_state() {
     // Pure-dynamic two-object payload (lfe_present=0): track 0 receives object 0's
     // coordinates (qx=10570) rather than shifting to object 1.
     const std::vector<std::uint8_t> single = from_hex("0304680004545313880D45301000");
-    joc::oamd::OamdUpdate parsed;
-    CHECK(joc::oamd::parse_id11_state(single.data(), single.size(), &parsed).ok());
-    joc::timeline::OamdPositionTimeline full;
+    dekophony::oamd::OamdUpdate parsed;
+    CHECK(dekophony::oamd::parse_id11_state(single.data(), single.size(), &parsed).ok());
+    dekophony::timeline::OamdPositionTimeline full;
     CHECK(full.submit_update(parsed.frame_state, 0, 0, 1473, 0).ok());
     double frame_position[3] = {};
     CHECK(full.positions_at(0, frame_position, 1).ok());
     double single_x = 0.0;
     double single_y = 0.0;
     double single_z = 0.0;
-    joc::geometry::q_to_adm_xyz(parsed.frame_state.objects[0].blocks[0].render.qx,
+    dekophony::geometry::q_to_adm_xyz(parsed.frame_state.objects[0].blocks[0].render.qx,
                                 parsed.frame_state.objects[0].blocks[0].render.qy, 0,
                                 &single_x, &single_y, &single_z);
     CHECK(std::fabs(frame_position[0] - single_x) < 1e-12);
@@ -2621,7 +2621,7 @@ void test_metadata_frame_count() {
     for (bool dependent : {false, true}) {
         if (dependent) { metadata[2] |= 0x40u; }  // strmtyp = 1
         {
-            auto file = joc::fs_utf8::open_output(config.input_path);
+            auto file = dekophony::fs_utf8::open_output(config.input_path);
             for (int i = 0; i < 4; ++i) {
                 if (dependent) { file.write(reinterpret_cast<const char*>(core.data()), core.size()); }
                 file.write(reinterpret_cast<const char*>(metadata.data()), metadata.size());
@@ -2631,20 +2631,20 @@ void test_metadata_frame_count() {
         for (const unsigned limit : {0u, 3u}) {
             config.duration_frames = limit;
             joc_task_result result{};
-            auto decoder = joc::decoder::make_default_decoder();
-            CHECK(joc::task::run(config, nullptr, &result, *decoder).ok());
+            auto decoder = dekophony::decoder::make_default_decoder();
+            CHECK(dekophony::task::run(config, nullptr, &result, *decoder).ok());
             const auto expected = limit ? limit : 4u;
             CHECK(result.input_frames == expected);
-            auto file = joc::fs_utf8::open_input(config.metadata_json_path);
+            auto file = dekophony::fs_utf8::open_input(config.metadata_json_path);
             using Iter = std::istreambuf_iterator<char>;
             const std::string json(Iter{file}, Iter{});
-            std::vector<joc::json::Member> fields;
+            std::vector<dekophony::json::Member> fields;
             std::string error;
-            CHECK(joc::json::parse_object(json, &fields, &error));
+            CHECK(dekophony::json::parse_object(json, &fields, &error));
             auto check_number = [&](const char* key, double expected_value) {
-                const auto* member = joc::json::find(fields, key);
+                const auto* member = dekophony::json::find(fields, key);
                 double value = 0;
-                CHECK(member && joc::json::as_number(*member, &value));
+                CHECK(member && dekophony::json::as_number(*member, &value));
                 CHECK(value == expected_value);
             };
             check_number("frames", expected);
@@ -2652,34 +2652,34 @@ void test_metadata_frame_count() {
             check_number("objects_mean", 1.0);
         }
     }
-    CHECK(joc::fs_utf8::remove(config.input_path) == 0);
-    CHECK(joc::fs_utf8::remove(config.metadata_json_path) == 0);
+    CHECK(dekophony::fs_utf8::remove(config.input_path) == 0);
+    CHECK(dekophony::fs_utf8::remove(config.metadata_json_path) == 0);
 }
 
 // Use the same assembly point as the CLI with neither FFmpeg nor a bed file.
 void test_injected_pcm_decoder() {
-    struct Pulse final : joc::decoder::Decoder {
+    struct Pulse final : dekophony::decoder::Decoder {
         bool opened = false;
         unsigned frames = 0;
-        joc::Status open(const joc::decoder::DecodeRequest& request) override {
-            if (request.frame_count != 1 || request.layout != joc::audio::CoreLayout::Surround51) {
-                return joc::Status::fail(JOC_ERR_INPUT_FORMAT, "test", "unexpected request");
+        dekophony::Status open(const dekophony::decoder::DecodeRequest& request) override {
+            if (request.frame_count != 1 || request.layout != dekophony::audio::CoreLayout::Surround51) {
+                return dekophony::Status::fail(JOC_ERR_INPUT_FORMAT, "test", "unexpected request");
             }
             opened = true;
             frames = 0;
-            return joc::Status::success();
+            return dekophony::Status::success();
         }
-        joc::Status read(joc::audio::CorePcmFrame& out, bool& eof) override {
-            if (!opened) { return joc::Status::fail(JOC_ERR_STATE, "test", "closed"); }
+        dekophony::Status read(dekophony::audio::CorePcmFrame& out, bool& eof) override {
+            if (!opened) { return dekophony::Status::fail(JOC_ERR_STATE, "test", "closed"); }
             eof = frames != 0;
             if (!eof) {
-                out.layout = joc::audio::CoreLayout::Surround51;
+                out.layout = dekophony::audio::CoreLayout::Surround51;
                 out.pts_samples = 0;
-                out.interleaved.assign(6 * joc::audio::kFrameSamples, 0.0f);
+                out.interleaved.assign(6 * dekophony::audio::kFrameSamples, 0.0f);
                 out.interleaved[3] = 0.25f;
                 ++frames;
             }
-            return joc::Status::success();
+            return dekophony::Status::success();
         }
         void close() override { opened = false; }
     } decoder;
@@ -2695,45 +2695,45 @@ void test_injected_pcm_decoder() {
     config.operation = JOC_OP_ADM_BWF;
     config.flags = JOC_TASK_F_QUIET | JOC_TASK_F_KEEP_INTERMEDIATE;
     {
-        auto input = joc::fs_utf8::open_output(config.input_path);
+        auto input = dekophony::fs_utf8::open_output(config.input_path);
         input.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
         CHECK(input.good());
     }
     joc_task_result result{};
-    CHECK(joc::task::run(config, nullptr, &result, decoder).ok());
+    CHECK(dekophony::task::run(config, nullptr, &result, decoder).ok());
     CHECK(decoder.frames == 1 && !decoder.opened);
     CHECK(result.input_frames == 1 && result.output_samples == JOC_FRAME_SAMPLES);
     CHECK(result.output_peak == 0.25 && result.output_over_unity_values == 0);
     // Check the interleaved object output itself, including the reference delay.
     const std::string raw = std::string(config.output_path) + ".objects16.f32le";
     {
-        auto output = joc::fs_utf8::open_input(raw);
+        auto output = dekophony::fs_utf8::open_input(raw);
         std::vector<float> pcm(16 * JOC_FRAME_SAMPLES);
         output.read(reinterpret_cast<char*>(pcm.data()), pcm.size() * sizeof(float));
         CHECK(output.good());
         CHECK(pcm[16 * 1217] == 0.25f);
         CHECK(std::count(pcm.begin(), pcm.end(), 0.0f) == 16 * JOC_FRAME_SAMPLES - 1);
     }
-    CHECK(joc::fs_utf8::remove(raw) == 0);
-    CHECK(joc::fs_utf8::remove(config.output_path) == 0);
+    CHECK(dekophony::fs_utf8::remove(raw) == 0);
+    CHECK(dekophony::fs_utf8::remove(config.output_path) == 0);
 
     // The same injected decoder drives the DAMF path. The 0.1 bed puts
     // the unchanged LFE impulse on the first CAF track.
     config.operation = JOC_OP_DAMF;
     config.output_path = "test_injected_pcm.atmos";
     config.flags = JOC_TASK_F_QUIET;
-    CHECK(joc::task::run(config, nullptr, &result, decoder).ok());
+    CHECK(dekophony::task::run(config, nullptr, &result, decoder).ok());
     CHECK(decoder.frames == 1 && !decoder.opened);
     CHECK(result.output_samples == JOC_FRAME_SAMPLES && result.t_render_dsp == 0.0);
     const std::string damf = config.output_path;
     {
-        auto caf = joc::fs_utf8::open_input(damf + ".audio");
+        auto caf = dekophony::fs_utf8::open_input(damf + ".audio");
         caf.seekg(68 + 1217 * 16 * 3);
         CHECK(caf.get() == 0x1f && caf.get() == 0xff && caf.get() == 0xff);
     }
-    CHECK(joc::fs_utf8::remove(damf + ".audio") == 0);
-    CHECK(joc::fs_utf8::remove(damf + ".metadata") == 0);
-    CHECK(joc::fs_utf8::remove(damf) == 0);
+    CHECK(dekophony::fs_utf8::remove(damf + ".audio") == 0);
+    CHECK(dekophony::fs_utf8::remove(damf + ".metadata") == 0);
+    CHECK(dekophony::fs_utf8::remove(damf) == 0);
 
     // Drive the same pulse above full scale. The master must ignore the WAV
     // abort policy, preserve the raw signal and report the actual reduction.
@@ -2748,34 +2748,34 @@ void test_injected_pcm_decoder() {
         if (event->type == JOC_EV_WARNING) { *static_cast<std::string*>(user) += event->message; }
     };
     atmos::Statistics levels;
-    CHECK(joc::task::run(config, &sink, &result, decoder, &levels).ok());
+    CHECK(dekophony::task::run(config, &sink, &result, decoder, &levels).ok());
     CHECK(levels.input_peak == 2.0 && std::abs(levels.attenuation_db - 6.12059991328) < 1e-9);
     CHECK(std::abs(result.output_peak - 0.988553095) < 1e-7 && result.output_over_unity_values == 0);
     CHECK(notice.find("6.121 dB") != std::string::npos && notice.find("-0.100 dBFS") != std::string::npos);
     std::string report;
-    CHECK(joc::task::result_to_json(result, &report, &levels).ok());
-    std::vector<joc::json::Member> fields;
+    CHECK(dekophony::task::result_to_json(result, &report, &levels).ok());
+    std::vector<dekophony::json::Member> fields;
     std::string parse_error;
-    CHECK(joc::json::parse_object(report, &fields, &parse_error));
-    const auto* peak = joc::json::find(fields, "master_input_peak");
-    const auto* attenuation = joc::json::find(fields, "master_attenuation_db");
+    CHECK(dekophony::json::parse_object(report, &fields, &parse_error));
+    const auto* peak = dekophony::json::find(fields, "master_input_peak");
+    const auto* attenuation = dekophony::json::find(fields, "master_attenuation_db");
     double value = 0;
-    CHECK(peak && joc::json::as_number(*peak, &value) && value == levels.input_peak);
-    CHECK(attenuation && joc::json::as_number(*attenuation, &value) &&
+    CHECK(peak && dekophony::json::as_number(*peak, &value) && value == levels.input_peak);
+    CHECK(attenuation && dekophony::json::as_number(*attenuation, &value) &&
           std::abs(value - levels.attenuation_db) < 1e-8);
     const auto raw_damf = damf + ".objects16.f32le";
     {
-        auto input = joc::fs_utf8::open_input(raw_damf);
+        auto input = dekophony::fs_utf8::open_input(raw_damf);
         input.seekg(16 * 1217 * sizeof(float));
         float impulse = 0;
         input.read(reinterpret_cast<char*>(&impulse), sizeof(impulse));
         CHECK(input.good() && impulse == 2.0f);
     }
-    CHECK(joc::fs_utf8::remove(raw_damf) == 0);
-    CHECK(joc::fs_utf8::remove(damf + ".audio") == 0);
-    CHECK(joc::fs_utf8::remove(damf + ".metadata") == 0);
-    CHECK(joc::fs_utf8::remove(damf) == 0);
-    CHECK(joc::fs_utf8::remove(config.input_path) == 0);
+    CHECK(dekophony::fs_utf8::remove(raw_damf) == 0);
+    CHECK(dekophony::fs_utf8::remove(damf + ".audio") == 0);
+    CHECK(dekophony::fs_utf8::remove(damf + ".metadata") == 0);
+    CHECK(dekophony::fs_utf8::remove(damf) == 0);
+    CHECK(dekophony::fs_utf8::remove(config.input_path) == 0);
 }
 
 // A truncated leading ID14 payload whose dmx_config_idx disagrees with the
@@ -2917,12 +2917,12 @@ void test_master_task_config() {
 
 // Reuse a single metadata + core PCM stream after draining its room tail.
 void test_binaural_stream_reset(const char* model_path) {
-    joc::stream::Config config;
+    dekophony::stream::Config config;
     config.input = JOC_STREAM_IN_EAC3;
     config.output = JOC_STREAM_OUT_BINAURAL;
     config.personalized_headphone_path = model_path;
     config.tail_seconds = 0.02;
-    joc::stream::Stream stream;
+    dekophony::stream::Stream stream;
     const auto created = stream.create(config);
     CHECK(created.ok());
     if (!created.ok()) { return; }

@@ -9,7 +9,7 @@
 
 #include "foundation/fs_utf8.h"
 
-namespace joc::io {
+namespace dekophony::io {
 
 namespace {
 
@@ -1427,4 +1427,4 @@ Status Hdf5File::attribute_text(const std::string& object_path, const std::strin
     return Status::success();
 }
 
-}  // namespace joc::io
+}  // namespace dekophony::io

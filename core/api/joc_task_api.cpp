@@ -8,7 +8,7 @@
 #include "foundation/status.h"
 #include "joc_core.h"
 #include "task/task.h"
-#include "joc/eac3_file_input.h"
+#include "dekophony/eac3_file_input.h"
 
 // task and whichever frontend wants to stop it (plan 29.1/29.2).
 struct joc_cancel_token {
@@ -34,15 +34,15 @@ bool read_config(const joc_task_config* source, joc_task_config& dest) {
 }
 
 // Preserve the original C ABI for applications that do not inject a backend.
-std::unique_ptr<joc::decoder::Decoder> legacy_decoder(const joc_task_config& config) {
+std::unique_ptr<dekophony::decoder::Decoder> legacy_decoder(const joc_task_config& config) {
     if (config.bed_path && *config.bed_path) {
-        return joc::decoder::make_pcm_reader(config.bed_path);
+        return dekophony::decoder::make_pcm_reader(config.bed_path);
     }
-    return joc::decoder::make_ffmpeg_decoder(config.ffmpeg_path ? config.ffmpeg_path : "",
+    return dekophony::decoder::make_ffmpeg_decoder(config.ffmpeg_path ? config.ffmpeg_path : "",
                                               config.work_dir ? config.work_dir : "");
 }
 
-joc_error finish_task(const joc::Status& status) {
+joc_error finish_task(const dekophony::Status& status) {
     if (status.ok()) {
         g_task_detail.clear();
         return JOC_OK;
@@ -82,7 +82,7 @@ joc_error JOC_CALL joc_task_validate(const joc_task_config* config,
     }
     std::vector<joc_validation_issue> found;
     std::uint32_t errors = 0;
-    const joc::Status status = joc::task::validate(current, &found, &errors, *legacy_decoder(current));
+    const dekophony::Status status = dekophony::task::validate(current, &found, &errors, *legacy_decoder(current));
     if (count != nullptr) {
         *count = static_cast<std::uint32_t>(found.size());
     }
@@ -106,7 +106,7 @@ joc_error JOC_CALL joc_task_execute(const joc_task_config* config, const joc_eve
         out->struct_version = JOC_TASK_RESULT_VERSION;
     }
     auto backend = legacy_decoder(current);
-    const joc::Status status = joc::task::run(current, sink, out, *backend);
+    const dekophony::Status status = dekophony::task::run(current, sink, out, *backend);
     if (!status.ok() && out != nullptr && out->status == 0u) {
         out->status = JOC_TASK_FAILED;
         out->error_code = static_cast<std::uint32_t>(status.code());
@@ -124,7 +124,7 @@ joc_error JOC_CALL joc_task_result_to_json(const joc_task_result* result, char* 
         return JOC_ERR_INVALID_ARGUMENT;
     }
     std::string json;
-    const joc::Status status = joc::task::result_to_json(*result, &json);
+    const dekophony::Status status = dekophony::task::result_to_json(*result, &json);
     if (!status.ok()) {
         return status.code();
     }

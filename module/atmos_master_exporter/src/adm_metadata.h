@@ -9,7 +9,7 @@
 #include "foundation/stages.h"
 #include "bed_layout.h"
 
-namespace joc::atmos::adm {
+namespace dekophony::atmos::adm {
 
 // Per-block OAMD render metadata the ADM audioBlockFormat can express.
 struct ObjectMetadata {
@@ -50,4 +50,4 @@ std::string build_chna(const BedLayout& bed);
 Status build_dbmd(const BedLayout& bed, BinauralMode mode, std::string* out,
                   const audio::ProgramTrim* trim = nullptr);
 
-}  // namespace joc::atmos::adm
+}  // namespace dekophony::atmos::adm

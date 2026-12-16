@@ -7,10 +7,10 @@
 #include <vector>
 
 #include "foundation/stages.h"
-#include "joc/status.h"
-#include "joc/object_audio.h"
+#include "dekophony/status.h"
+#include "dekophony/object_audio.h"
 
-namespace joc::timeline {
+namespace dekophony::timeline {
 
 // Default for the legacy objects16 entry point.
 inline constexpr int kTimelineObjects = 15;
@@ -81,4 +81,4 @@ private:
     std::int64_t last_coded_event_sample_ = -1;
 };
 
-}  // namespace joc::timeline
+}  // namespace dekophony::timeline

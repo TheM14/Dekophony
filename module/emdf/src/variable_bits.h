@@ -2,7 +2,7 @@
 
 #include "foundation/bit_reader.h"
 
-namespace joc::emdf {
+namespace dekophony::emdf {
 
 // Each group contains width data bits followed by one continuation bit.
 inline bool variable_bits(bits::BitReader& reader, unsigned width, unsigned max_groups,
@@ -31,4 +31,4 @@ inline bool variable_bits(bits::BitReader& reader, unsigned width, unsigned max_
     return false;
 }
 
-}  // namespace joc::emdf
+}  // namespace dekophony::emdf

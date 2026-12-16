@@ -5,7 +5,7 @@
 #include "captured_filterbank.h"
 #include "public_filterbank.h"
 
-namespace joc::hrtf {
+namespace dekophony::hrtf {
 namespace {
 
 // Default 13-tap hybrid bank.
@@ -85,4 +85,4 @@ std::unique_ptr<RosellaBank> RosellaBank::create(RosellaBankKind kind, std::size
     return std::make_unique<PublicBank>(channels);
 }
 
-}  // namespace joc::hrtf
+}  // namespace dekophony::hrtf

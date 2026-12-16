@@ -18,7 +18,7 @@
 #include <sys/auxv.h>
 #endif
 
-namespace joc::hrtf::simd {
+namespace dekophony::hrtf::simd {
 namespace {
 
 // ---------------------------------------------------------------------- x86 --
@@ -99,4 +99,4 @@ const CpuFeatures& cpu_features() noexcept {
     return features;
 }
 
-}  // namespace joc::hrtf::simd
+}  // namespace dekophony::hrtf::simd

@@ -10,7 +10,7 @@
 #include "foundation/fs_utf8.h"
 #include "zip_reader.h"
 
-namespace joc::io {
+namespace dekophony::io {
 
 namespace {
 
@@ -260,4 +260,4 @@ std::string python_float_repr(double value) {
     return negative ? "-" + result : result;
 }
 
-}  // namespace joc::io
+}  // namespace dekophony::io

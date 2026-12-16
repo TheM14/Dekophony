@@ -3,7 +3,7 @@
 #include <cstring>
 #include <type_traits>
 
-namespace joc::telemetry {
+namespace dekophony::telemetry {
 
 // The event must stay a trivially copyable POD with no pointers: that is what
 // makes "an event can never carry audio" a compile-time property.
@@ -108,4 +108,4 @@ void EventBus::stage(joc_stage stage, const std::string& message) {
     emit(JOC_EV_STAGE_CHANGED, stage, JOC_LOG_INFO, message);
 }
 
-}  // namespace joc::telemetry
+}  // namespace dekophony::telemetry

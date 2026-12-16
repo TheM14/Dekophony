@@ -3,10 +3,10 @@
 #include <memory>
 #include <string>
 
-#include "joc/core_pcm.h"
-#include "joc/status.h"
+#include "dekophony/core_pcm.h"
+#include "dekophony/status.h"
 
-namespace joc::decoder {
+namespace dekophony::decoder {
 
 struct DecodeRequest {
     std::string elementary_path;  // UTF-8, starting at the first syncframe
@@ -32,4 +32,4 @@ public:
 std::unique_ptr<Decoder> make_default_decoder();
 std::unique_ptr<Decoder> make_pcm_reader(std::string interleaved_f32le_path);
 
-}  // namespace joc::decoder
+}  // namespace dekophony::decoder

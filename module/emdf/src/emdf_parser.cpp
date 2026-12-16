@@ -6,7 +6,7 @@
 #include "foundation/stages.h"
 #include "variable_bits.h"
 
-namespace joc::emdf {
+namespace dekophony::emdf {
 
 namespace {
 
@@ -248,4 +248,4 @@ Status extract_payload_bytes(const std::uint8_t* data, std::size_t size, const P
     return Status::success();
 }
 
-}  // namespace joc::emdf
+}  // namespace dekophony::emdf

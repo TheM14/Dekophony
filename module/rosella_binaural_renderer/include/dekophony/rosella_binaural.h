@@ -4,9 +4,9 @@
 #include <memory>
 #include <string>
 
-#include "joc/binaural_renderer.h"
+#include "dekophony/binaural_renderer.h"
 
-namespace joc::rosella {
+namespace dekophony::rosella {
 
 enum class Profile : std::int32_t { Near = 1, Far = 2, Mid = 3 };
 enum class Filterbank : std::int32_t { Public = 1, Captured = 2 };
@@ -22,4 +22,4 @@ struct Options {
 Status create(const Options& options, std::unique_ptr<binaural::Renderer>& renderer,
               std::string* model_summary = nullptr);
 
-}  // namespace joc::rosella
+}  // namespace dekophony::rosella

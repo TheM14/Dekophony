@@ -4,9 +4,9 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "joc/error.h"
+#include "dekophony/error.h"
 
-namespace joc::bits {
+namespace dekophony::bits {
 
 class BitReader {
 public:
@@ -118,4 +118,4 @@ private:
     const char* message_ = "";
 };
 
-}  // namespace joc::bits
+}  // namespace dekophony::bits

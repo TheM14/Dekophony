@@ -16,7 +16,7 @@
 // Paths are HDF5 link paths ("Data.IR" is a single link name here, "Group/Set"
 // walks two links); the empty path names the root group.  Byte order is
 // normalized on read, so callers never see the file's own endianness.
-namespace joc::io {
+namespace dekophony::io {
 
 enum class Hdf5Type {
     Unknown,
@@ -83,4 +83,4 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace joc::io
+}  // namespace dekophony::io

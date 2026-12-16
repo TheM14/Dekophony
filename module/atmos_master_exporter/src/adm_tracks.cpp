@@ -7,7 +7,7 @@
 #include "foundation/geometry.h"
 #include "foundation/metadata_timing.h"
 
-namespace joc::atmos::adm {
+namespace dekophony::atmos::adm {
 
 namespace {
 
@@ -348,4 +348,4 @@ Status TrajectoryBuilder::build(std::int64_t total_samples, TrajectoryMode mode,
     return Status::success();
 }
 
-}  // namespace joc::atmos::adm
+}  // namespace dekophony::atmos::adm

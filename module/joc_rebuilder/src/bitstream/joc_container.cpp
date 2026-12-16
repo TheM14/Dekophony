@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace joc::joc {
+namespace dekophony::joc {
 namespace {
 
 using emdf::Container;
@@ -136,4 +136,4 @@ Status find_joc_emdf(const std::uint8_t* data, std::size_t size, Container* out,
     return Status::success();
 }
 
-}  // namespace joc::joc
+}  // namespace dekophony::joc

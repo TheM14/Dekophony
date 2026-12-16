@@ -1,15 +1,15 @@
-#include "joc/rebuilder.h"
+#include "dekophony/rebuilder.h"
 
 #include <cmath>
 #include <deque>
 #include <utility>
 
-#include "joc/eac3_reader.h"
+#include "dekophony/eac3_reader.h"
 #include "foundation/stages.h"
 #include "bitstream/joc_parser.h"
 #include "kernel_adapter.h"
 
-namespace joc::rebuild {
+namespace dekophony::rebuild {
 namespace {
 
 static_assert(audio::kFrameSamples == JOC_FRAME_SAMPLES);
@@ -45,17 +45,17 @@ struct Group {
 
         bool present = false, extra = false;
         emdf::Container container;
-        Status status = joc::find_joc_emdf(frame.data, frame.size, &container, &present, &extra);
+        Status status = dekophony::joc::find_joc_emdf(frame.data, frame.size, &container, &present, &extra);
         if (!status.ok() || !present) { return status; }
         if (extra) { ++stats.extra_container_frames; }
 
         params = std::make_unique<joc_frame_params>();
-        status = joc::parse_joc_container(frame.data, frame.size, container, params.get(), nullptr);
+        status = dekophony::joc::parse_joc_container(frame.data, frame.size, container, params.get(), nullptr);
         if (!status.ok()) { return status; }
         scene.reset();
         assignments.clear();
         outer_offset = 0;
-        if (const auto* payload = container.find(joc::kIdOamd)) {
+        if (const auto* payload = container.find(dekophony::joc::kIdOamd)) {
             std::vector<std::uint8_t> bytes;
             status = emdf::extract_payload_bytes(frame.data, frame.size, *payload, &bytes);
             if (!status.ok()) { return status; }
@@ -85,7 +85,7 @@ struct Rebuilder::State {
     eac3::FrameReader reader;
     Group pending;
     std::deque<Group> groups;
-    joc::BedPlan plan;
+    dekophony::joc::BedPlan plan;
     std::uint8_t config = 0;
     std::vector<float> lanes, lfe;
     Statistics stats;
@@ -107,16 +107,16 @@ struct Rebuilder::State {
             case JOC_FRAME_STATUS_OK: {
                 // Wait for the complete group. In particular a leading partial
                 // ID14 cannot decide how many PCM channels the decoder must supply.
-                joc::CrossLayerNotes notes;
+                dekophony::joc::CrossLayerNotes notes;
                 std::string error;
-                auto status = joc::check_cross_layer(
+                auto status = dekophony::joc::check_cross_layer(
                     p, core, g.has_core, g.dependent, g.has_map, g.chanmap,
                     g.assignments.empty() ? nullptr : &g.assignments, &error, &notes);
                 if (!status.ok()) { return status; }
                 if (notes.chanmap_pair_mismatch) { ++stats.chanmap_pair_mismatch_frames; }
                 if (notes.bed_mask_mismatch) { ++stats.bed_mask_mismatch_frames; }
-                joc::BedPlan current;
-                status = joc::compute_bed_plan(core, g.has_core, g.dependent, g.has_map,
+                dekophony::joc::BedPlan current;
+                status = dekophony::joc::compute_bed_plan(core, g.has_core, g.dependent, g.has_map,
                                                g.chanmap, p.dmx_config_idx, &current);
                 if (!status.ok()) { return status; }
                 if (plan.channels && current.layout != plan.layout) {
@@ -242,11 +242,11 @@ Status Rebuilder::rebuild(const audio::CorePcmFrame& pcm, audio::ObjectAudioFram
 
     auto& group = s.groups.front();
     joc_frame_params missing{};
-    if (!group.params) { joc::make_silent_frame_params(&missing); }
+    if (!group.params) { dekophony::joc::make_silent_frame_params(&missing); }
     auto& params = group.params ? *group.params : missing;
     if (s.options.lock_initial_phase || !group.params || params.status != JOC_FRAME_STATUS_OK) {
         params.dmx_config_idx = s.config;
-        params.n_channels = static_cast<std::uint8_t>(joc::num_channels_for_config(s.config));
+        params.n_channels = static_cast<std::uint8_t>(dekophony::joc::num_channels_for_config(s.config));
     }
     const auto count = params.n_channels;
     s.lanes.resize(count * kSamples);
@@ -260,7 +260,7 @@ Status Rebuilder::rebuild(const audio::CorePcmFrame& pcm, audio::ObjectAudioFram
     }
 
     std::string error;
-    const auto status = joc::rebuild_object_frame(s.kernel, params, s.lanes.data(), s.lfe.data(),
+    const auto status = dekophony::joc::rebuild_object_frame(s.kernel, params, s.lanes.data(), s.lfe.data(),
                                                count, group.params != nullptr, s.gain,
                                                &output.pcm_planar, &error);
     if (!status.ok()) {
@@ -281,4 +281,4 @@ Status Rebuilder::rebuild(const audio::CorePcmFrame& pcm, audio::ObjectAudioFram
     return Status::success();
 }
 
-}  // namespace joc::rebuild
+}  // namespace dekophony::rebuild

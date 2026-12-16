@@ -8,12 +8,12 @@
 
 #include "pcm_resampler.h"
 #include "wav_pcm.h"
-#include "joc/multichannel_pcm.h"
+#include "dekophony/multichannel_pcm.h"
 #include "stream/stream.h"
 
 namespace {
 
-constexpr auto kTargetRate = joc::audio::kSampleRate;
+constexpr auto kTargetRate = dekophony::audio::kSampleRate;
 
 void usage() {
     std::printf(
@@ -71,7 +71,7 @@ int main(int argc, char** argv) {
         } else if (arg == "--output-rate") {
             output_rate = next("--output-rate");
         } else if (arg == "--list-layouts") {
-            for (const auto& layout : joc::multichannel::layouts()) {
+            for (const auto& layout : dekophony::multichannel::layouts()) {
                 std::printf("%.*s: %zu channels\n", static_cast<int>(layout.name.size()),
                             layout.name.data(), layout.channels.size());
             }
@@ -99,13 +99,13 @@ int main(int argc, char** argv) {
         output = input + ".binaural.wav";
     }
 
-    joc::io::WavAudio wav;
-    joc::Status status = joc::io::read_wav_file(input, &wav);
+    dekophony::io::WavAudio wav;
+    dekophony::Status status = dekophony::io::read_wav_file(input, &wav);
     if (!status.ok()) {
         std::fprintf(stderr, "read: %s\n", status.message().c_str());
         return 1;
     }
-    const auto* layout = joc::multichannel::find_layout(layout_name, wav.channels);
+    const auto* layout = dekophony::multichannel::find_layout(layout_name, wav.channels);
     if (!layout) {
         std::fprintf(stderr, "unsupported layout: %s (%u channels)\n", layout_name.c_str(),
                      static_cast<unsigned>(wav.channels));
@@ -123,7 +123,7 @@ int main(int argc, char** argv) {
             "  ffmpeg -i INPUT -af \"aresample=resampler=soxr:precision=28:osr=48000\" "
             "-c:a pcm_f32le OUT.wav\n",
             static_cast<unsigned>(wav.sample_rate));
-        status = joc::io::resample_interleaved(
+        status = dekophony::io::resample_interleaved(
             wav.samples.data(), wav.samples.size() / wav.channels, wav.channels,
             wav.sample_rate, kTargetRate, &pcm48);
         if (!status.ok()) {
@@ -133,7 +133,7 @@ int main(int argc, char** argv) {
     }
     const std::size_t frames = pcm48.size() / wav.channels;
 
-    joc::stream::Config config;
+    dekophony::stream::Config config;
     config.input = JOC_STREAM_IN_PCM_LAYOUT;
     config.output = JOC_STREAM_OUT_BINAURAL;
     config.pcm_layout = layout->name;
@@ -144,7 +144,7 @@ int main(int argc, char** argv) {
                                               : JOC_ROSELLA_FILTERBANK_PUBLIC;
     config.tail_seconds = tail_seconds;
     config.object_delay_samples = 0;
-    joc::stream::Stream stream;
+    dekophony::stream::Stream stream;
     status = stream.create(config);
     if (status.ok()) {
         status = stream.push_pcm_layout(pcm48.data(), frames, wav.channels, nullptr);
@@ -175,7 +175,7 @@ int main(int argc, char** argv) {
                      "warning: non-48k output adds a second resampling pass; the "
                      "native binaural output rate is 48000 Hz\n");
         std::vector<float> converted;
-        status = joc::io::resample_interleaved(
+        status = dekophony::io::resample_interleaved(
             stereo.data(), stereo.size() / 2, 2, kTargetRate, target_rate, &converted);
         if (!status.ok()) {
             std::fprintf(stderr, "output resample: %s\n", status.message().c_str());
@@ -183,7 +183,7 @@ int main(int argc, char** argv) {
         }
         stereo.swap(converted);
     }
-    status = joc::io::write_wav_float32(output, target_rate, 2, stereo.data(),
+    status = dekophony::io::write_wav_float32(output, target_rate, 2, stereo.data(),
                                         stereo.size() / 2);
     if (!status.ok()) {
         std::fprintf(stderr, "write: %s\n", status.message().c_str());

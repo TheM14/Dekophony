@@ -6,13 +6,13 @@
 #include <vector>
 
 #include "foundation/stages.h"
-#include "joc/status.h"
+#include "dekophony/status.h"
 
 // Parser for the Dolby ".personalized_headphone" model (upstream rosella_model.py).
 // The file is JSON whose virtualizer_parameters carry the raw "rp" coefficient
 // lanes; everything the renderer needs is unpacked here, in the same float32
 // arithmetic the reference uses, because those values are part of the model.
-namespace joc::hrtf {
+namespace dekophony::hrtf {
 
 struct RosellaDistanceProfile {
     std::array<float, 6> bounds{};
@@ -86,4 +86,4 @@ struct RosellaModel {
 
 Status load_personalized_headphone(const std::string& path, RosellaModel* out);
 
-}  // namespace joc::hrtf
+}  // namespace dekophony::hrtf

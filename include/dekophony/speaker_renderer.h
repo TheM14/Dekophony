@@ -7,10 +7,10 @@
 #include <string_view>
 #include <vector>
 
-#include "joc/object_audio.h"
-#include "joc/status.h"
+#include "dekophony/object_audio.h"
+#include "dekophony/status.h"
 
-namespace joc::speaker {
+namespace dekophony::speaker {
 
 // Channel names are in interleaved PCM order, including LFE when present.
 // The renderer owns the descriptor and the storage referenced by its views.
@@ -45,4 +45,4 @@ public:
     virtual Status render(const audio::ObjectAudioFrame& frame, std::vector<double>& output) = 0;
 };
 
-}  // namespace joc::speaker
+}  // namespace dekophony::speaker

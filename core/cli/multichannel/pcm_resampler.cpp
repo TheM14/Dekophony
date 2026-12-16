@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace joc::io {
+namespace dekophony::io {
 
 namespace {
 
@@ -98,4 +98,4 @@ Status resample_interleaved(const float* input, std::size_t frames, int channels
     return Status::success();
 }
 
-}  // namespace joc::io
+}  // namespace dekophony::io

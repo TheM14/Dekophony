@@ -6,7 +6,7 @@
 #include "damf_metadata.h"
 #include "foundation/stages.h"
 
-namespace joc::atmos {
+namespace dekophony::atmos {
 
 class MasterPcmSpool;
 
@@ -27,4 +27,4 @@ private:
     DamfMetadata metadata_;
 };
 
-}  // namespace joc::atmos
+}  // namespace dekophony::atmos

@@ -7,7 +7,7 @@
 #include "filterbank_types.h"
 #include "public_filterbank_tables.h"
 
-namespace joc::hrtf {
+namespace dekophony::hrtf {
 
 class PublicFilterbank {
 public:
@@ -42,4 +42,4 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace joc::hrtf
+}  // namespace dekophony::hrtf

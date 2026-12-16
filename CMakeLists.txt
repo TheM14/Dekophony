@@ -233,10 +233,10 @@ target_sources(joc_core PRIVATE
     include/joc_core.h
     include/joc_stream.h
     include/eac3joc_core.h
-    include/joc/speaker_renderer.h
-    module/dolby_equal_power_speaker_renderer/include/joc/dolby_equal_power_speaker.h
-    include/joc/binaural_renderer.h
-    module/rosella_binaural_renderer/include/joc/rosella_binaural.h
+    include/dekophony/speaker_renderer.h
+    module/dolby_equal_power_speaker_renderer/include/dekophony/dolby_equal_power_speaker.h
+    include/dekophony/binaural_renderer.h
+    module/rosella_binaural_renderer/include/dekophony/rosella_binaural.h
 )
 
 install(TARGETS joc_core joc_cli

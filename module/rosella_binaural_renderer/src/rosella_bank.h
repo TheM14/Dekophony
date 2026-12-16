@@ -5,10 +5,10 @@
 #include <memory>
 #include <vector>
 
-#include "joc/rosella_binaural.h"
+#include "dekophony/rosella_binaural.h"
 #include "filterbank_types.h"
 
-namespace joc::hrtf {
+namespace dekophony::hrtf {
 
 // Which 64-QMF / 77-hybrid bank the Rosella renderer runs.  The two are not
 // interchangeable: the QMF prototype, the hybrid tap count, the high-band slot
@@ -45,4 +45,4 @@ public:
                                 std::vector<double>* hops) = 0;
 };
 
-}  // namespace joc::hrtf
+}  // namespace dekophony::hrtf

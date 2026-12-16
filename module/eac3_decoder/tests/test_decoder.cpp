@@ -1,5 +1,5 @@
-#include "joc/eac3_decoder.h"
-#include "joc/eac3_file_input.h"
+#include "dekophony/eac3_decoder.h"
+#include "dekophony/eac3_file_input.h"
 
 #include <algorithm>
 #include <cmath>
@@ -10,22 +10,22 @@
 #define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "%d: %s\n", __LINE__, #expr); return 1; } } while (0)
 
 int main(int argc, char** argv) {
-    using namespace joc::audio;
+    using namespace dekophony::audio;
     CorePcmFrame pcm;
     bool eof = false;
     if (argc == 2) {
         // The optional CTest fixture encodes a 5.1 sine with energy only in FL.
-        joc::decoder::ElementaryFile input(argv[1], nullptr, nullptr);
+        dekophony::decoder::ElementaryFile input(argv[1], nullptr, nullptr);
         CHECK(!input.needs_demux() && input.prepare().ok());
-        CHECK(joc::decoder::count_audio_frames(input.path()) == 4);
-        joc::decoder::SyncframeFile syncframes(input.path());
-        joc::eac3::Frame frame;
+        CHECK(dekophony::decoder::count_audio_frames(input.path()) == 4);
+        dekophony::decoder::SyncframeFile syncframes(input.path());
+        dekophony::eac3::Frame frame;
         for (unsigned f = 0; f < 4; ++f) {
             CHECK(syncframes.next(frame) && frame.audio_frame_index == f);
         }
         CHECK(!syncframes.next(frame) && syncframes.status().ok());
 
-        auto decoder = joc::decoder::make_default_decoder();
+        auto decoder = dekophony::decoder::make_default_decoder();
         CHECK(decoder->check().ok());
         CHECK(decoder->open({argv[1], CoreLayout::Surround51, 4}).ok());
         double peak = 0;
@@ -49,7 +49,7 @@ int main(int argc, char** argv) {
     }
 
     const char* path = "test_core_pcm.f32le";
-    auto decoder = joc::decoder::make_pcm_reader(path);
+    auto decoder = dekophony::decoder::make_pcm_reader(path);
     CHECK(!decoder->read(pcm, eof).ok());
     CHECK(!decoder->open({}).ok());
     for (auto layout : {CoreLayout::Surround51, CoreLayout::Rear71,

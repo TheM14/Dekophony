@@ -7,7 +7,7 @@
 #include "foundation/stages.h"
 #include "foundation/pcm24.h"
 
-namespace joc::atmos {
+namespace dekophony::atmos {
 namespace {
 
 constexpr std::size_t kSourcePlanes = 1 + kObjectCount;
@@ -101,4 +101,4 @@ Status MasterPcmSpool::write_pcm24(const BedLayout& bed, ByteOrder order, Statis
     return Status::success();
 }
 
-}  // namespace joc::atmos
+}  // namespace dekophony::atmos

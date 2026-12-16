@@ -6,10 +6,10 @@
 #include <cstdint>
 #include <vector>
 
-#include "joc/object_audio.h"
-#include "joc/status.h"
+#include "dekophony/object_audio.h"
+#include "dekophony/status.h"
 
-namespace joc::oamd {
+namespace dekophony::oamd {
 
 using audio::kMaxSlots;
 inline constexpr int kObjects = 15;
@@ -180,4 +180,4 @@ Status parse_id11_bed_assignments(const std::uint8_t* payload, std::size_t paylo
 // 10-bit standard bed mask -> 17-bit non-standard bed mask (5.6.1.1.4).
 std::uint32_t standard_bed_mask(std::uint32_t bed_mask);
 
-}  // namespace joc::oamd
+}  // namespace dekophony::oamd

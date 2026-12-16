@@ -3,9 +3,9 @@
 #include <string>
 #include <utility>
 
-#include "joc/error.h"
+#include "dekophony/error.h"
 
-namespace joc {
+namespace dekophony {
 
 class Status {
 public:
@@ -32,4 +32,4 @@ private:
     std::string message_;
 };
 
-}  // namespace joc
+}  // namespace dekophony

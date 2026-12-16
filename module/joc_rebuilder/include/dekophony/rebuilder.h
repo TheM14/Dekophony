@@ -3,10 +3,10 @@
 #include <memory>
 #include <span>
 
-#include "joc/object_audio.h"
-#include "joc/status.h"
+#include "dekophony/object_audio.h"
+#include "dekophony/status.h"
 
-namespace joc::rebuild {
+namespace dekophony::rebuild {
 
 struct Options {
     double gain_db = 0;
@@ -56,4 +56,4 @@ private:
     std::unique_ptr<State> state_;
 };
 
-}  // namespace joc::rebuild
+}  // namespace dekophony::rebuild

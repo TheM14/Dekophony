@@ -5,9 +5,9 @@
 #include <optional>
 #include <vector>
 
-#include "joc/core_pcm.h"
+#include "dekophony/core_pcm.h"
 
-namespace joc::audio {
+namespace dekophony::audio {
 
 inline constexpr int kMaxSlots = 16;  // legacy trim flag storage
 inline constexpr int kTrimConfigs = 9;
@@ -218,4 +218,4 @@ struct ObjectAudioFrame {
     }
 };
 
-}  // namespace joc::audio
+}  // namespace dekophony::audio

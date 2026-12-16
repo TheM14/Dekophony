@@ -1,4 +1,4 @@
-#include "joc/dolby_equal_power_speaker.h"
+#include "dekophony/dolby_equal_power_speaker.h"
 
 #include <limits>
 #include <utility>
@@ -6,7 +6,7 @@
 #include "foundation/stages.h"
 #include "scene_renderer.h"
 
-namespace joc::dolby_equal_power {
+namespace dekophony::dolby_equal_power {
 
 struct Renderer::Impl {
     const speaker::Layout* layout = nullptr;
@@ -101,4 +101,4 @@ Status Renderer::render(const audio::ObjectAudioFrame& frame, std::vector<double
     return status;
 }
 
-}  // namespace joc::dolby_equal_power
+}  // namespace dekophony::dolby_equal_power

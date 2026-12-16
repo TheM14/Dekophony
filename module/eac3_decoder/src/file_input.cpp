@@ -1,4 +1,4 @@
-#include "joc/eac3_file_input.h"
+#include "dekophony/eac3_file_input.h"
 
 #include <algorithm>
 #include <bit>
@@ -14,7 +14,7 @@
 #include "foundation/stages.h"
 #include "ffmpeg/process.h"
 
-namespace joc::decoder {
+namespace dekophony::decoder {
 namespace {
 
 namespace fs = std::filesystem;
@@ -285,4 +285,4 @@ Status ElementaryFile::prepare() {
     return Status::success();
 }
 
-}  // namespace joc::decoder
+}  // namespace dekophony::decoder

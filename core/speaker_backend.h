@@ -4,10 +4,10 @@
 #include <string_view>
 #include <utility>
 
-#include "joc/dolby_equal_power_speaker.h"
-#include "joc/speaker_renderer.h"
+#include "dekophony/dolby_equal_power_speaker.h"
+#include "dekophony/speaker_renderer.h"
 
-namespace joc::speaker_backend {
+namespace dekophony::speaker_backend {
 
 // File validation and both rendering entry points must select the same backend.
 inline bool supports_layout(std::string_view name) {
@@ -21,4 +21,4 @@ inline Status create(const speaker::Options& options, std::unique_ptr<speaker::R
     return status;
 }
 
-}  // namespace joc::speaker_backend
+}  // namespace dekophony::speaker_backend

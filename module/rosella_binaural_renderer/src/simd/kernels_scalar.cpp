@@ -16,7 +16,7 @@
 
 #include "../fft.h"
 
-namespace joc::hrtf::simd {
+namespace dekophony::hrtf::simd {
 namespace {
 
 using Complex = dsp::Complex;
@@ -120,4 +120,4 @@ const Kernels kScalar{
 
 const Kernels& kernels_scalar() noexcept { return kScalar; }
 
-}  // namespace joc::hrtf::simd
+}  // namespace dekophony::hrtf::simd

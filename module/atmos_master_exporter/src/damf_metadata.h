@@ -7,9 +7,9 @@
 #include <vector>
 
 #include "bed_layout.h"
-#include "joc/object_audio.h"
+#include "dekophony/object_audio.h"
 
-namespace joc::atmos {
+namespace dekophony::atmos {
 
 void write_damf_manifest(std::ostream& out, const std::string& filename, const BedLayout& bed);
 
@@ -41,4 +41,4 @@ private:
     std::array<std::vector<Change>, kObjectCount> tracks_;
 };
 
-}  // namespace joc::atmos
+}  // namespace dekophony::atmos

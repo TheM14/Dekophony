@@ -19,14 +19,14 @@ ctest --test-dir build/pcm-source -C Release --output-on-failure
 链接 CMake 目标 `multichannel_pcm`。下面送入一个采样时刻的六个值，调用 `finish()` 使这段短输入可以立即读出。
 
 ```cpp
-#include "joc/multichannel_pcm.h"
+#include "dekophony/multichannel_pcm.h"
 
 int main() {
-    joc::multichannel::PcmSource source;
-    joc::multichannel::Options options;
+    dekophony::multichannel::PcmSource source;
+    dekophony::multichannel::Options options;
     options.layout = "5.1";
     const float pcm[] = {0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f};
-    joc::audio::ObjectAudioFrame frame;
+    dekophony::audio::ObjectAudioFrame frame;
     if (!source.open(options).ok() || !source.push(pcm).ok() ||
         !source.finish().ok() || !source.pull(frame).ok()) {
         return 1;
@@ -40,4 +40,4 @@ int main() {
 
 - [接口与分块规则](docs/multichannel-pcm.md)涵盖布局、坐标、首帧与尾帧、C 流接口和 WAV 工具。
 - [数学说明](docs/multichannel-pcm-math.md)推导声道置换、坐标量化与帧时间。
-- [公共头文件](include/joc/multichannel_pcm.h)和[独立测试](tests/test_multichannel_pcm.cpp)给出完整的调用约定和示例。
+- [公共头文件](include/dekophony/multichannel_pcm.h)和[独立测试](tests/test_multichannel_pcm.cpp)给出完整的调用约定和示例。

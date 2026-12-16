@@ -6,7 +6,7 @@
 #include "fft.h"
 #include "captured_filterbank_tables.h"
 
-namespace joc::hrtf {
+namespace dekophony::hrtf {
 namespace {
 
 constexpr std::size_t kBands = kQmfBands;

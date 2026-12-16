@@ -7,7 +7,7 @@
 #include "master_pcm_spool.h"
 #include "foundation/fs_utf8.h"
 
-namespace joc::atmos {
+namespace dekophony::atmos {
 namespace fs = std::filesystem;
 namespace {
 
@@ -159,4 +159,4 @@ Status DamfWriter::publish() {
     return Status::success();
 }
 
-}  // namespace joc::atmos
+}  // namespace dekophony::atmos

@@ -7,7 +7,7 @@
 
 #include "foundation/py_num.h"
 
-namespace joc::geometry {
+namespace dekophony::geometry {
 
 inline void q_to_adm_xyz(int q1, int q2, int q3, double* x, double* y, double* z) {
     const double posX = std::min(1.0, static_cast<double>(pynum::py_round(
@@ -22,4 +22,4 @@ inline void q_to_adm_xyz(int q1, int q2, int q3, double* x, double* y, double* z
     *z = posZ;
 }
 
-}  // namespace joc::geometry
+}  // namespace dekophony::geometry

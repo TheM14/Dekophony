@@ -7,7 +7,7 @@
 #include <filesystem>
 #include <vector>
 
-namespace joc::io {
+namespace dekophony::io {
 
 namespace {
 
@@ -224,4 +224,4 @@ Status WavWriter::finalize() {
     return Status::success();
 }
 
-}  // namespace joc::io
+}  // namespace dekophony::io

@@ -6,7 +6,7 @@
 
 #include "inflate.h"
 
-namespace joc::io {
+namespace dekophony::io {
 
 namespace {
 
@@ -212,4 +212,4 @@ bool ZipArchive::read_member(const std::string& name, std::vector<std::uint8_t>*
     return extract(*entry, out, error);
 }
 
-}  // namespace joc::io
+}  // namespace dekophony::io

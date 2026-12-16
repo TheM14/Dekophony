@@ -2,7 +2,7 @@
 
 #include <cstring>
 
-namespace joc::crypto {
+namespace dekophony::crypto {
 
 namespace {
 
@@ -162,4 +162,4 @@ bool sha256_hex_matches(const void* data, std::size_t size, const std::string& e
     return true;
 }
 
-}  // namespace joc::crypto
+}  // namespace dekophony::crypto

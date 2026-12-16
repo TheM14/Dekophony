@@ -6,7 +6,7 @@
 
 #include "oamd_parser.h"
 
-namespace joc::joc {
+namespace dekophony::joc {
 
 using audio::BedChannel;
 
@@ -41,4 +41,4 @@ bool bed_channel_q15(BedChannel channel, std::uint16_t q15[3]);
 // Materialise the same labels from a decoded scene, without any renderer.
 BedLayout scene_bed_layout(const audio::ProgramState& program);
 
-}  // namespace joc::joc
+}  // namespace dekophony::joc

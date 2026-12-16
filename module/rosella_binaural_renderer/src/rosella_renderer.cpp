@@ -1,4 +1,4 @@
-#include "joc/rosella_binaural.h"
+#include "dekophony/rosella_binaural.h"
 
 #include "simd/simd.h"
 
@@ -16,7 +16,7 @@
 #include "rosella_model.h"
 #include "position_timeline.h"
 
-namespace joc::hrtf {
+namespace dekophony::hrtf {
 
 namespace {
 
@@ -1313,9 +1313,9 @@ public:
 };
 
 }  // namespace
-}  // namespace joc::hrtf
+}  // namespace dekophony::hrtf
 
-namespace joc::rosella {
+namespace dekophony::rosella {
 
 Status create(const Options& options, std::unique_ptr<binaural::Renderer>& renderer,
               std::string* model_summary) {
@@ -1325,4 +1325,4 @@ Status create(const Options& options, std::unique_ptr<binaural::Renderer>& rende
     return status;
 }
 
-}  // namespace joc::rosella
+}  // namespace dekophony::rosella

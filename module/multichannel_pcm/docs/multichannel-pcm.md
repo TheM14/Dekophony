@@ -1,8 +1,8 @@
 # Multichannel PCM Source 接口
 
-[模块 README](../README.md) · [C++20 头文件](../include/joc/multichannel_pcm.h) · [数学说明](multichannel-pcm-math.md) · [对象音频模型](../../../docs/object-audio.md)
+[模块 README](../README.md) · [C++20 头文件](../include/dekophony/multichannel_pcm.h) · [数学说明](multichannel-pcm-math.md) · [对象音频模型](../../../docs/object-audio.md)
 
-`joc::multichannel::PcmSource` 接收已经解码的多声道 PCM。输入布局决定每列声音所在的位置，目标设备由后续渲染器选择。与 JOC 载体不同，这里的 PCM 已经是各扬声器声道的节目内容，调用方无需提供同步帧、JOC 参数或 OAMD 载荷。
+`dekophony::multichannel::PcmSource` 接收已经解码的多声道 PCM。输入布局决定每列声音所在的位置，目标设备由后续渲染器选择。与 JOC 载体不同，这里的 PCM 已经是各扬声器声道的节目内容，调用方无需提供同步帧、JOC 参数或 OAMD 载荷。
 
 ## 输入配置
 
@@ -25,7 +25,7 @@
 自动选择只检查声道数。6 声道沿用项目的后环绕约定，无法仅凭数量区分后环绕和侧环绕。若左右环绕位于正侧方，可以覆盖位置。声道顺序不同的输入须先重排。尤其要区分这里的 5.1 节目声道 BL/BR 和 [Decoder 的 5.1 载体](../../eac3_decoder/docs/eac3-decoder.md) Ls/Rs。前者直接映射到左后、右后位置，后者要结合 JOC 矩阵重建对象。
 
 ```cpp
-joc::multichannel::Options options;
+dekophony::multichannel::Options options;
 options.layout = "5.1";
 options.positions = {{-1, 1, 0}, {1, 1, 0}, {0, 1, 0},
                      {-1, 0, 0}, {1, 0, 0}};
@@ -39,7 +39,7 @@ options.positions = {{-1, 1, 0}, {1, 1, 0}, {0, 1, 0},
 4. `finish()` 标记输入结束，重复调用安全。继续读到 `ready()` 为假。最后不足 1536 点时按实际长度交付，整帧结束或空输入均不追加空帧。
 5. `reset()` 保留布局、位置及增益，清空缓冲并重置采样计数。下一帧重新提供场景。更换布局调用 `open`。
 
-所有返回 `joc::Status` 的方法均应检查 `ok()`。配置错、非整组输入返回 `JOC_ERR_INVALID_ARGUMENT`。打开前操作、结束后继续写入或未就绪时读取返回 `JOC_ERR_STATE`。可用 `stage()` 和 `message()` 定位错误。各实例的缓冲独立，同一实例按顺序调用。
+所有返回 `dekophony::Status` 的方法均应检查 `ok()`。配置错、非整组输入返回 `JOC_ERR_INVALID_ARGUMENT`。打开前操作、结束后继续写入或未就绪时读取返回 `JOC_ERR_STATE`。可用 `stage()` 和 `message()` 定位错误。各实例的缓冲独立，同一实例按顺序调用。
 
 ## 对象帧和元数据
 

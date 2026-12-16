@@ -35,7 +35,7 @@ joc_cli input.m4a --damf --bed-layout 7.1 -o song.71.atmos
 
 ### C++20 对象帧接口
 
-只需包含 [`joc/atmos_master_exporter.h`](../include/joc/atmos_master_exporter.h)，链接 `atmos_master_exporter`。下表使用 `joc::atmos` 命名空间。参见[最小调用示例](../README.md)。
+只需包含 [`dekophony/atmos_master_exporter.h`](../include/dekophony/atmos_master_exporter.h)，链接 `atmos_master_exporter`。下表使用 `dekophony::atmos` 命名空间。参见[最小调用示例](../README.md)。
 
 | `Options` 字段 | 取值与默认行为 |
 |---|---|
@@ -48,7 +48,7 @@ joc_cli input.m4a --damf --bed-layout 7.1 -o song.71.atmos
 每个 `MasterExporter` 同时写一份母版。一次调用结束后再从其他线程接手，避免并发调用同一实例。所有路径按 UTF-8 传递。
 
 1. `validation_errors(options)` 不访问文件。返回的每个 `Status` 用 `stage()` 指明无效字段，空列表表示选项可用。`open(path, options)` 也会校验并返回首个错误，成功后保存配置副本。`stats().bed_layout` 和 `stats().tracks` 给出实际布局和轨数。
-2. `write(const audio::ObjectAudioFrame&)` 每次同步借用[一帧](../../../include/joc/object_audio.h)。要求 48 kHz、15 个对象和一路 LFE，帧满足 `valid()`，PCM 值均为有限数。时间戳从 0 开始，等于已接收的每轨采样数 `stats().samples`。帧长由 `frame_samples` 指定，支持不同长度的连续帧。省略 `metadata` 时沿用上一状态。具有零项声明的 `Scene` 仍是显式快照，不能当作无更新。函数返回后可立即复用输入内存。
+2. `write(const audio::ObjectAudioFrame&)` 每次同步借用[一帧](../../../include/dekophony/object_audio.h)。要求 48 kHz、15 个对象和一路 LFE，帧满足 `valid()`，PCM 值均为有限数。时间戳从 0 开始，等于已接收的每轨采样数 `stats().samples`。帧长由 `frame_samples` 指定，支持不同长度的连续帧。省略 `metadata` 时沿用上一状态。具有零项声明的 `Scene` 仍是显式快照，不能当作无更新。函数返回后可立即复用输入内存。
 3. 至少写一帧后调用 `finalize()`。此时全局峰值已知，导出器统一调整电平、量化并完成文件。成功后 `stats().transitions` 表示 ADM 对象块总数或 DAMF 对象事件总数，均不含 Bed。完成或取消后可用 `open` 开始下一份母版。
 4. 帧结构错误或 PCM 中含 NaN、无穷大时返回 `JOC_ERR_INVALID_ARGUMENT`。未打开、重复打开、时间戳不连续或空母版收尾返回 `JOC_ERR_STATE`。这两类错误不消耗帧，也不更新峰值。写入 I/O 失败、已接收音频后的收尾失败或显式 `abort()` 都会关闭本次写入。析构也会清理未完成的输出。检查 `Status::code()`、`stage()` 和 `message()` 获取原因。
 

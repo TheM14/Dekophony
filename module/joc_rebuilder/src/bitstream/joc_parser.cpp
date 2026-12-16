@@ -10,7 +10,7 @@
 #include "foundation/bit_reader.h"
 #include "joc_huffman_tables.h"
 
-namespace joc::joc {
+namespace dekophony::joc {
 
 namespace {
 
@@ -1089,4 +1089,4 @@ Status check_cross_layer(const joc_frame_params& params, const eac3::Frame* core
     return Status::success();
 }
 
-}  // namespace joc::joc
+}  // namespace dekophony::joc

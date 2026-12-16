@@ -6,10 +6,10 @@
 #include <string>
 #include <vector>
 
-#include "joc/object_audio.h"
-#include "joc/status.h"
+#include "dekophony/object_audio.h"
+#include "dekophony/status.h"
 
-namespace joc::atmos {
+namespace dekophony::atmos {
 
 enum class Format { AdmBwf, Damf };
 enum class BinauralMode : std::uint32_t { Off = 0, Near = 1, Far = 2, Mid = 3, Unspecified = 4 };
@@ -66,4 +66,4 @@ private:
     Statistics stats_;
 };
 
-}  // namespace joc::atmos
+}  // namespace dekophony::atmos

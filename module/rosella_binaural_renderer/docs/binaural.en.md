@@ -28,7 +28,7 @@ Zero for either tail option selects its default in the file pipeline. The standa
 
 ## Integration
 
-- **C++** — Link `rosella_binaural_renderer` and call `joc::rosella::create` to get a `joc::binaural::Renderer`. Submit consecutive object frames, collecting the interleaved doubles from each `render` and the final `finish`. The input plane count stays fixed within each programme. See the [example](../README.md).
+- **C++** — Link `rosella_binaural_renderer` and call `dekophony::rosella::create` to get a `dekophony::binaural::Renderer`. Submit consecutive object frames, collecting the interleaved doubles from each `render` and the final `finish`. The input plane count stays fixed within each programme. See the [example](../README.md).
 - **File tasks** — Set `joc_task_config.operation = JOC_OP_BINAURAL` and supply `personalized_headphone_path`. The task handles reconstruction, rendering and WAV output.
 - **Streaming** — Set `joc_stream_config.output = JOC_STREAM_OUT_BINAURAL` and supply `personalized_headphone_path`. Feed E-AC-3 and matched core PCM, fixed object planes or [multichannel PCM](../../multichannel_pcm/docs/multichannel-pcm.md). A pull may yield zero while the renderer is buffering. At EOF call `joc_stream_flush` and keep pulling until empty.
 

@@ -1,4 +1,4 @@
-#include "joc/atmos_master_exporter.h"
+#include "dekophony/atmos_master_exporter.h"
 
 #include <filesystem>
 #include <limits>
@@ -11,7 +11,7 @@
 #include "foundation/stages.h"
 #include "master_pcm_spool.h"
 
-namespace joc::atmos {
+namespace dekophony::atmos {
 
 std::vector<Status> validation_errors(const Options& options) {
     std::vector<Status> errors;
@@ -116,4 +116,4 @@ Status MasterExporter::finalize() {
 
 void MasterExporter::abort() { state_.reset(); }
 
-}  // namespace joc::atmos
+}  // namespace dekophony::atmos

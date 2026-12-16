@@ -14,7 +14,7 @@
 #include <sys/wait.h>
 #endif
 
-namespace joc::decoder {
+namespace dekophony::decoder {
 
 namespace {
 
@@ -183,4 +183,4 @@ Status run_process(const std::vector<std::string>& argv, ProcessResult* out) {
     return Status::success();
 }
 
-}  // namespace joc::decoder
+}  // namespace dekophony::decoder

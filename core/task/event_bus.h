@@ -7,7 +7,7 @@
 
 #include "joc_core.h"
 
-namespace joc::telemetry {
+namespace dekophony::telemetry {
 
 const char* stage_name(joc_stage stage);
 
@@ -59,4 +59,4 @@ private:
     joc_stage stage_ = JOC_STAGE_IDLE;
 };
 
-}  // namespace joc::telemetry
+}  // namespace dekophony::telemetry

@@ -11,7 +11,7 @@
 // CMakeLists.txt): it runs before any ISA unit is reached, so it must not execute
 // a wide instruction itself.
 
-namespace joc::hrtf::simd {
+namespace dekophony::hrtf::simd {
 
 // One flag per ISA the dispatcher can ask about.  A flag means "usable here":
 // both the silicon and the OS state-management agree, not merely that CPUID
@@ -27,4 +27,4 @@ struct CpuFeatures {
 // JOC_SIMD override is the dispatcher's business).
 const CpuFeatures& cpu_features() noexcept;
 
-}  // namespace joc::hrtf::simd
+}  // namespace dekophony::hrtf::simd

@@ -8,20 +8,20 @@
 #include "stream/stream.h"
 
 struct joc_stream {
-    joc::stream::Stream instance;
+    dekophony::stream::Stream instance;
 };
 
 namespace {
 
-joc_error finish_stream(const joc::Status& status) {
+joc_error finish_stream(const dekophony::Status& status) {
     // The structured detail is not dropped here: joc_last_error_detail() reports
     // it for the streaming entry points as well as for the task API.
-    joc::record_error_detail(status);
+    dekophony::record_error_detail(status);
     return status.code();
 }
 
-joc::stream::Config to_config(const joc_stream_config& config) {
-    joc::stream::Config out;
+dekophony::stream::Config to_config(const joc_stream_config& config) {
+    dekophony::stream::Config out;
     out.input = config.input;
     out.output = config.output;
     if (config.input == JOC_STREAM_IN_PCM_LAYOUT) {
@@ -63,7 +63,7 @@ joc_error JOC_CALL joc_stream_create(const joc_stream_config* config, joc_stream
     if (stream == nullptr) {
         return JOC_ERR_OUT_OF_MEMORY;
     }
-    const joc::Status status = stream->instance.create(to_config(*config));
+    const dekophony::Status status = stream->instance.create(to_config(*config));
     if (!status.ok()) {
         delete stream;
         return finish_stream(status);
@@ -78,10 +78,10 @@ joc_error JOC_CALL joc_stream_push(joc_stream* stream, const joc_stream_buffer* 
         input->struct_size != sizeof(joc_stream_buffer)) {
         return JOC_ERR_INVALID_ARGUMENT;
     }
-    const joc::Status status = [&] {
+    const dekophony::Status status = [&] {
         if (input->kind == JOC_STREAM_IN_EAC3) {
             std::size_t consumed = 0;
-            const joc::Status pushed =
+            const dekophony::Status pushed =
                 stream->instance.push_eac3(input->bytes, input->byte_count, &consumed);
             if (consumed_bytes != nullptr) {
                 *consumed_bytes = static_cast<std::uint32_t>(consumed);
@@ -90,7 +90,7 @@ joc_error JOC_CALL joc_stream_push(joc_stream* stream, const joc_stream_buffer* 
         }
         if (input->kind == JOC_STREAM_IN_PCM_OBJECTS16) {
             std::size_t consumed = 0;
-            const joc::Status pushed =
+            const dekophony::Status pushed =
                 stream->instance.push_objects16(input->pcm, input->sample_count, &consumed);
             if (consumed_samples != nullptr) {
                 *consumed_samples = static_cast<std::uint32_t>(consumed);
@@ -99,11 +99,11 @@ joc_error JOC_CALL joc_stream_push(joc_stream* stream, const joc_stream_buffer* 
         }
         if (input->kind == JOC_STREAM_IN_PCM_LAYOUT) {
             if (input->sample_rate != 0u && input->sample_rate != 48000u) {
-                return joc::Status::fail(JOC_ERR_INVALID_ARGUMENT, joc::stage::kRender,
+                return dekophony::Status::fail(JOC_ERR_INVALID_ARGUMENT, dekophony::stage::kRender,
                                          "PCM layout input must be 48 kHz");
             }
             std::size_t consumed = 0;
-            const joc::Status pushed = stream->instance.push_pcm_layout(
+            const dekophony::Status pushed = stream->instance.push_pcm_layout(
                 input->pcm, input->sample_count, input->channels, &consumed);
             if (consumed_samples != nullptr) {
                 *consumed_samples = static_cast<std::uint32_t>(consumed);
@@ -111,14 +111,14 @@ joc_error JOC_CALL joc_stream_push(joc_stream* stream, const joc_stream_buffer* 
             return pushed;
         }
         if (input->kind != JOC_STREAM_IN_CORE_PCM ||
-            (input->sample_rate && input->sample_rate != joc::audio::kSampleRate) ||
+            (input->sample_rate && input->sample_rate != dekophony::audio::kSampleRate) ||
             (!input->pcm && input->sample_count)) {
-            return joc::Status::fail(JOC_ERR_INVALID_ARGUMENT, joc::stage::kDsp,
+            return dekophony::Status::fail(JOC_ERR_INVALID_ARGUMENT, dekophony::stage::kDsp,
                                      "expected 48 kHz interleaved core PCM");
         }
         std::size_t consumed = 0;
         const std::uint32_t channels = input->channels != 0u ? input->channels : 6u;
-        const joc::Status pushed =
+        const dekophony::Status pushed =
             stream->instance.push_core_pcm(input->pcm, input->sample_count, channels, &consumed);
         if (consumed_samples != nullptr) {
             *consumed_samples = static_cast<std::uint32_t>(consumed);
@@ -135,7 +135,7 @@ joc_error JOC_CALL joc_stream_pull(joc_stream* stream, joc_stream_buffer* output
         return JOC_ERR_INVALID_ARGUMENT;
     }
     std::size_t produced = 0;
-    const joc::Status status =
+    const dekophony::Status status =
         stream->instance.pull(output->out_pcm, output->sample_count, &produced);
     if (!status.ok()) {
         return finish_stream(status);
@@ -171,7 +171,7 @@ joc_error JOC_CALL joc_stream_status(const joc_stream* stream, joc_stream_status
          out->struct_size != kSizeBeforeTruncatedFrames)) {
         return JOC_ERR_INVALID_ARGUMENT;
     }
-    const joc::stream::Info& info = stream->instance.info();
+    const dekophony::stream::Info& info = stream->instance.info();
     out->frames_in = info.frames_in;
     out->frames_out = info.frames_out;
     out->samples_in = info.samples_in;

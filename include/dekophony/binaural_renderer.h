@@ -3,10 +3,10 @@
 #include <cstdint>
 #include <vector>
 
-#include "joc/object_audio.h"
-#include "joc/status.h"
+#include "dekophony/object_audio.h"
+#include "dekophony/status.h"
 
-namespace joc::binaural {
+namespace dekophony::binaural {
 
 struct Stats {
     std::uint64_t input_samples = 0;  // per channel
@@ -27,4 +27,4 @@ public:
     virtual Stats stats() const = 0;
 };
 
-}  // namespace joc::binaural
+}  // namespace dekophony::binaural

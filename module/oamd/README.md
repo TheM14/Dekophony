@@ -19,10 +19,10 @@ ctest --test-dir build/oamd -C Release --output-on-failure
 ```cpp
 #include "oamd_parser.h"
 
-joc::Status read_scene(const std::uint8_t* payload, std::size_t size,
-                       joc::audio::Scene& scene) {
-    joc::oamd::OamdUpdate update;
-    auto status = joc::oamd::parse_id11_state(payload, size, &update);
+dekophony::Status read_scene(const std::uint8_t* payload, std::size_t size,
+                       dekophony::audio::Scene& scene) {
+    dekophony::oamd::OamdUpdate update;
+    auto status = dekophony::oamd::parse_id11_state(payload, size, &update);
     if (status.ok()) { scene = update.frame_state; }
     return status;
 }

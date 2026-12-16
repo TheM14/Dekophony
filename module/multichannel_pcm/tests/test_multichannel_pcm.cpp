@@ -1,4 +1,4 @@
-#include "joc/multichannel_pcm.h"
+#include "dekophony/multichannel_pcm.h"
 
 #include <cstdio>
 #include <vector>
@@ -8,11 +8,11 @@
 } } while (false)
 
 int main() {
-    using namespace joc::multichannel;
-    using joc::audio::ObjectAudioFrame;
+    using namespace dekophony::multichannel;
+    using dekophony::audio::ObjectAudioFrame;
     PcmSource source;
     ObjectAudioFrame frame;
-    constexpr auto n = joc::audio::kFrameSamples;
+    constexpr auto n = dekophony::audio::kFrameSamples;
     for (const auto channels : {2u, 6u, 8u}) {
         Options options;
         options.channels = channels;
@@ -28,7 +28,7 @@ int main() {
         CHECK(frame.valid() && frame.frame_samples == n && frame.pts_samples == 0);
         CHECK(frame.metadata && frame.object_count == objects && frame.object_delay_samples == 0);
         const auto& scene = *frame.metadata;
-        const auto indices = joc::audio::object_indices(scene);
+        const auto indices = dekophony::audio::object_indices(scene);
         CHECK(indices.size() == objects && scene.program.lfe_present == lfe);
         CHECK(scene.object_count == channels && scene.block_count == 1);
         CHECK(frame.plane(0)[1] == (lfe ? pcm[channels + 3] : 0.0f));

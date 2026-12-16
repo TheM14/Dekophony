@@ -2,7 +2,7 @@
 
 #include <complex>
 
-namespace joc::hrtf {
+namespace dekophony::hrtf {
 
 using Complex = std::complex<double>;
 
@@ -13,4 +13,4 @@ inline constexpr int kLowHybridBands = 16;
 inline constexpr int kHybridBands = 77;
 static_assert(kHybridBands == kQmfBands - 3 + kLowHybridBands);
 
-}  // namespace joc::hrtf
+}  // namespace dekophony::hrtf

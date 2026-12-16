@@ -4,7 +4,7 @@
 
 #include "foundation/bed_channels.h"
 
-namespace joc::joc {
+namespace dekophony::joc {
 namespace {
 
 using bed::bit;
@@ -220,4 +220,4 @@ BedLayout scene_bed_layout(const audio::ProgramState& program) {
     return from_mask(mask, bed_only, false);
 }
 
-}  // namespace joc::joc
+}  // namespace dekophony::joc

@@ -2,7 +2,7 @@
 
 [模块与构建](../README.md) · [公共头文件](../include/emdf_parser.h) · [独立测试](../tests/test_emdf_parser.cpp)
 
-`joc::emdf` 从一段内存中提取载荷。输入是原始字节指针 `data` 和有效字节数 `size`，容器可从任意一位开始。解析器不保留输入的所有权。
+`dekophony::emdf` 从一段内存中提取载荷。输入是原始字节指针 `data` 和有效字节数 `size`，容器可从任意一位开始。解析器不保留输入的所有权。
 
 ## 从同步字到载荷
 
@@ -26,4 +26,4 @@
 
 例如起始位为 3、载荷位偏移为 59 时，载荷从原始缓冲区第 7 号字节内的第 3 位开始。直接从第 7 号字节复制会多读前 3 位。独立测试逐一检查了 8 种起始对齐。
 
-当前限定版本和密钥编号均为 0。单个容器最多容纳 [16 个载荷](../../../include/joc_core.h)。重复 ID、越界长度或缺少终止符会使解析失败。错误码、阶段和消息由 [`Status`](../../../include/joc/status.h) 提供。ID11 与 ID14 的配对和多个容器候选的选择属于 [JOC Rebuilder](../../joc_rebuilder/README.md)。
+当前限定版本和密钥编号均为 0。单个容器最多容纳 [16 个载荷](../../../include/joc_core.h)。重复 ID、越界长度或缺少终止符会使解析失败。错误码、阶段和消息由 [`Status`](../../../include/dekophony/status.h) 提供。ID11 与 ID14 的配对和多个容器候选的选择属于 [JOC Rebuilder](../../joc_rebuilder/README.md)。

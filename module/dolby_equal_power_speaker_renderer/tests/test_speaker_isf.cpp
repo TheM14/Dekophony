@@ -18,10 +18,10 @@ void check(bool passed, const char* name) {
 // layout descriptors, four layout groups, 73 paired column flags, and exact
 // matrix coefficients.
 void test_isf_parameters() {
-    const joc::oamd::IsfParameters* params = joc::oamd::isf_parameters();
+    const dekophony::oamd::IsfParameters* params = dekophony::oamd::isf_parameters();
     check(params != nullptr, "metadata params");
     if (params == nullptr) {
-        std::fprintf(stderr, "  %s\n", joc::oamd::isf_parameters_error());
+        std::fprintf(stderr, "  %s\n", dekophony::oamd::isf_parameters_error());
         return;
     }
     check(params->configs.size() == 6, "six ISF configurations");
@@ -31,7 +31,7 @@ void test_isf_parameters() {
               !params->layout_groups.additional.empty(),
           "four layout groups");
     check(!params->paired_columns.empty(), "paired column flags");
-    for (const joc::oamd::IsfConfig& config : params->configs) {
+    for (const dekophony::oamd::IsfConfig& config : params->configs) {
         check(config.counts[4] == static_cast<int>(config.primary_row_map.size()),
               "isf row count");
         // Every configuration stores its basis with a 73-column row stride.
@@ -39,8 +39,8 @@ void test_isf_parameters() {
                   static_cast<std::size_t>(config.counts[4]) * 73u,
               "isf matrix size");
     }
-    const joc::oamd::IsfLayout* layout20 = params->layout("20");
-    const joc::oamd::IsfLayout* layout916 = params->layout("916");
+    const dekophony::oamd::IsfLayout* layout20 = params->layout("20");
+    const dekophony::oamd::IsfLayout* layout916 = params->layout("916");
     check(layout20 != nullptr && layout20->output_count == 2 &&
               layout20->compensation_value == -4.5,
           "2.0 layout descriptor");
@@ -54,7 +54,7 @@ void test_isf_parameters() {
 
     // Exact table contents: the config counts and the first coefficients pin
     // the reference data, and the row/column structure follows from them.
-    const joc::oamd::IsfConfig& first = params->configs[0];
+    const dekophony::oamd::IsfConfig& first = params->configs[0];
     check(first.counts[0] == 3 && first.counts[1] == 1 && first.counts[2] == 0 &&
               first.counts[3] == 0 && first.counts[4] == 4,
           "first config counts");
@@ -64,7 +64,7 @@ void test_isf_parameters() {
     check(first.primary_row_map.size() == 4 && first.primary_row_map[3] == 3 &&
               first.secondary_row_map.size() == 4 && first.secondary_row_map[3] == 3,
           "first config row maps");
-    const joc::oamd::IsfConfig& last = params->configs[5];
+    const dekophony::oamd::IsfConfig& last = params->configs[5];
     check(last.counts[0] == 15 && last.counts[1] == 9 && last.counts[2] == 5 &&
               last.counts[3] == 1 && last.counts[4] == 30 &&
               last.matrix.size() == 30u * 73u,

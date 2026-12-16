@@ -7,7 +7,7 @@
 
 #include <cstdint>
 
-namespace joc::timing {
+namespace dekophony::timing {
 
 inline constexpr std::int64_t kMetadataBlockSamples = 32;
 
@@ -22,4 +22,4 @@ inline std::int64_t align_metadata_sample(std::int64_t sample,
     return block_samples * quotient;
 }
 
-}  // namespace joc::timing
+}  // namespace dekophony::timing

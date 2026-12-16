@@ -1,9 +1,9 @@
-#include "joc/eac3_reader.h"
+#include "dekophony/eac3_reader.h"
 
 #include <algorithm>
 #include <utility>
 
-namespace joc::eac3 {
+namespace dekophony::eac3 {
 
 namespace {
 
@@ -214,4 +214,4 @@ joc_error FrameReader::frame_bytes(const std::uint8_t* data, std::size_t size, s
     return JOC_OK;
 }
 
-}  // namespace joc::eac3
+}  // namespace dekophony::eac3

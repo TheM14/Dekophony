@@ -48,7 +48,7 @@ Plane 4 still carries BL. Its position is known at sample 0. The first frame sup
 
 ## 2. A shared boundary
 
-The [frame definition](../include/joc/object_audio.h) reserves plane 0 for LFE even when it is silent. With $M$ full-band slots the frame holds $(M+1)N$ float32 samples. Skip LFE and LFE2 declarations and keep the remaining declarations in order, including inactive ones. Entry $o$ of that zero-based list maps to plane $o+1$ where both exist. A missing scene means no new update.
+The [frame definition](../include/dekophony/object_audio.h) reserves plane 0 for LFE even when it is silent. With $M$ full-band slots the frame holds $(M+1)N$ float32 samples. Skip LFE and LFE2 declarations and keep the remaining declarations in order, including inactive ones. Entry $o$ of that zero-based list maps to plane $o+1$ where both exist. A missing scene means no new update.
 
 ### Coordinates
 

@@ -36,7 +36,7 @@
 #define JOC_SIMD_HAVE_NEON 0
 #endif
 
-namespace joc::hrtf::simd {
+namespace dekophony::hrtf::simd {
 
 // Implemented by the per-ISA units; referenced only when compiled in.  The file
 // name carries the ISA (FLAC's `*_intrin_<isa>.c` convention), and the CMake list
@@ -275,4 +275,4 @@ Isa active_isa(Kernel kernel) noexcept {
 
 const Kernels& kernels() noexcept { return resolution().kernels; }
 
-}  // namespace joc::hrtf::simd
+}  // namespace dekophony::hrtf::simd

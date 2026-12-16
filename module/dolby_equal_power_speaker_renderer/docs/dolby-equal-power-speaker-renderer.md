@@ -1,17 +1,17 @@
 # Dolby Equal-Power Speaker Renderer 接口
 
-[模块与可运行示例](../README.md) · [通用接口](../../../include/joc/speaker_renderer.h) · [本实现头文件](../include/joc/dolby_equal_power_speaker.h) · [对象音频模型](../../../docs/object-audio.md) · [数学说明](dolby-equal-power-speaker-renderer-math.md)
+[模块与可运行示例](../README.md) · [通用接口](../../../include/dekophony/speaker_renderer.h) · [本实现头文件](../include/dekophony/dolby_equal_power_speaker.h) · [对象音频模型](../../../docs/object-audio.md) · [数学说明](dolby-equal-power-speaker-renderer-math.md)
 
 ## 组件边界
 
 本文列出的 12 种布局、Trim 处理、Warp 模式与事件调度规则属于本项目的杜比等功率实现。其他扬声器算法可以根据同一对象音频帧计算不同的声道增益。
 
-`joc::speaker::Renderer` 是通用 C++20 接口。`joc::speaker::Options` 传入目标布局和可选的初始设置，`joc::speaker::Layout` 描述输出声道顺序。静态库 `dolby_equal_power_speaker_renderer` 提供具体类 `joc::dolby_equal_power::Renderer` 和本实现的布局查询函数。每个实例处理一个节目、一种输出布局。调用方在本线程按时间顺序操作实例，可为不同节目创建独立实例。输入和输出都在内存中，组件无需访问媒体文件、解码器、EMDF/OAMD 解析器、双耳渲染器或音频设备。
+`dekophony::speaker::Renderer` 是通用 C++20 接口。`dekophony::speaker::Options` 传入目标布局和可选的初始设置，`dekophony::speaker::Layout` 描述输出声道顺序。静态库 `dolby_equal_power_speaker_renderer` 提供具体类 `dekophony::dolby_equal_power::Renderer` 和本实现的布局查询函数。每个实例处理一个节目、一种输出布局。调用方在本线程按时间顺序操作实例，可为不同节目创建独立实例。输入和输出都在内存中，组件无需访问媒体文件、解码器、EMDF/OAMD 解析器、双耳渲染器或音频设备。
 
 | 操作 | 约定 |
 |---|---|
-| `joc::dolby_equal_power::layouts()` | 返回 `std::span<const joc::speaker::Layout>`。表、名称与声道名均具静态存储期。 |
-| `joc::dolby_equal_power::find_layout(name)` | 精确匹配带点的布局名，未知名称返回 `nullptr`。 |
+| `dekophony::dolby_equal_power::layouts()` | 返回 `std::span<const dekophony::speaker::Layout>`。表、名称与声道名均具静态存储期。 |
+| `dekophony::dolby_equal_power::find_layout(name)` | 精确匹配带点的布局名，未知名称返回 `nullptr`。 |
 | `open(options)` | 必填 `options.layout`。成功后从采样 0 开始，清空原节目状态。创建失败保留先前实例状态。 |
 | `layout()`、`output_channels()` | 取得当前描述和声道数。打开前分别为 `nullptr` 和 0。 |
 | `render(frame, pcm)` | 只读借用 `const audio::ObjectAudioFrame&`。成功时覆盖调用方的 `std::vector<double>&`，不保留输入帧或输出缓冲区的引用。 |
@@ -72,7 +72,7 @@ L/R 为左右，C 为中置，s 为环绕，rs 为后环绕，w 为前宽，tf�
 
 ## 错误与恢复
 
-`open`、`render`、`reset` 返回 `joc::Status`。先检查 `ok()`，失败时查看 `code()`、`stage()`、`message()`。错误阶段是渲染。失败的输出应丢弃。
+`open`、`render`、`reset` 返回 `dekophony::Status`。先检查 `ok()`，失败时查看 `code()`、`stage()`、`message()`。错误阶段是渲染。失败的输出应丢弃。
 
 | 错误 | 常见原因 |
 |---|---|
@@ -86,10 +86,10 @@ L/R 为左右，C 为中置，s 为环绕，rs 为后环绕，w 为前宽，tf�
 
 ## 与现有入口的衔接
 
-[文件任务](../../../core/task/task.cpp)保留前 64 帧的 trim 探测，把结果作为 `initial_trim` 传入。[流接口](../../../core/stream/stream.cpp)随帧接收更新。现有 C 配置中 `speaker_metadata_offset = 0` 表示沿用默认值，普通文件与对象流为 1473，多声道 PCM 输入流为 0。C 流接口把扬声器输出转为 float32，多声道 PCM 的短尾帧由适配层在渲染前补至 1536 点，以容纳落在补零段的偏移。[`joc::dolby_equal_power::Renderer` 会话](../src/renderer_session.cpp)把对象帧交给模块内部的 [`SceneRenderer`](../src/scene_renderer.h)。旧 `ejoc_speaker_*` C 函数使用[内核文件](../src/speaker_kernel.cpp)中的 `InterleavedRenderer`，保留固定槽数、交错 PCM 与独立位置输入。
+[文件任务](../../../core/task/task.cpp)保留前 64 帧的 trim 探测，把结果作为 `initial_trim` 传入。[流接口](../../../core/stream/stream.cpp)随帧接收更新。现有 C 配置中 `speaker_metadata_offset = 0` 表示沿用默认值，普通文件与对象流为 1473，多声道 PCM 输入流为 0。C 流接口把扬声器输出转为 float32，多声道 PCM 的短尾帧由适配层在渲染前补至 1536 点，以容纳落在补零段的偏移。[`dekophony::dolby_equal_power::Renderer` 会话](../src/renderer_session.cpp)把对象帧交给模块内部的 [`SceneRenderer`](../src/scene_renderer.h)。旧 `ejoc_speaker_*` C 函数使用[内核文件](../src/speaker_kernel.cpp)中的 `InterleavedRenderer`，保留固定槽数、交错 PCM 与独立位置输入。
 
 ## C++ 接入与迁移
 
-原来直接构造 `joc::speaker::Renderer` 的调用方，改为包含 `joc/dolby_equal_power_speaker.h` 并构造 `joc::dolby_equal_power::Renderer`。CMake 链接目标从 `speaker_renderer` 改为 `dolby_equal_power_speaker_renderer`。原有 `Options`、`Layout` 以及帧处理方法仍按原方式使用。CLI 参数和 C ABI 不变。
+原来直接构造 `dekophony::speaker::Renderer` 的调用方，改为包含 `dekophony/dolby_equal_power_speaker.h` 并构造 `dekophony::dolby_equal_power::Renderer`。CMake 链接目标从 `speaker_renderer` 改为 `dolby_equal_power_speaker_renderer`。原有 `Options`、`Layout` 以及帧处理方法仍按原方式使用。CLI 参数和 C ABI 不变。
 
-自定义类可用任意名称实现 `joc::speaker::Renderer`。上层通过接口调用 `open`、`layout`、`output_channels`、`render` 和 `reset`。各实现自行选择布局、声像定位和元数据处理方式。`layouts` 与 `find_layout` 属于当前实现的辅助函数，其他实现可用自己的方法查询布局。[上层组装](../../../core/speaker_backend.h)集中处理文件任务和流的实例创建及文件任务的布局校验。接入其他实现时在这里选择具体类型和布局检查方式，并将其 CMake 目标链接到 `joc_core_impl` 与 `joc_core`。导出旧 C 函数的 DLL 还需保留兼容实现。
+自定义类可用任意名称实现 `dekophony::speaker::Renderer`。上层通过接口调用 `open`、`layout`、`output_channels`、`render` 和 `reset`。各实现自行选择布局、声像定位和元数据处理方式。`layouts` 与 `find_layout` 属于当前实现的辅助函数，其他实现可用自己的方法查询布局。[上层组装](../../../core/speaker_backend.h)集中处理文件任务和流的实例创建及文件任务的布局校验。接入其他实现时在这里选择具体类型和布局检查方式，并将其 CMake 目标链接到 `joc_core_impl` 与 `joc_core`。导出旧 C 函数的 DLL 还需保留兼容实现。

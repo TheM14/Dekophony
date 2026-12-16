@@ -1,4 +1,4 @@
-#include "joc/dolby_equal_power_speaker.h"
+#include "dekophony/dolby_equal_power_speaker.h"
 
 #include <cmath>
 #include <cstdio>
@@ -10,8 +10,8 @@
 
 namespace {
 
-joc::audio::ObjectAudioFrame left(std::uint32_t samples, std::uint32_t objects = 1) {
-    joc::audio::ObjectAudioFrame frame;
+dekophony::audio::ObjectAudioFrame left(std::uint32_t samples, std::uint32_t objects = 1) {
+    dekophony::audio::ObjectAudioFrame frame;
     frame.frame_samples = samples;
     frame.object_count = objects;
     frame.pcm_planar.assign((objects + 1u) * samples, 0.0f);
@@ -28,14 +28,14 @@ joc::audio::ObjectAudioFrame left(std::uint32_t samples, std::uint32_t objects =
 }  // namespace
 
 int main() {
-    joc::dolby_equal_power::Renderer implementation;
-    joc::speaker::Renderer& renderer = implementation;
-    joc::speaker::Options options;
+    dekophony::dolby_equal_power::Renderer implementation;
+    dekophony::speaker::Renderer& renderer = implementation;
+    dekophony::speaker::Options options;
     std::vector<double> out;
     CHECK(!renderer.render(left(1), out).ok());
     CHECK(!renderer.open(options).ok());
-    CHECK(joc::dolby_equal_power::layouts().size() == 12);
-    for (const auto& layout : joc::dolby_equal_power::layouts()) {
+    CHECK(dekophony::dolby_equal_power::layouts().size() == 12);
+    for (const auto& layout : dekophony::dolby_equal_power::layouts()) {
         options.layout = layout.name;
         CHECK(renderer.open(options).ok());
         CHECK(renderer.layout() == &layout && renderer.output_channels() == layout.channels.size());
@@ -106,8 +106,8 @@ int main() {
     frame.pcm_planar[0] = 0.25f;
     auto& s = *frame.metadata;
     s.program.num_bed_objects = 1;
-    s.program.bed_labels = {joc::audio::BedChannel::kLfe};
-    s.objects[0].kind = joc::audio::ObjectKind::kBed;
+    s.program.bed_labels = {dekophony::audio::BedChannel::kLfe};
+    s.objects[0].kind = dekophony::audio::ObjectKind::kBed;
     CHECK(renderer.render(frame, out).ok());
     CHECK(out[3] == 0.25 && out[0] == 0);
     CHECK(renderer.reset().ok());
@@ -137,7 +137,7 @@ int main() {
     auto& isf = *frame.metadata;
     isf.program.isf_idx = 0;
     isf.program.num_isf_objects = 4;
-    for (auto& object : isf.objects) { object.kind = joc::audio::ObjectKind::kIsf; }
+    for (auto& object : isf.objects) { object.kind = dekophony::audio::ObjectKind::kIsf; }
     CHECK(renderer.render(frame, out).ok());
     const auto direct = out;
     frame.pts_samples = 32;

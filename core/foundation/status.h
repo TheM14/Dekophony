@@ -1,10 +1,10 @@
 #pragma once
 
 #include "foundation/stages.h"
-#include "joc/status.h"
+#include "dekophony/status.h"
 #include "joc_core.h"
 
-namespace joc {
+namespace dekophony {
 
 // Structured detail of the most recent failing call, as returned by
 // joc_last_error_detail().  It is one instance per thread across the whole
@@ -24,4 +24,4 @@ inline void record_error_detail(const Status& status) {
     last_error_detail.append(status.message());
 }
 
-}  // namespace joc
+}  // namespace dekophony

@@ -1,5 +1,5 @@
-#include "joc/rebuilder.h"
-#include "joc/metadata_inspection.h"
+#include "dekophony/rebuilder.h"
+#include "dekophony/metadata_inspection.h"
 
 #include <algorithm>
 #include <array>
@@ -21,14 +21,14 @@ constexpr std::uint8_t frame[] = {
 constexpr std::uint8_t no_metadata[] = {0x0b, 0x77, 0, 3, 0x3f, 0x80, 0, 0};
 
 int main() {
-    using namespace joc::audio;
+    using namespace dekophony::audio;
     // File diagnostics keep the single-block view. Reconstruction accepts both blocks.
-    std::optional<joc::rebuild::MetadataSummary> summary{std::in_place};
-    CHECK(joc::rebuild::inspect_metadata(no_metadata, 0, summary).ok() && !summary);
-    CHECK(!joc::rebuild::inspect_metadata(frame, 1, summary).ok() && !summary);
-    CHECK(!joc::rebuild::probe_trim(no_metadata));
+    std::optional<dekophony::rebuild::MetadataSummary> summary{std::in_place};
+    CHECK(dekophony::rebuild::inspect_metadata(no_metadata, 0, summary).ok() && !summary);
+    CHECK(!dekophony::rebuild::inspect_metadata(frame, 1, summary).ok() && !summary);
+    CHECK(!dekophony::rebuild::probe_trim(no_metadata));
 
-    joc::rebuild::Rebuilder builder;
+    dekophony::rebuild::Rebuilder builder;
     CHECK(!builder.push_metadata(frame).ok());
     CHECK(builder.open().ok());
     CHECK(builder.push_metadata(no_metadata).ok());
@@ -129,7 +129,7 @@ int main() {
 
     // Even a one-frame prefix may need a later valid group to choose
     // the layout. Only the requested prefix should become readable.
-    joc::rebuild::Options prefix;
+    dekophony::rebuild::Options prefix;
     prefix.frame_limit = 1;
     CHECK(builder.open(prefix).ok());
     CHECK(builder.push_metadata(no_metadata).ok());
@@ -151,7 +151,7 @@ int main() {
     switched[32] = 0x60;  // config 3 -> 0
     std::vector<float> reference;
     for (int trial = 0; trial < 3; ++trial) {
-        joc::rebuild::Options options;
+        dekophony::rebuild::Options options;
         options.lock_initial_phase = trial == 1;
         CHECK(builder.open(options).ok());
         CHECK(builder.push_metadata(first).ok());

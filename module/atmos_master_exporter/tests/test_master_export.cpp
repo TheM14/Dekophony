@@ -11,12 +11,12 @@
 #include <stdexcept>
 #include <string>
 
-#include "joc/atmos_master_exporter.h"
+#include "dekophony/atmos_master_exporter.h"
 
 namespace {
 namespace fs = std::filesystem;
-namespace ex = joc::atmos;
-namespace audio = joc::audio;
+namespace ex = dekophony::atmos;
+namespace audio = dekophony::audio;
 
 #define CHECK(x) do { if (!(x)) throw std::runtime_error(std::to_string(__LINE__) + ": " #x); } while (false)
 

@@ -6,10 +6,10 @@
 #include <string_view>
 #include <vector>
 
-#include "joc/object_audio.h"
-#include "joc/status.h"
+#include "dekophony/object_audio.h"
+#include "dekophony/status.h"
 
-namespace joc::multichannel {
+namespace dekophony::multichannel {
 
 // Normalized room coordinates: right, front, up. All axes are in [-1, 1].
 struct Position {
@@ -63,4 +63,4 @@ private:
     bool finished_ = false;
 };
 
-}  // namespace joc::multichannel
+}  // namespace dekophony::multichannel

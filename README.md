@@ -4,9 +4,9 @@
 
 Dekophony 是一个开源的 C++20 对象音频解码与渲染框架。它可以从 **E-AC-3 JOC** 重建对象波形和空间元数据，渲染为多声道扬声器或双耳耳机音频，也可以直接导出 **ADM BWF** 和 **DAMF** 母版。已有的多声道 PCM 可以作为固定位置音源接入同一组渲染器。
 
-各组件通过内存中的 [`ObjectAudioFrame`](include/joc/object_audio.h) 交换音频、场景和采样时间。你可以直接使用命令行处理文件，也可以单独链接所需组件，接入自己的音源或渲染算法。
+各组件通过内存中的 [`ObjectAudioFrame`](include/dekophony/object_audio.h) 交换音频、场景和采样时间。你可以直接使用命令行处理文件，也可以单独链接所需组件，接入自己的音源或渲染算法。
 
-> 当前构建仍使用 `joc_cli`、`joc_core` 和 `joc::` 等名称。`--help` 中的项目名为 JustOneCacophony。
+> 当前构建仍使用 `joc_cli`、`joc_core` 和 `dekophony::` 等名称。`--help` 中的项目名为 JustOneCacophony。
 
 ## 构建与运行
 
@@ -101,7 +101,7 @@ flowchart TB
 ## 集成与替换
 
 - **生成和导出**共用[对象音频帧](docs/object-audio.md)。新音源填写连续的时间戳、平面 PCM 和场景。新导出器按目标格式保存它们。当前母版导出器要求 15 个全频段槽加 LFE，普通多声道音源产生的较少槽位可直接送入两种渲染器。
-- **更换算法**时，实现 [`joc::speaker::Renderer`](include/joc/speaker_renderer.h) 或 [`joc::binaural::Renderer`](include/joc/binaural_renderer.h)，由调用方选择实例。基础解码后端遵守 [`joc::decoder::Decoder`](module/eac3_decoder/include/joc/eac3_decoder.h) 契约。组件名称可自定，接入方式见[模块与扩展](module/README.md)。
+- **更换算法**时，实现 [`dekophony::speaker::Renderer`](include/dekophony/speaker_renderer.h) 或 [`dekophony::binaural::Renderer`](include/dekophony/binaural_renderer.h)，由调用方选择实例。基础解码后端遵守 [`dekophony::decoder::Decoder`](module/eac3_decoder/include/dekophony/eac3_decoder.h) 契约。组件名称可自定，接入方式见[模块与扩展](module/README.md)。
 - **宿主应用**可通过 [`joc_core.h`](include/joc_core.h) 运行文件任务，或使用 [`joc_stream.h`](include/joc_stream.h) 推送码流与基础 PCM、逐批读出音频。需要完整场景时使用 C++ 接口。[应用集成指南](docs/integration.md)提供 CMake 和 C 示例。
 
 ## 许可与参考资料

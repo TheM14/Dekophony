@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace joc::io {
+namespace dekophony::io {
 
 struct ZipEntry {
     std::string name;
@@ -35,4 +35,4 @@ private:
 
 std::uint32_t crc32_of(const std::uint8_t* data, std::size_t size);
 
-}  // namespace joc::io
+}  // namespace dekophony::io

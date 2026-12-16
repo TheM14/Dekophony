@@ -26,20 +26,20 @@
 #include <unistd.h>
 #endif
 
-#include "joc/atmos_master_exporter.h"
-#include "joc/eac3_reader.h"
-#include "joc/eac3_file_input.h"
+#include "dekophony/atmos_master_exporter.h"
+#include "dekophony/eac3_reader.h"
+#include "dekophony/eac3_file_input.h"
 #include "foundation/mini_json.h"
 #include "foundation/sha256.h"
-#include "joc/rosella_binaural.h"
+#include "dekophony/rosella_binaural.h"
 #include "wav_writer.h"
-#include "joc/metadata_inspection.h"
-#include "joc/rebuilder.h"
+#include "dekophony/metadata_inspection.h"
+#include "dekophony/rebuilder.h"
 #include "speaker_backend.h"
-#include "joc/speaker_renderer.h"
+#include "dekophony/speaker_renderer.h"
 #include "event_bus.h"
 
-namespace joc::task {
+namespace dekophony::task {
 
 namespace {
 
@@ -1035,7 +1035,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
     }
 
     RenderedPcmSpool spool;
-    ::joc::io::WavWriter wav_writer;
+    ::dekophony::io::WavWriter wav_writer;
     std::uint32_t wav_channels = 0;
     bool wav_output = speaker_enabled || binaural_enabled;
     if (wav_output) {
@@ -1595,4 +1595,4 @@ Status result_to_json(const joc_task_result& result, std::string* out,
     return Status::success();
 }
 
-}  // namespace joc::task
+}  // namespace dekophony::task

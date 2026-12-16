@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace joc::io {
+namespace dekophony::io {
 
 enum class NpyType { Unknown, Float64, Float32, Int64, Int32, Int16, UInt8, Complex128, Unicode };
 
@@ -39,4 +39,4 @@ bool npy_to_c_order(const NpyArray& array, std::vector<std::uint8_t>* out, std::
 
 bool npy_shape_is(const NpyArray& array, const std::vector<std::int64_t>& expected);
 
-}  // namespace joc::io
+}  // namespace dekophony::io

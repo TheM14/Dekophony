@@ -12,7 +12,7 @@
 #include "foundation/mini_json.h"
 #include "foundation/sha256.h"
 
-namespace joc::hrtf {
+namespace dekophony::hrtf {
 
 namespace {
 
@@ -548,4 +548,4 @@ Status load_personalized_headphone(const std::string& path, RosellaModel* out) {
     return Status::success();
 }
 
-}  // namespace joc::hrtf
+}  // namespace dekophony::hrtf

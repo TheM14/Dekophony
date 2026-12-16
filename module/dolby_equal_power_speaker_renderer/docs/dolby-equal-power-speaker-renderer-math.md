@@ -8,7 +8,7 @@
 
 本文讨论本项目实现的杜比等功率扬声器渲染算法。第 3 节推导的等功率约束用于点声像的空间分配。第 5 节的节目校准、第 8 节的下混和第 9 节的时间插值均可能改变增益平方和。
 
-下文的完整场景路径对应 [`joc::dolby_equal_power::Renderer`](../include/joc/dolby_equal_power_speaker.h)。通用 [`joc::speaker::Renderer`](../../../include/joc/speaker_renderer.h) 只约定会话、对象帧与 PCM 输出，其他实现可以采用不同的声像模型。等功率关系、矩阵维度和时间插值可从给定条件推导。几何坐标、区域表、补偿曲线、扩散权重和 ISF 系数取自本项目的实现。文中会标明哪些数值仅能由现有表和程序核实。仅凭几何和能量守恒，不能唯一确定这些设计参数。
+下文的完整场景路径对应 [`dekophony::dolby_equal_power::Renderer`](../include/dekophony/dolby_equal_power_speaker.h)。通用 [`dekophony::speaker::Renderer`](../../../include/dekophony/speaker_renderer.h) 只约定会话、对象帧与 PCM 输出，其他实现可以采用不同的声像模型。等功率关系、矩阵维度和时间插值可从给定条件推导。几何坐标、区域表、补偿曲线、扩散权重和 ISF 系数取自本项目的实现。文中会标明哪些数值仅能由现有表和程序核实。仅凭几何和能量守恒，不能唯一确定这些设计参数。
 
 ## 1　输入、坐标与信号流程
 
@@ -561,7 +561,7 @@ $$
 | warp 2，PLIIx 下混 | 0 | 0.9341165329 | 0.2503086313 |
 | warp 3，Standard（Lo/Ro）下混 | 0 | 1.0011865286 | 0 |
 
-四行数值均用 `joc::dolby_equal_power::Renderer` 的单位脉冲输出核对。[完整工程测试](../../../tests/test_core.cpp)中，`test_speaker_frame_trim_events` 覆盖 §10.1 和 §10.2，`test_speaker_surround_fold` 对照两种下混。[独立测试](../tests/test_speaker_renderer.cpp)另检查时间边界、声道置换、跨短帧斜坡和 ISF 布局切换。
+四行数值均用 `dekophony::dolby_equal_power::Renderer` 的单位脉冲输出核对。[完整工程测试](../../../tests/test_core.cpp)中，`test_speaker_frame_trim_events` 覆盖 §10.1 和 §10.2，`test_speaker_surround_fold` 对照两种下混。[独立测试](../tests/test_speaker_renderer.cpp)另检查时间边界、声道置换、跨短帧斜坡和 ISF 布局切换。
 
 ## 附录 A　声源尺寸的扩散核
 

@@ -3,12 +3,12 @@
 #include <fstream>
 #include <vector>
 
-#include "joc/eac3_reader.h"
-#include "joc/eac3_decoder.h"
+#include "dekophony/eac3_reader.h"
+#include "dekophony/eac3_decoder.h"
 
-namespace joc::decoder {
+namespace dekophony::decoder {
 
-// Frontend-only configuration. Decoder clients need only joc/eac3_decoder.h.
+// Frontend-only configuration. Decoder clients need only dekophony/eac3_decoder.h.
 std::unique_ptr<Decoder> make_ffmpeg_decoder(std::string executable, std::string work_dir);
 
 // Incremental file adapter for the same FrameReader used by the Rebuilder.
@@ -48,4 +48,4 @@ private:
     bool elementary_ = false;
 };
 
-}  // namespace joc::decoder
+}  // namespace dekophony::decoder

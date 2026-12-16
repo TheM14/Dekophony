@@ -4,9 +4,9 @@
 #include <span>
 #include <string_view>
 
-#include "joc/speaker_renderer.h"
+#include "dekophony/speaker_renderer.h"
 
-namespace joc::dolby_equal_power {
+namespace dekophony::dolby_equal_power {
 
 // This implementation's descriptors and channel names have static storage duration.
 std::span<const speaker::Layout> layouts();
@@ -30,4 +30,4 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace joc::dolby_equal_power
+}  // namespace dekophony::dolby_equal_power

@@ -6,9 +6,9 @@
 
 #include "foundation/status.h"
 #include "speaker_backend.h"
-#include "joc/rosella_binaural.h"
+#include "dekophony/rosella_binaural.h"
 
-namespace joc::stream {
+namespace dekophony::stream {
 
 namespace {
 
@@ -471,4 +471,4 @@ Status Stream::reset() {
     return Status::success();
 }
 
-}  // namespace joc::stream
+}  // namespace dekophony::stream

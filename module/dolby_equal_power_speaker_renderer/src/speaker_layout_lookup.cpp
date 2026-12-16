@@ -3,10 +3,10 @@
 #include <array>
 #include <cstring>
 
-#include "joc/dolby_equal_power_speaker.h"
+#include "dekophony/dolby_equal_power_speaker.h"
 #include "speaker_layouts.h"
 
-namespace joc::dolby_equal_power {
+namespace dekophony::dolby_equal_power {
 
 namespace {
 
@@ -136,4 +136,4 @@ bool layout_by_bitfield(std::uint32_t bitfield, LayoutInfo* out) {
     return false;
 }
 
-}  // namespace joc::dolby_equal_power
+}  // namespace dekophony::dolby_equal_power

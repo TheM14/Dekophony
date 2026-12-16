@@ -6,15 +6,15 @@
 #include <string>
 #include <vector>
 
-#include "joc/multichannel_pcm.h"
-#include "joc/rebuilder.h"
+#include "dekophony/multichannel_pcm.h"
+#include "dekophony/rebuilder.h"
 #include "foundation/status.h"
-#include "joc/binaural_renderer.h"
+#include "dekophony/binaural_renderer.h"
 #include "joc_core.h"
 #include "joc_stream.h"
-#include "joc/speaker_renderer.h"
+#include "dekophony/speaker_renderer.h"
 
-namespace joc::stream {
+namespace dekophony::stream {
 
 struct Config {
     std::uint32_t input = JOC_STREAM_IN_EAC3;
@@ -125,4 +125,4 @@ private:
     std::vector<double> rendered_pcm_;
 };
 
-}  // namespace joc::stream
+}  // namespace dekophony::stream

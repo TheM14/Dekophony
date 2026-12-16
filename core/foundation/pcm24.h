@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <limits>
 
-namespace joc::io {
+namespace dekophony::io {
 
 // Keep the existing float32 clipping and truncation for all three writers.
 // NaN follows the reference's INT32_MIN cast (low 24 bits are zero).
@@ -16,4 +16,4 @@ inline std::uint32_t pcm24_bits(float sample) {
     return static_cast<std::uint32_t>(scaled);
 }
 
-}  // namespace joc::io
+}  // namespace dekophony::io

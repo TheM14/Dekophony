@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace joc::audio {
+namespace dekophony::audio {
 
 inline constexpr std::uint32_t kSampleRate = 48000;
 inline constexpr std::uint32_t kFrameSamples = 1536;
@@ -41,4 +41,4 @@ struct CorePcmFrame {
     }
 };
 
-}  // namespace joc::audio
+}  // namespace dekophony::audio

@@ -4,7 +4,7 @@
 
 #include "simd/simd.h"
 
-namespace joc::hrtf::dsp {
+namespace dekophony::hrtf::dsp {
 
 // The dispatched kernels read and write the spectrum as interleaved doubles, and
 // an array of std::complex<double> is exactly that: two doubles per element, no
@@ -203,4 +203,4 @@ std::size_t next_power_of_two(std::size_t value) {
     return result;
 }
 
-}  // namespace joc::hrtf::dsp
+}  // namespace dekophony::hrtf::dsp

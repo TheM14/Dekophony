@@ -1,8 +1,8 @@
-#include "joc/multichannel_pcm.h"
+#include "dekophony/multichannel_pcm.h"
 
 #include <array>
 
-namespace joc::multichannel {
+namespace dekophony::multichannel {
 namespace {
 
 // The three supported WAV orders are prefixes of the same channel list.
@@ -39,4 +39,4 @@ const Layout* find_layout(std::string_view name, std::uint32_t channels) {
     return nullptr;
 }
 
-}  // namespace joc::multichannel
+}  // namespace dekophony::multichannel

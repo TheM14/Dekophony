@@ -12,7 +12,7 @@
 // stores UTF-16 on Windows and bytes elsewhere, and the narrow CRT uses the ANSI
 // code page on Windows, so every path crosses into the OS through this shim: that
 // is what makes non-ASCII names (Japanese, Chinese, ...) work.
-namespace joc::fs_utf8 {
+namespace dekophony::fs_utf8 {
 
 std::filesystem::path to_path(const std::string& utf8);
 std::string from_path(const std::filesystem::path& path);
@@ -53,4 +53,4 @@ std::ofstream open_output(const std::string& utf8_path);
 std::vector<std::string> command_line_arguments(int argc, char** argv);
 void configure_console();
 
-}  // namespace joc::fs_utf8
+}  // namespace dekophony::fs_utf8

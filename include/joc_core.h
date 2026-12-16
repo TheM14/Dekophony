@@ -78,7 +78,7 @@ enum {
 /* ------------------------------------------------------------------ */
 /* [T1] library / error surface                                        */
 /* ------------------------------------------------------------------ */
-#include "joc/error.h"
+#include "dekophony/error.h"
 
 JOC_API uint32_t JOC_CALL joc_abi_version(void);
 JOC_API const char* JOC_CALL joc_version_string(void);

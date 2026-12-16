@@ -5,7 +5,7 @@
 #include <utility>
 #include <vector>
 
-namespace joc::json {
+namespace dekophony::json {
 
 struct Member {
     std::string key;
@@ -40,4 +40,4 @@ bool as_string(const Member& member, std::string* out);
 bool as_number(const Member& member, double* out);
 bool as_integer(const Member& member, long long* out);
 
-}  // namespace joc::json
+}  // namespace dekophony::json

@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <string>
 
-namespace joc::crypto {
+namespace dekophony::crypto {
 
 class Sha256 {
 public:
@@ -28,4 +28,4 @@ private:
 std::string sha256_hex(const void* data, std::size_t size);
 bool sha256_hex_matches(const void* data, std::size_t size, const std::string& expected_hex);
 
-}  // namespace joc::crypto
+}  // namespace dekophony::crypto

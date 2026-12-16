@@ -9,7 +9,7 @@
 #include "foundation/status.h"
 #include "joc_core.h"
 
-namespace joc::io {
+namespace dekophony::io {
 
 enum class SampleFormat { Float32, Int24 };
 
@@ -58,4 +58,4 @@ private:
     bool finalized_ = false;
 };
 
-}  // namespace joc::io
+}  // namespace dekophony::io

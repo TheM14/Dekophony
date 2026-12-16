@@ -14,7 +14,7 @@
 
 #include <cstddef>
 
-namespace joc::hrtf::simd {
+namespace dekophony::hrtf::simd {
 namespace {
 
 // Four interleaved complexes per vector: a 512-bit register is four 128-bit
@@ -204,4 +204,4 @@ const Kernels kAvx512{
 
 const Kernels& kernels_intrin_avx512() noexcept { return kAvx512; }
 
-}  // namespace joc::hrtf::simd
+}  // namespace dekophony::hrtf::simd

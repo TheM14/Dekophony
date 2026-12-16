@@ -9,7 +9,7 @@
 
 #include "foundation/status.h"
 
-namespace joc::io {
+namespace dekophony::io {
 
 struct WavAudio {
     std::uint32_t sample_rate = 0;
@@ -22,4 +22,4 @@ Status read_wav_file(const std::string& path, WavAudio* out);
 Status write_wav_float32(const std::string& path, std::uint32_t sample_rate,
                          std::uint16_t channels, const float* interleaved, std::size_t frames);
 
-}  // namespace joc::io
+}  // namespace dekophony::io

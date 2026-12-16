@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <cstdio>
 
-namespace joc::joc {
+namespace dekophony::joc {
 
 Status rebuild_object_frame(ejoc_renderer_handle handle, const joc_frame_params& params,
                          const float* bed_planar, const float* lfe,
@@ -99,4 +99,4 @@ Status rebuild_object_frame(ejoc_renderer_handle handle, const joc_frame_params&
     return Status::success();
 }
 
-}  // namespace joc::joc
+}  // namespace dekophony::joc

@@ -4,23 +4,23 @@
 #include <cstring>
 #include <string>
 
-#include "joc/eac3_reader.h"
+#include "dekophony/eac3_reader.h"
 #include "emdf_parser.h"
 #include "foundation/status.h"
-#include "joc/bitstream_api.h"
+#include "dekophony/bitstream_api.h"
 
 namespace {
 
-joc_error finish(const joc::Status& status) {
-    joc::record_error_detail(status);
+joc_error finish(const dekophony::Status& status) {
+    dekophony::record_error_detail(status);
     return status.code();
 }
 
 joc_error arg_fail(const char* message) {
-    return finish(joc::Status::fail(JOC_ERR_INVALID_ARGUMENT, "core", message));
+    return finish(dekophony::Status::fail(JOC_ERR_INVALID_ARGUMENT, "core", message));
 }
 
-void fill_emdf_info(const joc::emdf::Container& container, joc_emdf_info* out) {
+void fill_emdf_info(const dekophony::emdf::Container& container, joc_emdf_info* out) {
     std::memset(out, 0, sizeof(*out));
     out->struct_size = sizeof(joc_emdf_info);
     out->struct_version = JOC_EMDF_INFO_VERSION;
@@ -122,7 +122,7 @@ const char* JOC_CALL joc_error_stage(joc_error code) {
         case JOC_ERR_EAC3_SYNCFRAME:
         case JOC_ERR_INPUT_NOT_FOUND:
         case JOC_ERR_INPUT_FORMAT:
-            return joc::stage::kEac3;
+            return dekophony::stage::kEac3;
         case JOC_ERR_EMDF_TRANSPORT:
         case JOC_ERR_EMDF_SYNTAX:
             return "emdf";
@@ -159,14 +159,14 @@ const char* JOC_CALL joc_error_stage(joc_error code) {
     }
 }
 
-const char* JOC_CALL joc_last_error_detail(void) { return joc::last_error_detail.c_str(); }
+const char* JOC_CALL joc_last_error_detail(void) { return dekophony::last_error_detail.c_str(); }
 
 joc_error JOC_CALL joc_parse_id14(const std::uint8_t* payload, std::size_t payload_size,
                                  joc_frame_params* out_params) {
     if (payload == nullptr || out_params == nullptr || payload_size == 0) {
         return arg_fail("joc_parse_id14 requires a non-empty payload and an output struct");
     }
-    return finish(joc::joc::parse_id14(payload, payload_size, out_params, nullptr));
+    return finish(dekophony::joc::parse_id14(payload, payload_size, out_params, nullptr));
 }
 
 joc_error JOC_CALL joc_parse_eac3_frame(const std::uint8_t* frame, std::size_t frame_size,
@@ -174,9 +174,9 @@ joc_error JOC_CALL joc_parse_eac3_frame(const std::uint8_t* frame, std::size_t f
     if (frame == nullptr || out_params == nullptr || frame_size == 0) {
         return arg_fail("joc_parse_eac3_frame requires a frame and an output struct");
     }
-    joc::emdf::Container container;
-    const joc::Status status =
-        joc::joc::parse_eac3_frame(frame, frame_size, out_params, &container, nullptr);
+    dekophony::emdf::Container container;
+    const dekophony::Status status =
+        dekophony::joc::parse_eac3_frame(frame, frame_size, out_params, &container, nullptr);
     if (!status.ok()) {
         return finish(status);
     }
@@ -199,13 +199,13 @@ joc_error JOC_CALL joc_extract_payload(const std::uint8_t* frame, std::size_t fr
     if (out_capacity < payload->size) {
         return arg_fail("joc_extract_payload output buffer too small");
     }
-    joc::emdf::Payload entry;
+    dekophony::emdf::Payload entry;
     entry.id = payload->id;
     entry.sample_offset = payload->sample_offset;
     entry.bit_offset = payload->bit_offset;
     entry.size = payload->size;
     std::vector<std::uint8_t> bytes;
-    const joc::Status status = joc::emdf::extract_payload_bytes(frame, frame_size, entry, &bytes);
+    const dekophony::Status status = dekophony::emdf::extract_payload_bytes(frame, frame_size, entry, &bytes);
     if (!status.ok()) {
         return finish(status);
     }
@@ -221,9 +221,9 @@ joc_error JOC_CALL joc_eac3_frame_bytes(const std::uint8_t* data, std::size_t si
     if (data == nullptr || out_frame_bytes == nullptr) {
         return arg_fail("joc_eac3_frame_bytes requires data and out_frame_bytes");
     }
-    const joc_error code = joc::eac3::FrameReader::frame_bytes(data, size, offset, out_frame_bytes);
+    const joc_error code = dekophony::eac3::FrameReader::frame_bytes(data, size, offset, out_frame_bytes);
     if (code != JOC_OK) {
-        return finish(joc::Status::fail(code, joc::stage::kEac3,
+        return finish(dekophony::Status::fail(code, dekophony::stage::kEac3,
                                         "invalid or truncated E-AC-3 syncframe at byte " +
                                             std::to_string(offset)));
     }
@@ -235,7 +235,7 @@ joc_error JOC_CALL joc_check_id14_padding(const std::uint8_t* payload, std::size
     if (payload == nullptr || payload_size == 0) {
         return arg_fail("joc_check_id14_padding requires a payload");
     }
-    return finish(joc::joc::check_id14_padding(payload, payload_size, out_trailing_bits));
+    return finish(dekophony::joc::check_id14_padding(payload, payload_size, out_trailing_bits));
 }
 
 }  // extern "C"

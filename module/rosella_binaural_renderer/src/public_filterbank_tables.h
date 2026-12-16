@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace joc::hrtf {
+namespace dekophony::hrtf {
 
 // Built-in 64-band QMF and 77-band hybrid tables, stored in C order.
 struct PublicFilterbankTables {
@@ -18,4 +18,4 @@ struct PublicFilterbankTables {
 
 const PublicFilterbankTables& public_filterbank_tables();
 
-}  // namespace joc::hrtf
+}  // namespace dekophony::hrtf
