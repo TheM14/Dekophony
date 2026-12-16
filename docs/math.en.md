@@ -476,17 +476,17 @@ $$
 \mathbf h(u)\odot\mathbf v(v).
 $$
 
-For layouts with one horizontal surround pair rather than separate side and rear pairs (the 5.1
-family, and 4.0, which carries one rear pair only), the longitudinal coordinate is
+Only warp 1 on a 4.0, 5.1, 5.1.2 or 5.1.4 target stretches floor Y before panning.
+Since $0\le v\le1$, the mapping is
 
 $$
-v_{\mathrm{floor}}=
-\mathrm{clamp}(2v,0,1).
+v_{\mathrm{floor}}=\min(2v,1).
 $$
 
-Warp 0 and other layouts use $v_{\mathrm{floor}}=v$. The height layer is not scaled.
-An absent warp indication uses 0; no CLI override is provided. Modes 2/3 use
-the intermediate layout and folding matrix in §12.5. Balance follows this scaling.
+All other cases use $v_{\mathrm{floor}}=v$. Height panning and position compensation
+start from the original $v$. Warp 2 and warp 3 preserve Y and apply the PLIIx and
+Standard (Lo/Ro) downmixes in §12.5, respectively. Balance follows coordinate
+selection. The initial mode defaults to 0 and the CLI provides no override.
 
 ### 10.3 Height layer
 
@@ -594,7 +594,7 @@ Warp, trim and balance controls are read from OAMD metadata:
 
 | Parameter | Value or unit | Behavior |
 |---|---|---|
-| `warp_mode` | 0 / 1 / 2 / 3 | Direct rendering / floor Y scaling / PLIIx folding / Standard (Lo/Ro) folding |
+| `warp_mode` | 0 / 1 / 2 / 3 | Direct rendering / floor Y stretching / PLIIx downmix / Standard (Lo/Ro) downmix |
 | `global_trim_mode` | 0 / 1 / 2 | Automatic / disabled / per-layout configuration; reserved value 3 is rejected |
 | $T_s$, $T_h$ | dB | Explicit surround and height trim, with positive values treated as zero |
 | $T_c$ | dB | Signed explicit centre trim |
@@ -695,12 +695,13 @@ Height and trim coordinates pass through balance alone. The trim scalar
 multiplies the object's entire panning vector before accumulation into output
 channels. LFE passes through.
 
-### 12.5 Surround folding in warp modes 2/3
+### 12.5 Surround downmix in warp 2 and warp 3
 
-For a 5.1, 5.1.2 or 5.1.4 target, warp modes 2/3 first render objects to the
-corresponding 7.1, 7.1.2 or 7.1.4 intermediate layout, then fold the rear
-surrounds into the target surround pair. The 4.0 layout also adds a rear pair
-without adding centre or LFE. Other existing layouts render directly.
+For a 4.0, 5.1, 5.1.2 or 5.1.4 target, panning first uses a 6.0, 7.1, 7.1.2 or
+7.1.4 intermediate layout, respectively. Warp 2 uses PLIIx to distribute each rear
+to both surrounds. Warp 3 uses Standard (Lo/Ro) to add each rear to its own side.
+Other layouts render directly. See the [worked example in section 10](speaker-renderer-math.md)
+for a comparison of all four modes with the same input.
 
 The intermediate layout changes speaker geometry and panning only. The trim
 configuration, both balance layers and the maximum automatic position
@@ -710,8 +711,8 @@ intermediate layout is 7.1.2. With separate side and rear pairs in the
 intermediate layout, floor Y is not doubled. Balance and per-object trim
 are evaluated during intermediate rendering.
 
-For intermediate outputs $L_s$, $R_s$, $L_{rs}$, $R_{rs}$ and target surrounds
-$L_s'$, $R_s'$:
+Let $L_s$, $R_s$, $L_{rs}$ and $R_{rs}$ denote the intermediate surround gains.
+The downmix gives the target surround gains $L_s'$ and $R_s'$.
 
 $$
 L_s' = L_s + a L_{rs} + b R_{rs}, \qquad
@@ -723,15 +724,14 @@ $$
 | 2: PLIIx | $\sqrt{3}/2$ | $1/2$ |
 | 3: Standard (Lo/Ro) | $1$ | $0$ |
 
-Both matrices add linear amplitudes without normalizing energy after the
-fold. Shared front, height and LFE channels pass through to their matching
-positions. The folded object gain vector enters the target-gain update and
-ramp in §13 before object audio is accumulated.
+Both matrices add linear amplitudes without normalizing the result. Shared front,
+height and LFE gains pass through unchanged. For dynamic objects, the renderer
+applies balance, pans in the intermediate layout and downmixes the surround gains.
+Multiplying the resulting vector by the compensation and object gain gives the
+ramp target in §13. Per-object bypass disables balance and compensation while
+retaining the surround downmix.
 
-The complete order is: select calibration for the target layout → apply
-balance and trim while panning in the intermediate layout → fold horizontal
-surrounds → update gain ramps and mix. Per-object bypass disables balance
-and trim while retaining layout selection and folding. These modes are
+These modes are
 generic speaker-rendering controls; the publicly defined E-AC-3 JOC warp
 values remain 0/1. Source trajectories, ADM and binaural do not bake in the
 folded result.

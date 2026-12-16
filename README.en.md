@@ -158,8 +158,11 @@ downstream player recognises Dolby speaker positions on its own.
 `--speaker-layout` accepts only the twelve names in the table; anything else fails as an unknown
 layout.
 
-Speaker rendering reads warp, trim and front/back balance from the programme. Warp 2/3
-expand 4.0 to 6.0 and 5.1.x to 7.1.x, then fold the rear pair back using PLIIx or Lo/Ro.
+Speaker rendering reads warp, trim and front/back balance from the programme. For 4.0,
+5.1, 5.1.2 and 5.1.4, warp 0 pans directly and warp 1 stretches the floor coordinate
+to $Y'=\min(2Y,1)$ before panning. Warp 2 and warp 3 keep the original Y and pan into
+separate side and rear pairs. Warp 2 uses PLIIx to mix each rear into both surrounds.
+Warp 3 uses Standard (Lo/Ro) to mix each rear into the surround on the same side.
 Calibration follows the final layout. The renderer handles per-block gain, inactivity,
 zones, elevation, size, snap, divergence, ISF and bed distribution. See the
 [speaker guide](docs/speaker-renderer-math.md) for the equations and timing.
