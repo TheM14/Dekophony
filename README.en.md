@@ -19,11 +19,13 @@ ctest --test-dir build --output-on-failure
 
 On Windows, the explicit executable path is `.\build\dekophony.exe`. With a multi-configuration generator such as Visual Studio, add `--config Release` to the build and `-C Release` to CTest. Look for executables under `build/Release/`. The [CI workflow](.github/workflows/ci.yml) covers Windows, Linux and macOS.
 
-Release archives are named `dekophony_windows.zip`, `dekophony_linux.zip` and `dekophony_macos.zip`. Extract the archive and run `.\dekophony.exe --version` on Windows or `./dekophony --version` on Linux and macOS from the package root. The CLI uses `dekophony_core` for decoding, rendering and export. Update the executable and shared library together from the same build and keep the `lib/` directory in place. The examples below use local build paths.
+Release archives are named `dekophony_windows.zip`, `dekophony_linux.zip` and `dekophony_macos.zip`. Extract the archive and run `.\dekophony.exe --version` on Windows or `./dekophony --version` on Linux and macOS from the package root. The examples below use local build paths.
+
+The CLI uses `dekophony_core` and [six component libraries](module/README.md#共享库). Deploy all seven libraries from the same build. Keep the Windows DLLs beside `dekophony.exe` and the Linux or macOS shared libraries in `lib/`. Applications can also link only the components they need. The archive includes the matching C headers in `include/`.
 
 - **E-AC-3 decoding** requires FFmpeg. The [E-AC-3 Decoder](module/eac3_decoder/README.md) wraps the FFmpeg command line. An in-house core decoder has yet to be implemented. The CLI checks `--ffmpeg PATH`, then the `FFMPEG` environment variable, then `ffmpeg` on `PATH`. Container input uses the first audio track.
 - **Binaural rendering** requires a `.personalized_headphone` file. Rosella reads direction-dependent responses, distance parameters and the room model from this file. Other output modes work without it.
-- Run `cmake --install build --config Release --prefix stage` to install the CLI and shared library. Use headers from [`include/`](include/) in the source tree. To skip tests and their utilities, configure with `-DDEKOPHONY_BUILD_TESTS=OFF`.
+- Run `cmake --install build --config Release --prefix stage` to install the CLI, shared libraries and public C headers under `stage/`. Windows installs DLLs in `bin/` and import libraries in `lib/`. To skip tests and their utilities, configure with `-DDEKOPHONY_BUILD_TESTS=OFF`.
 - **Optional tests** exercise decoding when CMake finds FFmpeg. You can specify the executable with `-DDEKOPHONY_TEST_FFMPEG:FILEPATH=...`. Set `-DDEKOPHONY_TEST_ROSELLA_MODEL:FILEPATH=...` to a model file to enable the binaural rendering and stream reset tests.
 
 ## Process a track
@@ -105,7 +107,7 @@ The [E-AC-3 Decoder](module/eac3_decoder/README.md), [EMDF](module/emdf/README.m
 
 - **Sources and exporters** share the [object frame contract](docs/object-audio.md). A source supplies contiguous timestamps, planar PCM and a scene. An exporter maps them into a target format. The current master exporter expects 15 full-band slots plus LFE. Both renderers can consume the smaller frames produced by a conventional multichannel source.
 - **Custom renderers** implement [`dekophony::speaker::Renderer`](include/dekophony/speaker_renderer.h) or [`dekophony::binaural::Renderer`](include/dekophony/binaural_renderer.h). A replacement core decoder implements [`dekophony::decoder::Decoder`](module/eac3_decoder/include/dekophony/eac3_decoder.h). Choose your own component name and select the implementation in the calling application. See [module integration](module/README.md).
-- **Host applications** can run file tasks through [`dekophony_core.h`](include/dekophony_core.h) or push compressed data and matched PCM and pull audio through [`dekophony_stream.h`](include/dekophony_stream.h). Use the C++ interfaces for access to the full scene. The [integration guide](docs/integration.md) includes CMake and C examples.
+- **Host applications** can run file tasks through [`dekophony_core.h`](include/dekophony_core.h) or push compressed data and matched PCM and pull audio through [`dekophony_stream.h`](include/dekophony_stream.h). The [object audio C ABI](docs/object-audio-abi.md) carries both scene metadata and PCM across library boundaries. The [integration guide](docs/integration.md) includes CMake and C examples.
 
 ## License and references
 

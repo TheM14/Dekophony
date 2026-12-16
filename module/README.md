@@ -1,6 +1,6 @@
 # 模块与扩展
 
-组件在 `module/` 下平铺。目录名、CMake 目标名和 C++ 类名由实现者选择。空间音频生成端与三个输出端通过内存中的 [`dekophony::audio::ObjectAudioFrame`](../docs/object-audio.md) 交换对象波形、场景和采样时间。
+组件在 `module/` 下平铺。目录名、CMake 目标名和 C++ 类名由实现者选择。空间音频生成端与三个输出端在内存中交换对象波形、场景和采样时间。C++ 组件使用 [`ObjectAudioFrame`](../docs/object-audio.md)，共享库之间使用 [`dekophony_object_frame`](../docs/object-audio-abi.md)。
 
 ## 四类能力
 
@@ -14,6 +14,21 @@
 生成后的对象帧可以分别送往三个输出端。例如，将多声道 PCM 转成带固定位置的对象后，可以直接送入 Rosella，也可以送入扬声器渲染器。各输出端的输入限制由具体实现说明。当前母版导出器要求 15 个对象槽和 1 路 LFE，普通多声道音源生成的对象数通常不同。
 
 [E-AC-3 Decoder](eac3_decoder/README.md)、[EMDF](emdf/README.md) 和 [OAMD](oamd/README.md) 为当前 JOC 生成链路提供基础 PCM 解码、容器解析与场景解析能力，三者均可独立构建。新音源可直接构造对象帧，无需生成 Dolby 码流或调用这些解析器。
+
+## 共享库
+
+`dekophony_core` 负责任务调度、流状态、WAV 写入与原有 C 入口。它在链接时引入下列六个共享库。每个组件可由宿主独立调用，均提供单独的版本查询、错误信息和 C 头文件。
+
+| 共享库目标与 C 头文件 | 输入与输出 |
+| --- | --- |
+| [`dekophony_eac3`](eac3_decoder/include/dekophony_eac3.h) | 提取基本流，封装 FFmpeg 命令行或读取已有的交错 float32 PCM，交付[基础 PCM 帧](../include/dekophony_core_pcm.h) |
+| [`dekophony_joc`](joc_rebuilder/include/dekophony_joc.h) | 按时间对齐原始同步帧和基础 PCM，输出对象帧 |
+| [`dekophony_multichannel_pcm`](multichannel_pcm/include/dekophony_multichannel_pcm.h) | 将已知布局或位置的多声道 PCM 转换为固定位置对象帧 |
+| [`dekophony_equal_power`](dolby_equal_power_speaker_renderer/include/dekophony_equal_power.h) | 将对象帧渲染为指定扬声器布局的交错 PCM |
+| [`dekophony_rosella`](rosella_binaural_renderer/include/dekophony_rosella.h) | 使用耳机模型将对象帧渲染为双耳 PCM |
+| [`dekophony_atmos_master`](atmos_master_exporter/include/dekophony_atmos_master.h) | 从对象帧写出 ADM BWF 或 DAMF 母版 |
+
+EMDF、OAMD 保留独立静态目标，随 JOC 共享库编入。同步帧读取代码由 E-AC-3 和 JOC 分别编入，因而已有基础 PCM 的宿主可以只加载重建器。普通多声道 PCM 转双耳只需 `dekophony_multichannel_pcm`、`dekophony_rosella` 和对应耳机模型。部署位置和最小调用示例见[应用集成指南](../docs/integration.md)。
 
 ## 接入自己的实现
 

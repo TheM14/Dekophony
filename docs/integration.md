@@ -33,7 +33,23 @@ endif()
 
 ## 2　共享库和文件任务
 
-`dekophony_core` 通过[独立的 Rosella 共享库](../module/rosella_binaural_renderer/docs/rosella-abi.md)进行双耳渲染。在应用的包含路径加入仓库的 `include/`，保留其子目录。安装规则只安装 CLI、共享库和平台需要的导入库。Windows 下编译时链接 `dekophony_core.lib`，运行时让应用找到 `dekophony_core.dll` 和 `dekophony_rosella.dll`。C++ 组件静态库使用上一节的构建方式。
+### 直接调用组件
+
+发布包中的 `include/` 提供[各个组件的 C 头文件](../module/README.md#共享库)。加入包含路径时保留子目录。Windows 下链接 `lib/` 中相应的 `.lib` 并在程序旁放置同名 DLL。Linux 和 macOS 的库名分别形如 `libdekophony_joc.so` 和 `libdekophony_joc.dylib`，宿主需能在运行时找到它们。直接调用单个组件只需部署所选的库及其资源。各组件按自己的 `*_abi_version()` 核对头文件版本，当前均为 1。跨库调用传 C 记录和不透明句柄，释放句柄时调用创建方提供的销毁函数。
+
+以已有基础 PCM 的宿主为例，先把相应的同步帧字节送入 `dekophony_joc_push_metadata`，重建器就绪后用 `dekophony_joc_rebuild` 生成一帧。将 `dekophony_joc_output_frame` 的返回值直接交给 `dekophony_equal_power_render` 即可得到扬声器输出。若上游使用 `dekophony_eac3_read`，返回的[基础 PCM 帧](../include/dekophony_core_pcm.h)可以直接作为重建输入。对象帧和基础 PCM 帧的内存寿命分别由两个生产者管理。
+
+[可编译的 C 示例](../tests/test_module_chain.c)检查六个组件的 ABI，并验证两个在途帧互不覆盖。其[外部 CMake 工程](../tests/package/CMakeLists.txt)只使用解压包中的头文件和库。假设发布包已解压到仓库下的 `package/`，从仓库根目录执行以下命令即可复核。
+
+```sh
+cmake -S tests/package -B build/package-test "-DPACKAGE_DIR:PATH=$PWD/package" -DCMAKE_BUILD_TYPE=Release
+cmake --build build/package-test --config Release
+ctest --test-dir build/package-test -C Release --output-on-failure
+```
+
+### 通过核心库运行任务
+
+使用文件任务或流式 API 的宿主链接 `dekophony_core`。核心库依赖六个组件，启动时需要加载全套共享库，即使只执行其中一种操作。Windows 发布包将七个 DLL 放在 CLI 旁，`lib/` 放置导入库。Linux 和 macOS 发布包将七个共享库放在 CLI 旁的 `lib/`。源代码安装树将 CLI 和 Windows DLL 放在 `bin/`，保留并列的 `include/` 和 `lib/`。C++ 静态目标按上一节从源代码构建。
 
 [主 CLI](../core/cli/dekophony.cpp) 与应用使用同一套文件任务和流式 C 接口。EXE 负责命令行、路径、WAV 读取、采样率转换及报告落盘。解码、对象重建、两种渲染、母版导出和 WAV 写入在共享库中完成。推入和拉取用的缓冲区由宿主提供，对象音源回调中的帧归音源所有，流句柄用 `dekophony_stream_destroy` 释放。C++ 容器和渲染实例始终由创建它们的一侧管理。
 

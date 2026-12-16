@@ -19,11 +19,13 @@ ctest --test-dir build --output-on-failure
 
 Windows 下可直接运行 `.\build\dekophony.exe`。使用 Visual Studio 等多配置生成器时，构建加 `--config Release`，测试加 `-C Release`，可执行文件通常位于 `build/Release/`。[持续集成](.github/workflows/ci.yml)包含 Windows、Linux 和 macOS 的构建与测试配置。
 
-发布包分别为 `dekophony_windows.zip`、`dekophony_linux.zip` 和 `dekophony_macos.zip`。解压后在包的根目录运行版本检查，Windows 下使用 `.\dekophony.exe --version`，Linux 和 macOS 使用 `./dekophony --version`。CLI 通过同一构建的 `dekophony_core` 共享库执行解码、渲染和导出。请配套更新程序和共享库，保留 `lib/` 目录。下文以本地构建路径为例。
+发布包分别为 `dekophony_windows.zip`、`dekophony_linux.zip` 和 `dekophony_macos.zip`。解压后在包的根目录运行版本检查，Windows 下使用 `.\dekophony.exe --version`，Linux 和 macOS 使用 `./dekophony --version`。下文以本地构建路径为例。
+
+CLI 经 `dekophony_core` 调用[六个独立组件](module/README.md#共享库)。运行 CLI 时请整套部署同一构建的七个共享库。Windows 的 DLL 与 `dekophony.exe` 放在一起，Linux 和 macOS 的共享库位于 `lib/`。应用也可直接链接所需组件，发布包的 `include/` 提供配套 C 头文件。
 
 - **解码 E-AC-3** 需要 FFmpeg。当前 [E-AC-3 Decoder](module/eac3_decoder/README.md) 封装 FFmpeg 命令行，项目尚未自主实现基础 E-AC-3 解码算法。CLI 依次使用 `--ffmpeg PATH`、环境变量 `FFMPEG` 和 `PATH` 中的 `ffmpeg`。容器输入会提取第一条音轨。
 - **双耳渲染** 需要自备 `.personalized_headphone` 文件。Rosella 从中读取听者的方向响应、距离参数和房间模型。其他输出无需此文件。
-- **安装** CLI 和共享库可执行 `cmake --install build --config Release --prefix stage`。集成时从仓库的 [`include/`](include/) 引用头文件。仅构建运行产物可在配置时传 `-DDEKOPHONY_BUILD_TESTS=OFF`。
+- **安装**时执行 `cmake --install build --config Release --prefix stage`，程序、库与公共 C 头文件分别放入 `stage/bin/`、`stage/lib/` 和 `stage/include/`。Windows 的 DLL 也位于 `stage/bin/`。跳过测试可在配置时传 `-DDEKOPHONY_BUILD_TESTS=OFF`。
 - **可选测试**随配置启用。CMake 找到 FFmpeg 后，CTest 会验证实际解码。可用 `-DDEKOPHONY_TEST_FFMPEG:FILEPATH=...` 指定可执行文件。另可用 `-DDEKOPHONY_TEST_ROSELLA_MODEL:FILEPATH=...` 指定模型，启用双耳渲染和流复位测试。
 
 ## 处理一首歌
