@@ -15,7 +15,7 @@ The [decoder](../../eac3_decoder/docs/eac3-decoder.md) supplies 48 kHz interleav
 | $o=0\ldots14$ | 15 full-band slots |
 | $b=0\ldots63$ | complex QMF subbands |
 | $t=0\ldots23$ | 24 slots per frame, each advancing by 64 samples |
-| $p(b)$ | JOC parameter band corresponding to QMF subband $b$ |
+| $p(b)$ | parameter band containing QMF subband $b$ for the current object and frame |
 | $s=24f+t$ | global slot index |
 | $X_{c,b,s}$ | complex analysis filter output for a core channel |
 | $M_{o,c,b,t}$ | object-matrix coefficient |
@@ -140,7 +140,7 @@ A valid first frame after reset takes $g_{-1}=g_0$. Leading passthrough frames i
 
 ### 3.1 Parameter bands to QMF subbands
 
-The JOC matrix is coded in parameter bands, while the QMF contains 64 subbands. Let $p(b)$ identify the parameter band containing subband $b$. A parameter-band coefficient expands as
+For each object in each frame, the bitstream selects a partition of the 64 QMF subbands into 1, 3, 5, 7, 9, 12, 15 or 23 parameter bands. Let $p(b)$ identify the band containing subband $b$ in that partition. For data point $d$, every subband in the same band takes the same coefficient.
 
 $$
 \widetilde D_{o,d,c,b}=D_{o,d,c,p(b)}.
