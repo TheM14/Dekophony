@@ -1,6 +1,11 @@
 /* The public headers must stay valid C: this translation unit is compiled as C
  * and never linked, so it fails the build if a header stops being C-compatible. */
+#include "dekophony_eac3.h"
+#include "dekophony_joc.h"
+#include "dekophony_multichannel_pcm.h"
+#include "dekophony_equal_power.h"
 #include "dekophony_rosella.h"
+#include "dekophony_atmos_master.h"
 #include "dekophony_object_audio.h"
 #include "dekophony_core.h"
 #include "dekophony_stream.h"

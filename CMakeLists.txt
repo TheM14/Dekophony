@@ -213,12 +213,15 @@ if(DEKOPHONY_BUILD_TESTS)
     dekophony_native_settings(dekophony_object_stream_tests)
     target_link_libraries(dekophony_object_stream_tests PRIVATE dekophony_core)
     add_test(NAME object_stream COMMAND dekophony_object_stream_tests)
+    add_executable(dekophony_module_tests tests/test_module_chain.c)
+    dekophony_native_settings(dekophony_module_tests)
+    target_link_libraries(dekophony_module_tests PRIVATE ${DEKOPHONY_MODULES})
+    add_test(NAME module_chain COMMAND dekophony_module_tests)
     # The public headers must stay valid C and C++: these targets exist to prove it.
     add_library(dekophony_headers_c OBJECT tests/test_headers.c)
-    target_include_directories(dekophony_headers_c PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include"
-        module/rosella_binaural_renderer/include)
+    target_link_libraries(dekophony_headers_c PRIVATE dekophony_core ${DEKOPHONY_MODULES})
     add_library(dekophony_headers_cpp OBJECT tests/test_headers.cpp)
-    target_link_libraries(dekophony_headers_cpp PRIVATE dekophony_core)
+    target_link_libraries(dekophony_headers_cpp PRIVATE dekophony_core ${DEKOPHONY_MODULES})
 endif()
 
 if(DEKOPHONY_BUILD_DEVTOOLS)
