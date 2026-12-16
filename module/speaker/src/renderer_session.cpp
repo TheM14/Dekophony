@@ -4,14 +4,14 @@
 #include <utility>
 
 #include "foundation/stages.h"
-#include "speaker_meta.h"
+#include "scene_renderer.h"
 
 namespace joc::speaker {
 
 struct Renderer::Impl {
     const Layout* layout = nullptr;
     LayoutInfo info;
-    MetaRenderer renderer;
+    SceneRenderer scene_renderer;
     std::optional<std::uint32_t> offset;
     std::optional<audio::ProgramTrim> initial_trim;
     std::optional<audio::ProgramTrim> trim;
@@ -37,7 +37,7 @@ Status Renderer::open(const Options& options) {
     }
     state->offset = options.metadata_offset;
     state->initial_trim = options.initial_trim;
-    auto status = state->renderer.configure(state->info);
+    auto status = state->scene_renderer.configure(state->info);
     if (status.ok()) { status = state->set_trim(state->initial_trim); }
     if (status.ok()) { impl_ = std::move(state); }
     return status;
@@ -54,7 +54,7 @@ Status Renderer::reset() {
         return Status::fail(JOC_ERR_STATE, stage::kRender, "speaker renderer is not open");
     }
     impl_->next_sample = 0;
-    auto status = impl_->renderer.reset();
+    auto status = impl_->scene_renderer.reset();
     return status.ok() ? impl_->set_trim(impl_->initial_trim) : status;
 }
 
@@ -95,7 +95,7 @@ Status Renderer::render(const audio::ObjectAudioFrame& frame, std::vector<double
         }
     }
     output.resize(static_cast<std::size_t>(frame.frame_samples) * output_channels());
-    const auto status = state.renderer.process_frame(
+    const auto status = state.scene_renderer.process_frame(
         frame, offset, state.controls, state.trim ? &*state.trim : nullptr, 0, output.data());
     if (status.ok()) { state.next_sample += frame.frame_samples; }
     return status;

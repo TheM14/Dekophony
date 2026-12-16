@@ -82,6 +82,6 @@ L/R 为左右，C 为中置，s 为环绕，rs 为后环绕，w 为前宽，tf�
 
 ## 与现有入口的衔接
 
-[文件任务](../../../core/task/task.cpp)保留前 64 帧的 trim 探测，把结果作为 `initial_trim` 传入。[流接口](../../../core/stream/stream.cpp)随帧接收更新。现有 C 配置中 `speaker_metadata_offset = 0` 表示沿用默认值，普通文件与对象流为 1473，多声道 PCM 输入流为 0。C 流接口把扬声器输出转为 float32，多声道 PCM 的短尾帧由适配层在渲染前补至 1536 点，以容纳落在补零段的偏移。旧 `ejoc_speaker_*` C 函数仍供已有程序使用，具有自己的固定槽数和位置输入。
+[文件任务](../../../core/task/task.cpp)保留前 64 帧的 trim 探测，把结果作为 `initial_trim` 传入。[流接口](../../../core/stream/stream.cpp)随帧接收更新。现有 C 配置中 `speaker_metadata_offset = 0` 表示沿用默认值，普通文件与对象流为 1473，多声道 PCM 输入流为 0。C 流接口把扬声器输出转为 float32，多声道 PCM 的短尾帧由适配层在渲染前补至 1536 点，以容纳落在补零段的偏移。公共 [`Renderer` 会话](../src/renderer_session.cpp)把对象帧交给模块内部的 [`SceneRenderer`](../src/scene_renderer.h)。旧 `ejoc_speaker_*` C 函数使用[内核文件](../src/speaker_kernel.cpp)中的 `InterleavedRenderer`，保留固定槽数、交错 PCM 与独立位置输入。
 
 替换实现时保持 `ObjectAudioFrame`、连续采样时钟及交错输出契约。可直接实现同一公共头文件，也可在上述两个调用处接入其他渲染类并替换 CMake 链接目标。无需修改对象来源或双耳渲染器。导出旧 C 函数的 DLL 还需保留对应兼容实现。

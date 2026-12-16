@@ -7,7 +7,7 @@
 #include "eac3joc_core.h"
 #include "bed_routing.h"
 #include "oamd_math.h"
-#include "speaker_meta.h"
+#include "scene_renderer.h"
 #include "speaker_trim.h"
 #include "speaker_layouts.h"
 
@@ -200,9 +200,9 @@ void plane_gains(const RegionGeometry& region,
     }
 }
 
-class Renderer {
+class InterleavedRenderer {
 public:
-    explicit Renderer(const LayoutGeometry* layout) noexcept : layout_(layout) {
+    explicit InterleavedRenderer(const LayoutGeometry* layout) noexcept : layout_(layout) {
         for (std::size_t standard = 0; standard < layout_->channel_count; ++standard) {
             standard_index_for_internal_[layout_->standard_from_internal[standard]] =
                 static_cast<std::uint8_t>(standard);
@@ -719,25 +719,25 @@ ejoc_speaker_renderer_handle EJOC_CALL ejoc_speaker_renderer_create(
     if (!layout) {
         return nullptr;
     }
-    return new (std::nothrow) ejoc::speaker::Renderer(layout);
+    return new (std::nothrow) ejoc::speaker::InterleavedRenderer(layout);
 }
 
 void EJOC_CALL ejoc_speaker_renderer_destroy(ejoc_speaker_renderer_handle handle) {
-    delete static_cast<ejoc::speaker::Renderer*>(handle);
+    delete static_cast<ejoc::speaker::InterleavedRenderer*>(handle);
 }
 
 int EJOC_CALL ejoc_speaker_renderer_reset(ejoc_speaker_renderer_handle handle) {
     if (!handle) {
         return -1;
     }
-    return static_cast<ejoc::speaker::Renderer*>(handle)->reset();
+    return static_cast<ejoc::speaker::InterleavedRenderer*>(handle)->reset();
 }
 
 const char* EJOC_CALL ejoc_speaker_renderer_last_error(ejoc_speaker_renderer_handle handle) {
     if (!handle) {
         return "speaker renderer handle is null";
     }
-    return static_cast<ejoc::speaker::Renderer*>(handle)->last_error();
+    return static_cast<ejoc::speaker::InterleavedRenderer*>(handle)->last_error();
 }
 
 int EJOC_CALL ejoc_speaker_renderer_process(
@@ -756,7 +756,7 @@ int EJOC_CALL ejoc_speaker_renderer_process(
     if (!handle) {
         return -1;
     }
-    return static_cast<ejoc::speaker::Renderer*>(handle)->process(
+    return static_cast<ejoc::speaker::InterleavedRenderer*>(handle)->process(
         objects16_interleaved, sample_count, metadata_count,
         metadata_offsets, ramp_durations, positions_q15,
         region_indices, height_enabled, object_gains, controls, output_interleaved);
@@ -945,7 +945,7 @@ int zone_region(const std::uint8_t zone_idx) {
 
 }  // namespace
 
-struct MetaRenderer::Impl {
+struct SceneRenderer::Impl {
     struct PendingTargets {
         std::vector<double> targets;
         std::uint32_t ramp_samples = 0;
@@ -1014,7 +1014,7 @@ struct MetaRenderer::Impl {
                     const std::uint32_t size_budget);
 };
 
-Status MetaRenderer::Impl::configure(const LayoutInfo& layout) {
+Status SceneRenderer::Impl::configure(const LayoutInfo& layout) {
     configured = false;
     info = layout;
     geometry = ejoc::speaker_tables::find_layout(layout.speaker_bitfield);
@@ -1077,7 +1077,7 @@ Status MetaRenderer::Impl::configure(const LayoutInfo& layout) {
     return Status::success();
 }
 
-void MetaRenderer::Impl::reset_state() {
+void SceneRenderer::Impl::reset_state() {
     meta_mode = false;
     meta_ready = false;
     n_meta = 0;
@@ -1093,14 +1093,14 @@ void MetaRenderer::Impl::reset_state() {
     error.clear();
 }
 
-bool MetaRenderer::Impl::bypassed(const audio::ProgramTrim* trim, const int object_index) const {
+bool SceneRenderer::Impl::bypassed(const audio::ProgramTrim* trim, const int object_index) const {
     if (trim == nullptr || object_index < 0 || object_index >= audio::kMaxSlots) {
         return false;
     }
     return trim->disable_per_object[object_index];
 }
 
-Status MetaRenderer::Impl::init_meta(const audio::Scene& frame) {
+Status SceneRenderer::Impl::init_meta(const audio::Scene& frame) {
     const audio::ProgramState& program = frame.program;
     std::vector<int> declared_labels;
     declared_labels.reserve(program.bed_labels.size());
@@ -1186,7 +1186,7 @@ Status MetaRenderer::Impl::init_meta(const audio::Scene& frame) {
     return Status::success();
 }
 
-Status MetaRenderer::Impl::compute_targets(const audio::Scene& frame,
+Status SceneRenderer::Impl::compute_targets(const audio::Scene& frame,
                                            const std::uint32_t block_index,
                                            const ejoc_speaker_controls& controls,
                                            const audio::ProgramTrim* trim,
@@ -1269,7 +1269,7 @@ Status MetaRenderer::Impl::compute_targets(const audio::Scene& frame,
     return Status::success();
 }
 
-void MetaRenderer::Impl::dynamic_spatial(const audio::ObjectRenderState& state,
+void SceneRenderer::Impl::dynamic_spatial(const audio::ObjectRenderState& state,
                                          const std::uint32_t warp_mode,
                                          const ejoc_speaker_controls& controls,
                                          const audio::ProgramTrim* trim, const int object_index,
@@ -1420,7 +1420,7 @@ void MetaRenderer::Impl::dynamic_spatial(const audio::ObjectRenderState& state,
     }
 }
 
-void MetaRenderer::Impl::bed_spatial(const audio::ProgramState& program, const int label,
+void SceneRenderer::Impl::bed_spatial(const audio::ProgramState& program, const int label,
                                      const std::uint32_t warp_mode,
                                      const ejoc_speaker_controls& controls,
                                      const audio::ProgramTrim* trim, const int object_index,
@@ -1487,7 +1487,7 @@ void MetaRenderer::Impl::bed_spatial(const audio::ProgramState& program, const i
     }
 }
 
-void MetaRenderer::Impl::isf_spatial(const audio::ProgramState& program,
+void SceneRenderer::Impl::isf_spatial(const audio::ProgramState& program,
                                      const int object_index, const std::uint32_t warp_mode,
                                      const audio::ProgramTrim* trim,
                                      std::vector<double>& spatial) {
@@ -1527,7 +1527,7 @@ void MetaRenderer::Impl::isf_spatial(const audio::ProgramState& program,
     }
 }
 
-void MetaRenderer::Impl::fold_vector(const std::vector<double>& input,
+void SceneRenderer::Impl::fold_vector(const std::vector<double>& input,
                                      const std::uint32_t warp_mode,
                                      std::vector<double>& output) const {
     const bool folding = fold_possible && warp_mode >= 2u;
@@ -1551,7 +1551,7 @@ void MetaRenderer::Impl::fold_vector(const std::vector<double>& input,
     }
 }
 
-void MetaRenderer::Impl::apply_targets(const std::vector<double>& targets,
+void SceneRenderer::Impl::apply_targets(const std::vector<double>& targets,
                                        const std::uint32_t ramp_samples) {
     if (current.size() != targets.size()) {
         current.assign(targets.size(), 0.0);
@@ -1582,7 +1582,7 @@ void MetaRenderer::Impl::apply_targets(const std::vector<double>& targets,
     meta_ready = true;
 }
 
-void MetaRenderer::Impl::render_meta_block(const audio::ObjectAudioFrame& frame,
+void SceneRenderer::Impl::render_meta_block(const audio::ObjectAudioFrame& frame,
                                            std::size_t start, int first, int count,
                                            double* output) {
     const std::uint8_t* standard_map = standard_for_internal.data();
@@ -1624,7 +1624,7 @@ void MetaRenderer::Impl::render_meta_block(const audio::ObjectAudioFrame& frame,
     }
 }
 
-Status MetaRenderer::Impl::schedule(const audio::Scene& frame,
+Status SceneRenderer::Impl::schedule(const audio::Scene& frame,
                                     const std::uint64_t event_sample,
                                     const ejoc_speaker_controls& controls,
                                     const audio::ProgramTrim* trim,
@@ -1655,34 +1655,34 @@ Status MetaRenderer::Impl::schedule(const audio::Scene& frame,
     return Status::success();
 }
 
-MetaRenderer::MetaRenderer() : impl_(std::make_unique<Impl>()) {}
+SceneRenderer::SceneRenderer() : impl_(std::make_unique<Impl>()) {}
 
-MetaRenderer::~MetaRenderer() = default;
+SceneRenderer::~SceneRenderer() = default;
 
-MetaRenderer::MetaRenderer(MetaRenderer&&) noexcept = default;
+SceneRenderer::SceneRenderer(SceneRenderer&&) noexcept = default;
 
-MetaRenderer& MetaRenderer::operator=(MetaRenderer&&) noexcept = default;
+SceneRenderer& SceneRenderer::operator=(SceneRenderer&&) noexcept = default;
 
-Status MetaRenderer::configure(const LayoutInfo& layout) {
+Status SceneRenderer::configure(const LayoutInfo& layout) {
     const Status status = impl_->configure(layout);
     impl_->reset_state();
     return status;
 }
 
-Status MetaRenderer::reset() {
+Status SceneRenderer::reset() {
     impl_->reset_state();
     return Status::success();
 }
 
-bool MetaRenderer::configured() const { return impl_->configured; }
+bool SceneRenderer::configured() const { return impl_->configured; }
 
-bool MetaRenderer::engaged() const { return impl_->meta_mode; }
+bool SceneRenderer::engaged() const { return impl_->meta_mode; }
 
-const char* MetaRenderer::last_error() const {
+const char* SceneRenderer::last_error() const {
     return impl_->error.empty() ? "" : impl_->error.c_str();
 }
 
-Status MetaRenderer::block_targets(const audio::Scene& scene,
+Status SceneRenderer::block_targets(const audio::Scene& scene,
                                    const std::uint32_t block_index,
                                    const ejoc_speaker_controls& controls,
                                    const audio::ProgramTrim* trim,
@@ -1718,7 +1718,7 @@ Status MetaRenderer::block_targets(const audio::Scene& scene,
     return Status::success();
 }
 
-Status MetaRenderer::process_frame(const audio::ObjectAudioFrame& frame,
+Status SceneRenderer::process_frame(const audio::ObjectAudioFrame& frame,
                                    const std::uint32_t metadata_offset,
                                    const ejoc_speaker_controls& controls,
                                    const audio::ProgramTrim* trim,
@@ -1790,7 +1790,7 @@ Status metadata_block_targets(const LayoutInfo& layout, const audio::Scene& scen
                               const ejoc_speaker_controls& controls,
                               const audio::ProgramTrim* trim, const std::uint32_t size_budget,
                               MetadataTargets* out) {
-    MetaRenderer renderer;
+    SceneRenderer renderer;
     const Status configured = renderer.configure(layout);
     if (!configured.ok()) {
         return configured;

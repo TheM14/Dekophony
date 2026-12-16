@@ -39,14 +39,14 @@ Status metadata_block_targets(const LayoutInfo& layout, const audio::Scene& scen
 
 // Stateful renderer for the full scene. PCM planes and the metadata state
 // share the object source's sample clock.
-class MetaRenderer {
+class SceneRenderer {
 public:
-    MetaRenderer();
-    ~MetaRenderer();
-    MetaRenderer(MetaRenderer&&) noexcept;
-    MetaRenderer& operator=(MetaRenderer&&) noexcept;
-    MetaRenderer(const MetaRenderer&) = delete;
-    MetaRenderer& operator=(const MetaRenderer&) = delete;
+    SceneRenderer();
+    ~SceneRenderer();
+    SceneRenderer(SceneRenderer&&) noexcept;
+    SceneRenderer& operator=(SceneRenderer&&) noexcept;
+    SceneRenderer(const SceneRenderer&) = delete;
+    SceneRenderer& operator=(const SceneRenderer&) = delete;
 
     // Binds the target layout.  Must be called once before process_frame().
     Status configure(const LayoutInfo& layout);

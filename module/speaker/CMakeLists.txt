@@ -7,7 +7,7 @@ endif()
 include(../../cmake/JocNative.cmake)
 
 add_library(speaker_renderer_objects OBJECT
-    src/renderer.cpp
+    src/renderer_session.cpp
     src/speaker_layout_lookup.cpp
     src/speaker_trim.cpp
     src/bed_routing.cpp
@@ -18,12 +18,12 @@ joc_module(speaker_renderer_objects)
 target_compile_definitions(speaker_renderer_objects PRIVATE EJOC_STATIC)
 
 # Only the kernel also exports the legacy ejoc_speaker_* C functions in joc_core.
-add_library(speaker_renderer STATIC src/speaker_renderer.cpp $<TARGET_OBJECTS:speaker_renderer_objects>)
+add_library(speaker_renderer STATIC src/speaker_kernel.cpp $<TARGET_OBJECTS:speaker_renderer_objects>)
 joc_module(speaker_renderer)
 target_compile_definitions(speaker_renderer PRIVATE EJOC_STATIC)
 
 if(JOC_BUILD_SHARED_KERNEL)
-    add_library(speaker_renderer_kernel OBJECT src/speaker_renderer.cpp)
+    add_library(speaker_renderer_kernel OBJECT src/speaker_kernel.cpp)
     joc_module(speaker_renderer_kernel)
     target_compile_definitions(speaker_renderer_kernel PRIVATE JOC_BUILD_DLL)
 endif()
