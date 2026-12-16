@@ -131,8 +131,6 @@ target_include_directories(joc_core
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core"
 )
 target_include_directories(joc_core PRIVATE module/joc_rebuilder/include module/speaker/include)
-# The legacy bitstream C API still calls the low-level parser directly.
-target_include_directories(joc_core PRIVATE module/joc_rebuilder/src)
 target_compile_definitions(joc_core PRIVATE JOC_BUILD_DLL)
 target_link_libraries(joc_core PRIVATE Threads::Threads eac3_decoder emdf_parser oamd_parser multichannel_pcm
     rosella_binaural_renderer atmos_master_exporter)

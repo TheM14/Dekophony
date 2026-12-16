@@ -7,7 +7,7 @@
 #include "joc/eac3_reader.h"
 #include "emdf_parser.h"
 #include "foundation/status.h"
-#include "bitstream/joc_parser.h"
+#include "joc/bitstream_api.h"
 
 namespace {
 
