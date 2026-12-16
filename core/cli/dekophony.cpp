@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <limits>
 #include <set>
 #include <stdexcept>
@@ -16,9 +17,7 @@
 #include "foundation/fs_utf8.h"
 #include "multichannel/render_wav.h"
 #include "dekophony_core.h"
-#include "dekophony/eac3_file_input.h"
-#include "task/task.h"
-#include "dekophony/atmos_master_exporter.h"
+#include "api/frontend_io.h"
 
 namespace {
 
@@ -374,8 +373,7 @@ std::string resolve_output(const Options& options, const std::string& source,
     if (!requested.empty()) {
         std::error_code error;
         const fs::path absolute = fs::absolute(fs_utf8::to_path(requested), error);
-        const auto path = error ? requested : fs_utf8::from_path(absolute);
-        return options.damf ? dekophony::atmos::damf_manifest_path(path) : path;
+        return error ? requested : fs_utf8::from_path(absolute);
     }
     const fs::path directory = fs_utf8::to_path(executable_directory) / "output";
     const std::string stem = fs_utf8::from_path(fs_utf8::to_path(source).stem());
@@ -442,6 +440,25 @@ std::string format_eta(double seconds) {
     char buffer[64];
     std::snprintf(buffer, sizeof(buffer), "%.0fs", seconds);
     return buffer;
+}
+
+struct ReportFile {
+    std::string path;
+    bool written = false;
+};
+
+void DEKOPHONY_CALL write_report(void* user, const char* json, std::size_t size) noexcept {
+    auto& report = *static_cast<ReportFile*>(user);
+    try {
+        std::ofstream file(fs_utf8::to_path(report.path), std::ios::binary);
+        file.write(json, static_cast<std::streamsize>(size));
+        file.put('\n');
+        file.close();
+        report.written = file.good();
+    } catch (...) {
+        // Exceptions cannot cross the C callback. The caller reports the failure.
+        report.written = false;
+    }
 }
 
 void DEKOPHONY_CALL on_event(void* user, const dekophony_event* event) {
@@ -617,10 +634,15 @@ int main(int argc, char** argv) {
     const bool binaural_mode = options.binaural;
     const std::string project_directory =
         executable_dir(arguments.empty() ? std::string() : arguments.front());
-    const std::string output_path = resolve_output(options, options.input, project_directory);
-    if (options.damf && dekophony::atmos::is_damf_member(output_path, options.report_json)) {
-        std::fprintf(stderr, "dekophony: --report-json would overwrite part of the DAMF master\n");
-        return 2;
+    std::string output_path = resolve_output(options, options.input, project_directory);
+    if (options.damf) {
+        std::vector<char> manifest(output_path.size() + sizeof(".atmos"));
+        if (dekophony_frontend_damf_path(output_path.c_str(), options.report_json.c_str(),
+                                         manifest.data(), manifest.size()) != DEKOPHONY_OK) {
+            std::fprintf(stderr, "dekophony: %s\n", dekophony_last_error_detail());
+            return 2;
+        }
+        output_path = manifest.data();
     }
     dekophony_task_config config{};
     config.struct_size = sizeof(config);
@@ -696,14 +718,11 @@ int main(int argc, char** argv) {
     std::error_code directory_error;
     fs::create_directories(fs_utf8::to_path(output_path).parent_path(), directory_error);
 
-    // Select the PCM provider here. The file pipeline only calls Decoder.
-    auto decoder = options.bed.empty()
-                       ? dekophony::decoder::make_ffmpeg_decoder(options.ffmpeg, options.work_dir)
-                       : dekophony::decoder::make_pcm_reader(options.bed);
-    std::vector<dekophony_validation_issue> issues;
-    std::uint32_t errors = 0;
-    const auto validated = dekophony::task::validate(config, &issues, &errors, *decoder);
-    const auto issue_count = static_cast<std::uint32_t>(issues.size());
+    // bed_path selects predecoded PCM. With it unset the DLL opens the
+    // configured FFmpeg backend. Neither decoder's C++ state leaves the DLL.
+    dekophony_validation_issue issues[32]{};
+    std::uint32_t issue_count = 0;
+    const auto validated = dekophony_task_validate(&config, issues, 32u, &issue_count);
     for (std::uint32_t index = 0; index < std::min(issue_count, 32u); ++index) {
         if (issues[index].severity >= 2u) {
             std::fprintf(stderr, "[error] %s: %s\n", issues[index].field, issues[index].message);
@@ -712,7 +731,7 @@ int main(int argc, char** argv) {
                          issues[index].message);
         }
     }
-    if (!validated.ok()) {
+    if (validated != DEKOPHONY_OK) {
         std::fprintf(stderr, "dekophony: error: configuration rejected (%u issue(s))\n", issue_count);
         return 2;
     }
@@ -735,20 +754,10 @@ int main(int argc, char** argv) {
     }
 
     dekophony_task_result result{};
-    dekophony::atmos::Statistics master_stats;
-    const dekophony_error status = dekophony::task::run(config, &sink, &result, *decoder, &master_stats).code();
-
-    const std::string report_path =
-        options.report_json_set ? options.report_json : (output_path + ".report.json");
-    {
-        std::string report;
-        if (dekophony::task::result_to_json(result, &report, &master_stats).ok()) {
-            if (std::FILE* file = fs_utf8::fopen(report_path, "wb")) {
-                std::fwrite(report.data(), 1, report.size(), file);
-                std::fputc('\n', file);
-                std::fclose(file);
-            }
-        }
+    ReportFile report{options.report_json_set ? options.report_json : (output_path + ".report.json")};
+    const auto status = dekophony_task_execute_with_report(&config, &sink, &result, write_report, &report);
+    if (!report.written) {
+        std::fprintf(stderr, "[warning] cannot write report: %s\n", report.path.c_str());
     }
 
     std::printf("\nresult: %s\n", status == DEKOPHONY_OK ? "ok" : dekophony_error_name(status));
@@ -769,7 +778,7 @@ int main(int argc, char** argv) {
                 static_cast<unsigned long long>(result.output_over_unity_values));
     std::printf(options.damf ? "  manifest SHA  : %s\n" : "  sha256        : %s\n",
                 result.output_sha256[0] != '\0' ? result.output_sha256 : "(skipped)");
-    std::printf("  report        : %s\n", report_path.c_str());
+    if (report.written) { std::printf("  report        : %s\n", report.path.c_str()); }
     // Each stage time is measured where that stage actually runs, and the three
     // stages now overlap (see the pipeline in core/task/task.cpp), so the stage
     // times deliberately do not add up to the wall-clock total.

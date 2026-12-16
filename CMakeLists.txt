@@ -103,6 +103,7 @@ target_compile_definitions(dekophony_core_impl PUBLIC EJOC_STATIC)
 
 add_library(dekophony_core SHARED
     core/api/dekophony_api.cpp
+    core/api/frontend_io.cpp
     core/api/dekophony_stream_api.cpp
     core/api/dekophony_task_api.cpp
     $<TARGET_OBJECTS:joc_rebuilder_objects>
