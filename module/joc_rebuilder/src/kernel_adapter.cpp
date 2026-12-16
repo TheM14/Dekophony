@@ -1,11 +1,11 @@
-#include "objects16.h"
+#include "kernel_adapter.h"
 
 #include <cstdint>
 #include <cstdio>
 
 namespace joc::joc {
 
-Status rebuild_objects16(ejoc_renderer_handle handle, const joc_frame_params& params,
+Status rebuild_object_frame(ejoc_renderer_handle handle, const joc_frame_params& params,
                          const float* bed_planar, const float* lfe,
                          std::uint32_t core_channel_count, bool has_metadata, float gain,
                          std::vector<float>* out16, std::string* error) {

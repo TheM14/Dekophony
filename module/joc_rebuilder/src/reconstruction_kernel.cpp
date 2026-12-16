@@ -48,14 +48,14 @@ const uint8_t* parameter_band_map(const int bands) noexcept {
     }
 }
 
-class Renderer final {
+class ReconstructionKernel final {
 public:
-    Renderer() noexcept {
+    ReconstructionKernel() noexcept {
         initialize_tables();
         reset();
     }
 
-    ~Renderer() noexcept {
+    ~ReconstructionKernel() noexcept {
         stop_workers();
     }
 
@@ -681,14 +681,14 @@ private:
     enum class FrameMode : uint8_t { Normal, Hold, HardCut, Passthrough };
 
     // ---- frame-level state machine ------------------------------------- //
-    // The Renderer owns the seq state machine (normal / hold / hard cut /
+    // The ReconstructionKernel owns the seq state machine (normal / hold / hard cut /
     // passthrough), the per-object previous matrix and its presence marker, the
     // analysis/synthesis state, the LFE delay ring with its clipgain ramp, and
     // the 8-plane core history of the passthrough path, so one audio frame in
     // produces the complete 16-channel object frame.
 
     float held_analysis_scalar() const noexcept {
-        // Sentinel: a renderer that has not seen a JOC frame yet reports unity
+        // Sentinel: a kernel that has not seen a JOC frame yet reports unity
         // gain (clipgain 1.0).
         return (analysis_phase_ <= 0.0f && analysis_phase_ != 0.0f) ? 1.0f
                                                                    : analysis_phase_;
@@ -1073,10 +1073,10 @@ private:
             clear_lfe_ring();
         }
         // The parse status decides whether the frame's clipgain is usable; a
-        // declared-channel-count change (status 9) is only the renderer's own
+        // declared-channel-count change (status 9) is only the kernel's own
         // dispatch tag, so the new gain still applies to that frame.
         const uint32_t parse_status = status;
-        // A declared core-channel-count change is the renderer's status 9: hard
+        // A declared core-channel-count change is the kernel's status 9: hard
         // cut with the LFE ring cleared, while the clipgain ramp state is kept.
         if (has_metadata && status == 0u && input.declared_core_channels != 0u &&
             n_channels_prev_ >= 0 &&
@@ -1233,39 +1233,39 @@ const char* EJOC_CALL ejoc_build_info(void) {
 }
 
 ejoc_renderer_handle EJOC_CALL ejoc_renderer_create(void) {
-    return new (std::nothrow) ejoc::Renderer();
+    return new (std::nothrow) ejoc::ReconstructionKernel();
 }
 
 void EJOC_CALL ejoc_renderer_destroy(ejoc_renderer_handle handle) {
-    delete static_cast<ejoc::Renderer*>(handle);
+    delete static_cast<ejoc::ReconstructionKernel*>(handle);
 }
 
 int EJOC_CALL ejoc_renderer_reset(ejoc_renderer_handle handle) {
     if (!handle) {
         return -1;
     }
-    return static_cast<ejoc::Renderer*>(handle)->reset();
+    return static_cast<ejoc::ReconstructionKernel*>(handle)->reset();
 }
 
 int EJOC_CALL ejoc_renderer_set_threads(ejoc_renderer_handle handle, uint32_t total_threads) {
     if (!handle) {
         return -1;
     }
-    return static_cast<ejoc::Renderer*>(handle)->set_threads(total_threads);
+    return static_cast<ejoc::ReconstructionKernel*>(handle)->set_threads(total_threads);
 }
 
 uint32_t EJOC_CALL ejoc_renderer_thread_count(ejoc_renderer_handle handle) {
     if (!handle) {
         return 0;
     }
-    return static_cast<ejoc::Renderer*>(handle)->thread_count();
+    return static_cast<ejoc::ReconstructionKernel*>(handle)->thread_count();
 }
 
 const char* EJOC_CALL ejoc_renderer_last_error(ejoc_renderer_handle handle) {
     if (!handle) {
         return "null renderer handle";
     }
-    return static_cast<ejoc::Renderer*>(handle)->error();
+    return static_cast<ejoc::ReconstructionKernel*>(handle)->error();
 }
 
 int EJOC_CALL ejoc_renderer_process(
@@ -1287,7 +1287,7 @@ int EJOC_CALL ejoc_renderer_process(
     if (!handle) {
         return -1;
     }
-    return static_cast<ejoc::Renderer*>(handle)->process(
+    return static_cast<ejoc::ReconstructionKernel*>(handle)->process(
         bed_planar, lfe, core_channel_count, phase_shift, object_mask, n_bands, n_dpoints,
         slope_idx, offset_ts, dq, clipgain, phase_new, output_scale, output16_planar);
 }
@@ -1300,7 +1300,7 @@ int EJOC_CALL ejoc_renderer_render_frame(ejoc_renderer_handle handle,
     if (!input) {
         return -1;
     }
-    return static_cast<ejoc::Renderer*>(handle)->render_frame(*input);
+    return static_cast<ejoc::ReconstructionKernel*>(handle)->render_frame(*input);
 }
 
 }  // extern "C"

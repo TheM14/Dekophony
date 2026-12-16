@@ -7,7 +7,7 @@
 #include "eac3_reader.h"
 #include "foundation/stages.h"
 #include "bitstream/joc_parser.h"
-#include "objects16.h"
+#include "kernel_adapter.h"
 
 namespace joc::rebuild {
 namespace {
@@ -260,7 +260,7 @@ Status Rebuilder::rebuild(const audio::CorePcmFrame& pcm, audio::ObjectAudioFram
     }
 
     std::string error;
-    const auto status = joc::rebuild_objects16(s.kernel, params, s.lanes.data(), s.lfe.data(),
+    const auto status = joc::rebuild_object_frame(s.kernel, params, s.lanes.data(), s.lfe.data(),
                                                count, group.params != nullptr, s.gain,
                                                &output.pcm_planar, &error);
     if (!status.ok()) {

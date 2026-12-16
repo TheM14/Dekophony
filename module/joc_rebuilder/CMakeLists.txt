@@ -17,7 +17,7 @@ endif()
 add_library(joc_rebuilder_objects OBJECT
     src/rebuilder.cpp
     src/metadata.cpp
-    src/objects16.cpp
+    src/kernel_adapter.cpp
     src/bitstream/bed_layout.cpp
     src/bitstream/joc_container.cpp
     src/bitstream/joc_parser.cpp
@@ -30,9 +30,9 @@ target_compile_definitions(joc_rebuilder_objects PRIVATE EJOC_STATIC)
 # Only the kernel needs two compilations. The original shared ABI exports
 # ejoc_renderer_* while the standalone archive uses plain functions.
 if(MSVC)
-    set_source_files_properties(src/eac3joc_core.cpp PROPERTIES COMPILE_OPTIONS "/wd4324")
+    set_source_files_properties(src/reconstruction_kernel.cpp PROPERTIES COMPILE_OPTIONS "/wd4324")
 endif()
-add_library(joc_rebuilder STATIC src/eac3joc_core.cpp
+add_library(joc_rebuilder STATIC src/reconstruction_kernel.cpp
     $<TARGET_OBJECTS:joc_rebuilder_objects>
     $<TARGET_OBJECTS:emdf_parser_objects>
     $<TARGET_OBJECTS:oamd_parser_objects>
@@ -43,7 +43,7 @@ target_compile_definitions(joc_rebuilder PRIVATE EJOC_STATIC)
 target_link_libraries(joc_rebuilder PUBLIC Threads::Threads)
 
 if(JOC_BUILD_SHARED_KERNEL)
-    add_library(joc_rebuilder_kernel OBJECT src/eac3joc_core.cpp)
+    add_library(joc_rebuilder_kernel OBJECT src/reconstruction_kernel.cpp)
     joc_module(joc_rebuilder_kernel)
     target_link_libraries(joc_rebuilder_kernel PRIVATE Threads::Threads)
 endif()
