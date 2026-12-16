@@ -34,8 +34,6 @@ joc::stream::Config to_config(const joc_stream_config& config) {
         out.metadata_offset = config.speaker_metadata_offset;
     }
     out.binaural_mode = config.binaural_mode != 0u ? config.binaural_mode : JOC_BINAURAL_MID;
-    if (config.hrtf_path != nullptr) { out.hrtf_path = config.hrtf_path; }
-    if (config.kernels_path != nullptr) { out.kernels_path = config.kernels_path; }
     if (config.binaural_tail_seconds > 0.0) { out.tail_seconds = config.binaural_tail_seconds; }
     if (config.object_delay_samples != 0u) {
         out.object_delay_samples = config.object_delay_samples;
@@ -45,8 +43,6 @@ joc::stream::Config to_config(const joc_stream_config& config) {
     if (config.personalized_headphone_path != nullptr) {
         out.personalized_headphone_path = config.personalized_headphone_path;
     }
-    // 0 is the documented "off" spelling for the room switch.
-    out.jochrtf_room = config.jochrtf_room;
     // 0 is "unset" here as well: the Rosella path defaults to the public bank.
     if (config.rosella_filterbank != 0u) {
         out.rosella_filterbank = config.rosella_filterbank;

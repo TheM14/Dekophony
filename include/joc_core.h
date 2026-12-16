@@ -85,7 +85,7 @@ enum {
     JOC_BINAURAL_QMF_BANDS = 64,
     JOC_BINAURAL_HYBRID_BANDS = 77,
     JOC_QMF_HOP_SAMPLES = 64,
-    JOC_BINAURAL_LATENCY_SAMPLES = 961, /* SOFA/.jochrtf and Rosella bank 1 */
+    JOC_BINAURAL_LATENCY_SAMPLES = 961, /* Rosella Public filterbank */
     JOC_LFE_DELAY_SAMPLES = 1217
 };
 
@@ -355,8 +355,7 @@ typedef enum joc_clip_action {
 
 /* Which 64-QMF / 77-hybrid filterbank the Rosella .personalized_headphone path
  * renders through.  The two banks differ in coefficients, hybrid tap count,
- * high-band slot delay and total latency, so they are not interchangeable; the
- * SOFA and .jochrtf paths always use JOC_ROSELLA_FILTERBANK_PUBLIC. */
+ * high-band slot delay and total latency. */
 typedef enum joc_rosella_filterbank {
     JOC_ROSELLA_FILTERBANK_PUBLIC = 1,  /* 13-tap hybrid, 6-slot delay, 961 samples */
     JOC_ROSELLA_FILTERBANK_CAPTURED = 2 /* 11-tap hybrid, 3-slot delay, 448 samples */
@@ -388,8 +387,7 @@ typedef struct joc_task_config {
     const char* speaker_layout_name;
     uint32_t speaker_metadata_offset;   /* default 1473 */
     uint32_t binaural_mode;
-    const char* hrtf_path;              /* .jochrtf */
-    const char* kernels_path;           /* rosella_kernels.npz */
+    const void* reserved_binaural[2]; /* keep zero for ABI compatibility */
     double binaural_tail_seconds;       /* default 5.0 */
     double binaural_tail_threshold;     /* binaural only; 0 disables trimming */
     uint32_t binaural_chunk_frames;     /* accepted for CLI parity; no effect */
@@ -411,11 +409,9 @@ typedef struct joc_task_config {
 
     joc_cancel_token* cancel;           /* optional */
 
-    /* Binaural input (config version 2): a compiled .jochrtf field (hrtf_path)
-     * or a Rosella .personalized_headphone model. */
     const char* personalized_headphone_path; /* Rosella .personalized_headphone input */
     uint32_t rosella_filterbank;        /* joc_rosella_filterbank; 0 = PUBLIC */
-    uint32_t jochrtf_room;              /* non-zero enables the project room */
+    uint32_t reserved_binaural_flags; /* keep zero */
 
     /* Version 5. Output bed only. NULL selects ADM 5.1 or DAMF 0.1.
      * Both accept "5.1", "7.1", "7.1.2". DAMF also accepts "0.1". */

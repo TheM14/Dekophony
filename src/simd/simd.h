@@ -53,10 +53,6 @@ enum class Kernel {
     qmf_synthesis_basis,
     // Hybrid analysis low join, see kHybrid* below.
     hybrid_low_join,
-    // Hybrid-domain path rendering, see kPathBands below.
-    render_hybrid_path,
-    // Scalar-times-vector accumulate over interleaved complexes.
-    complex_axpy,
     // QMF analysis polyphase accumulate, see kQmfAnalysisBands below.
     qmf_analysis_taps,
     // Element-wise complex product of two whole runs.
@@ -64,7 +60,7 @@ enum class Kernel {
     count,
 };
 
-// Both filterbanks apply the same map: for every output row and every one of the
+// In the Public filterbank, for every output row and every one of the
 // 64 bands, four ranks each accumulate 128 taps.
 inline constexpr std::size_t kSynthesisBands = 64;
 inline constexpr std::size_t kSynthesisRanks = 4;
@@ -78,15 +74,12 @@ inline constexpr std::size_t kHybridOutputs = 32;
 // that the staged values stay in the first-level cache.
 inline constexpr std::size_t kHybridJoinBlock = 32;
 
-// Bands in one ear of a rendered path (the SOFA renderer's 77-band hybrid domain).
-inline constexpr std::size_t kPathBands = 77;
-
 // The cascade packs whole groups into a vector, so it needs at least one full
 // packing: a size of 8 covers a 512-bit stage.  Smaller transforms are rare enough
 // (and short enough) that the caller's portable loop is the right answer there.
 inline constexpr std::size_t kMinVectorFftSize = 8;
 
-// Bands in one QMF analysis row (the polyphase accumulator of both filterbanks).
+// Bands in one row of the Public QMF polyphase accumulator.
 inline constexpr std::size_t kQmfAnalysisBands = 64;
 
 const char* isa_name(Isa isa) noexcept;
@@ -133,26 +126,6 @@ struct Kernels {
     void (*hybrid_low_join)(const double* values, const double* kernel, double* out,
                             std::size_t rows) noexcept = nullptr;
 
-    // One rendered path.  For each ear e and band b, with the ear's history sample
-    // h and the path's transfer t:
-    //     out[e][b].re += h.re * t[e][b].re * scale - h.im * t[e][b].im * scale
-    //     out[e][b].im += h.re * t[e][b].im * scale + h.im * t[e][b].re * scale
-    // `history0` and `history1` are the two ears' [kPathBands] interleaved complex
-    // rows (they come from different places in the history ring); `transfer` and
-    // `out` are [2][kPathBands] interleaved complexes.  The scale multiplies each
-    // product separately, exactly as the caller writes it, so the bands -- which
-    // are independent accumulations into independent outputs -- are what the lanes
-    // carry.
-    void (*render_hybrid_path)(double* out, const double* transfer, const double* history0,
-                               const double* history1, double scale) noexcept = nullptr;
-
-    // `count` interleaved complexes, accumulated in place:
-    //     out[i] += field[i] * scale
-    // Every element is an independent accumulation of one product, so the lanes
-    // carry neighbouring elements and each one keeps the caller's multiply-then-add.
-    void (*complex_axpy)(double* out, const double* field, double scale,
-                         std::size_t count) noexcept = nullptr;
-
     // QMF analysis polyphase accumulate: `rows` rows of kQmfAnalysisBands bands,
     //     out[row][band] += source[row][band] * coefficients[band]
     // Neighbouring bands are neighbouring outputs, so they are what fills a vector;
@@ -184,16 +157,6 @@ inline void qmf_synthesis_basis(const double* values, const double* basis, doubl
 inline void hybrid_low_join(const double* values, const double* kernel, double* out,
                             std::size_t rows) noexcept {
     kernels().hybrid_low_join(values, kernel, out, rows);
-}
-
-inline void render_hybrid_path(double* out, const double* transfer, const double* history0,
-                               const double* history1, double scale) noexcept {
-    kernels().render_hybrid_path(out, transfer, history0, history1, scale);
-}
-
-inline void complex_axpy(double* out, const double* field, double scale,
-                         std::size_t count) noexcept {
-    kernels().complex_axpy(out, field, scale, count);
 }
 
 inline void qmf_analysis_taps(double* out, const double* source, const double* coefficients,

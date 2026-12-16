@@ -190,72 +190,6 @@ void hybrid_low_join_avx2(const double* values, const double* kernel, double* ou
     }
 }
 
-// One rendered path, two bands per vector.
-//
-// A band's real and imaginary parts are adjacent, so a vector holds two whole
-// bands and the cross terms are one swap away -- the same shape the FFT kernel
-// uses.  Two products are needed per component here (`h * t` and `h * swapped(t)`),
-// each scaled on its own, and the real part is their difference while the
-// imaginary part is their sum: addsub produces both pairings and a blend keeps
-// one lane of each.  Bands are independent accumulations into independent
-// outputs, so this is still nothing but cross-band parallelism.
-void render_hybrid_path_avx2(double* out, const double* transfer, const double* history0,
-                             const double* history1, double scale) noexcept {
-    const __m256d factor = _mm256_set1_pd(scale);
-    const double* histories[2] = {history0, history1};
-    for (std::size_t ear = 0u; ear < 2u; ++ear) {
-        const double* source = histories[ear];
-        const double* taps = transfer + ear * kPathBands * 2u;
-        double* destination = out + ear * kPathBands * 2u;
-        std::size_t band = 0u;
-        for (; band + 2u <= kPathBands; band += 2u) {
-            const __m256d history = _mm256_loadu_pd(source + band * 2u);
-            const __m256d tap = _mm256_loadu_pd(taps + band * 2u);
-            const __m256d product = _mm256_mul_pd(_mm256_mul_pd(history, tap), factor);
-            const __m256d crossed = _mm256_mul_pd(
-                _mm256_mul_pd(history, _mm256_permute_pd(tap, 0x05)), factor);
-            const __m256d difference =
-                _mm256_addsub_pd(product, _mm256_permute_pd(product, 0x05));
-            const __m256d sum = _mm256_add_pd(crossed, _mm256_permute_pd(crossed, 0x05));
-            // `difference` carries the real parts in lanes 0 and 2, `sum` the
-            // imaginary ones in lanes 1 and 3 (four elements, so the blend takes a
-            // four-bit selector).
-            const __m256d result = _mm256_blend_pd(difference, sum, 0xa);
-            _mm256_storeu_pd(destination + band * 2u,
-                             _mm256_add_pd(_mm256_loadu_pd(destination + band * 2u), result));
-        }
-        for (; band < kPathBands; ++band) {
-            const double source_real = source[band * 2u];
-            const double source_imag = source[band * 2u + 1u];
-            const double tap_real = taps[band * 2u];
-            const double tap_imag = taps[band * 2u + 1u];
-            destination[band * 2u] +=
-                source_real * tap_real * scale - source_imag * tap_imag * scale;
-            destination[band * 2u + 1u] +=
-                source_real * tap_imag * scale + source_imag * tap_real * scale;
-        }
-    }
-}
-
-// Scalar times a run of interleaved complexes, accumulated in place.  The elements
-// are independent, so two complexes (one 256-bit vector) go together and each
-// component keeps the caller's own multiply-then-add.
-void complex_axpy_avx2(double* out, const double* field, double scale,
-                       std::size_t count) noexcept {
-    const __m256d factor = _mm256_set1_pd(scale);
-    std::size_t index = 0u;
-    for (; index + 2u <= count; index += 2u) {
-        const std::size_t offset = index * 2u;
-        _mm256_storeu_pd(out + offset,
-                         _mm256_add_pd(_mm256_loadu_pd(out + offset),
-                                       _mm256_mul_pd(_mm256_loadu_pd(field + offset), factor)));
-    }
-    for (; index < count; ++index) {
-        out[index * 2u] += field[index * 2u] * scale;
-        out[index * 2u + 1u] += field[index * 2u + 1u] * scale;
-    }
-}
-
 // QMF analysis polyphase accumulate: the 64 bands of a row are 64 independent
 // accumulations of one product each, and the coefficient row is reused by every
 // row, so the rows stream past a first-level-cache-resident set of coefficients.
@@ -308,8 +242,6 @@ const Kernels kAvx2{
     &fft_butterflies_avx2,
     &qmf_synthesis_basis_avx2,
     &hybrid_low_join_avx2,
-    &render_hybrid_path_avx2,
-    &complex_axpy_avx2,
     &qmf_analysis_taps_avx2,
     &complex_multiply_avx2,
 };

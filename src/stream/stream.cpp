@@ -5,7 +5,6 @@
 #include <utility>
 
 #include "foundation/status.h"
-#include "hrtf/jochrtf.h"
 #include "joc/rosella_binaural.h"
 
 namespace joc::stream {
@@ -25,7 +24,6 @@ void pad_planes(const audio::ObjectAudioFrame& frame, std::size_t planes,
 }  // namespace
 
 void Stream::reset_state() {
-    pending_metadata_.reset();
     object_frame_ = {};
     bed_input_channels_ = 0;
     bed_pending_.clear();
@@ -37,11 +35,8 @@ void Stream::reset_state() {
     read_offset_ = 0;
     info_ = Info();
     info_.output_channels = output_channels_;
-    if (binaural_ready_) {
-        binaural_.reset();
-    }
-    rosella_pending_.clear();
-    rosella_read_offset_ = 0;
+    binaural_pending_.clear();
+    binaural_read_offset_ = 0;
 }
 
 Status Stream::create(const Config& config) {
@@ -80,51 +75,25 @@ Status Stream::create(const Config& config) {
         speaker_enabled_ = true;
         output_channels_ = speaker_.output_channels();
     } else if (config_.output == JOC_STREAM_OUT_BINAURAL) {
-        binaural_enabled_ = true;
-        // The HRTF input precedence is joc_task_config's: a Rosella
-        // .personalized_headphone wins over a SOFA that the library compiles, and
-        // the compiled .jochrtf (hrtf_path) stays the fallback input.
-        if (!config_.personalized_headphone_path.empty()) {
-            rosella::Options options;
-            options.model_path = config_.personalized_headphone_path;
-            options.profile = static_cast<rosella::Profile>(config_.binaural_mode);
-            options.tail_seconds = config_.tail_seconds;
-            options.filterbank = config_.rosella_filterbank == JOC_ROSELLA_FILTERBANK_CAPTURED
-                                     ? rosella::Filterbank::Captured : rosella::Filterbank::Public;
-            const auto status = rosella::create(options, headphones_);
-            if (!status.ok()) {
-                return Status::fail(status.code(), stage::kRender,
-                                    "binaural setup failed: " + status.message());
-            }
-            output_channels_ = 2;
-        } else {
-            hrtf::Field field;
-            hrtf::Kernels kernels;
-            Status status = Status::success();
-            status = hrtf::load_jochrtf(config_.hrtf_path, &field);
-            if (status.ok()) {
-                status = config_.kernels_path.empty()
-                             ? (kernels = hrtf::builtin_kernels(), Status::success())
-                             : hrtf::load_kernels(config_.kernels_path, &kernels);
-            }
-            binaural::Profile profile = binaural::Profile::Mid;
-            if (status.ok() && config_.binaural_mode == JOC_BINAURAL_NEAR) {
-                profile = binaural::Profile::Near;
-            } else if (status.ok() && config_.binaural_mode == JOC_BINAURAL_FAR) {
-                profile = binaural::Profile::Far;
-            }
-            if (status.ok()) {
-                binaural::RoomConstants room;
-                room.enable_early_reflections = config_.jochrtf_room ? 1u : 0u;
-                room.enable_late_room = room.enable_early_reflections;
-                status = binaural_.open(field, kernels, profile, room);
-            }
-            if (!status.ok()) {
-                return status;
-            }
-            binaural_ready_ = true;
-            output_channels_ = 2;
+        if (config_.personalized_headphone_path.empty()) {
+            return Status::fail(JOC_ERR_INVALID_CONFIG, stage::kRender,
+                                "binaural rendering requires a Rosella .personalized_headphone model");
         }
+        if (config_.rosella_filterbank > JOC_ROSELLA_FILTERBANK_CAPTURED) {
+            return Status::fail(JOC_ERR_INVALID_CONFIG, stage::kRender, "invalid Rosella filterbank");
+        }
+        rosella::Options options;
+        options.model_path = config_.personalized_headphone_path;
+        options.profile = static_cast<rosella::Profile>(config_.binaural_mode);
+        options.tail_seconds = config_.tail_seconds;
+        options.filterbank = config_.rosella_filterbank == JOC_ROSELLA_FILTERBANK_CAPTURED
+                                 ? rosella::Filterbank::Captured : rosella::Filterbank::Public;
+        const auto status = rosella::create(options, headphones_);
+        if (!status.ok()) {
+            return Status::fail(status.code(), stage::kRender,
+                                "binaural setup failed: " + status.message());
+        }
+        output_channels_ = 2;
     } else {
         output_channels_ = JOC_OUTPUT_CHANNELS;
     }
@@ -364,8 +333,8 @@ Status Stream::render_object_frame() {
         frame.object_delay_samples = config_.object_delay_samples;
         const auto status = headphones_->render(frame, produced_);
         if (!status.ok()) { return status; }
-        rosella_pending_.insert(rosella_pending_.end(), produced_.begin(), produced_.end());
-        release_rosella_output(kFrameSamples);
+        binaural_pending_.insert(binaural_pending_.end(), produced_.begin(), produced_.end());
+        release_binaural_output(kFrameSamples);
         ++info_.frames_out;
         info_.samples_out += produced_.size() / 2u;
         return Status::success();
@@ -375,69 +344,37 @@ Status Stream::render_object_frame() {
         return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kRender,
                             "object frame exceeds the fixed renderer input or is invalid");
     }
-    pending_metadata_.reset();
-    if (frame.metadata) {
-        pending_metadata_ = oamd::make_update(std::move(*frame.metadata));
-    }
-    // Keep the legacy [16][1536] padding at the renderer boundary.
+    // The raw C output retains its [16][1536] layout.
     if (frame.object_count + 1 == JOC_OUTPUT_CHANNELS && frame.frame_samples == kFrameSamples) {
-        return render_objects16(frame.pcm_planar);
+        output_.insert(output_.end(), frame.pcm_planar.begin(), frame.pcm_planar.end());
+    } else {
+        pad_planes(frame, JOC_OUTPUT_CHANNELS, objects_frame_);
+        output_.insert(output_.end(), objects_frame_.begin(), objects_frame_.end());
     }
-    pad_planes(frame, JOC_OUTPUT_CHANNELS, objects_frame_);
-    return render_objects16(objects_frame_);
-}
-
-Status Stream::render_objects16(const std::vector<float>& objects16) {
-    if (config_.output == JOC_STREAM_OUT_PCM_OBJECTS16) {
-        output_.insert(output_.end(), objects16.begin(), objects16.end());
-        info_.frames_out++;
-        info_.samples_out += kFrameSamples;
-        return Status::success();
-    }
-
-    const Status submitted =
-        binaural_.submit_frame(objects16.data(),
-                               pending_metadata_ ? &*pending_metadata_ : nullptr,
-                               static_cast<std::int64_t>(info_.frames_out),
-                               object_frame_.outer_offset,
-                               static_cast<std::int64_t>(config_.object_delay_samples));
-    if (!submitted.ok()) {
-        return submitted;
-    }
-    binaural_.take_output(&produced_);
-    output_.reserve(output_.size() + produced_.size());
-    for (const double value : produced_) {
-        output_.push_back(static_cast<float>(value));
-    }
-    info_.frames_out++;
-    info_.samples_out += produced_.size() / 2u;
+    ++info_.frames_out;
+    info_.samples_out += kFrameSamples;
     return Status::success();
 }
 
-// The Rosella runtime is driven exactly like the SOFA runtime (the same frame,
-// update, frame index, outer offset and object delay), but it renders in chunks
-// of its own size (64 frames by default), so a frame usually yields either
-// nothing or a whole chunk.  Its output therefore waits in a FIFO and is released
-// one frame's worth at a time, which keeps the stream's contract intact: pushing
-// one syncframe leaves exactly JOC_FRAME_SAMPLES samples for the caller to pull,
-// and nothing is dropped or counted twice.  pull() and flush() release the rest.
-void Stream::release_rosella_output(std::size_t limit) {
+// A renderer may return several frames at once. Release them in order across
+// push, pull and flush without counting the same samples twice.
+void Stream::release_binaural_output(std::size_t limit) {
     if (!headphones_ || limit == 0u) {
         return;
     }
-    const std::size_t count = std::min(limit, rosella_pending_samples());
+    const std::size_t count = std::min(limit, binaural_pending_samples());
     if (count == 0u) {
         return;
     }
     const std::size_t values = count * 2u;
     output_.reserve(output_.size() + values);
     for (std::size_t index = 0; index < values; ++index) {
-        output_.push_back(static_cast<float>(rosella_pending_[rosella_read_offset_ + index]));
+        output_.push_back(static_cast<float>(binaural_pending_[binaural_read_offset_ + index]));
     }
-    rosella_read_offset_ += values;
-    if (rosella_read_offset_ == rosella_pending_.size()) {
-        rosella_pending_.clear();
-        rosella_read_offset_ = 0;
+    binaural_read_offset_ += values;
+    if (binaural_read_offset_ == binaural_pending_.size()) {
+        binaural_pending_.clear();
+        binaural_read_offset_ = 0;
     }
 }
 
@@ -448,10 +385,10 @@ Status Stream::pull(float* destination, std::size_t capacity_samples, std::size_
     if (destination == nullptr || produced == nullptr) {
         return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOutput, "null pull buffer");
     }
-    // Rendered Rosella samples that the frame-at-a-time release above has not
+    // Rendered stereo samples that the frame-at-a-time release above has not
     // handed over yet are still the caller's to take; releasing them here keeps
     // buffered_samples() and the amount pull() can deliver the same number.
-    release_rosella_output(capacity_samples);
+    release_binaural_output(capacity_samples);
     const std::size_t available = buffered_samples();
     const std::size_t count = std::min(capacity_samples, available);
     if (count != 0u) {
@@ -492,19 +429,6 @@ Status Stream::flush() {
     if (!objects.ok()) {
         return objects;
     }
-    if (binaural_ready_) {
-        std::vector<double> tail;
-        const Status drained =
-            binaural_.finish(binaural_.finish_capacity(config_.tail_seconds), &tail);
-        if (!drained.ok()) {
-            return drained;
-        }
-        output_.reserve(output_.size() + tail.size());
-        for (const double value : tail) {
-            output_.push_back(static_cast<float>(value));
-        }
-        info_.samples_out += tail.size() / 2u;
-    }
     if (headphones_) {
         std::vector<double> tail;
         const Status drained = headphones_->finish(tail);
@@ -514,7 +438,7 @@ Status Stream::flush() {
         // Everything the runtime produced as the program is released first: the
         // tail only sounds after it.  The program samples were already counted by
         // render_object_frame, so only the tail is added here.
-        release_rosella_output(rosella_pending_samples());
+        release_binaural_output(binaural_pending_samples());
         output_.reserve(output_.size() + tail.size());
         for (const double value : tail) {
             output_.push_back(static_cast<float>(value));
@@ -526,7 +450,7 @@ Status Stream::flush() {
 }
 
 Status Stream::reset() {
-    if (rebuilder_ == nullptr && !speaker_enabled_ && !binaural_ready_ && !headphones_ &&
+    if (rebuilder_ == nullptr && !speaker_enabled_ && !headphones_ &&
         config_.input != JOC_STREAM_IN_PCM_OBJECTS16 && config_.input != JOC_STREAM_IN_PCM_LAYOUT) {
         return Status::fail(JOC_ERR_STATE, stage::kRender, "stream is not created");
     }

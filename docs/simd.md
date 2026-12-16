@@ -2,9 +2,7 @@
 
 [English](simd.en.md) · [返回 README](../README.md)
 
-双耳通路里最重的那几段循环（QMF 分析/合成、混合分析的低频拼接、混合域路径渲染、
-ROOM 的 FFT、球谐对齐）都有一份运行时分派的向量实现：同一份二进制里装多套 ISA 代码，
-启动时问一次 CPU，然后选最宽的那套跑。**输出逐字节不变**——这是硬约束，不是目标。
+Rosella 的 Public 滤波器组使用向量化的 QMF 分析、合成与低频混合子带计算。房间卷积使用 FFT 和复数乘法。运行时按 CPU 能力为各个内核选择实现，保持输出逐字节一致。
 
 ```text
 JOC_SIMD=auto|scalar|sse2|avx2|avx512|neon      强制某一层（验收用）
@@ -41,15 +39,12 @@ src/simd/
 
 `simd.h` 的头注释里有一份同样的模块地图，改布局时两处一起改。
 
-模块放在 `src/simd/` 而不是 `src/dsp/simd/`：这些 kernel 被 `foundation/`、`hrtf/`、
-`binaural/` 三个模块共用，是横切的一层，不是 DSP 的子模块（更何况 `src/dsp/` 里除了
-`simd/` 空无一物）。
+`src/simd/` 为 `foundation/` 的 FFT 和 `rosella_binaural_renderer/` 的滤波器组提供运算内核。
 
 ## 三条规则
 
-1. **只有 `kernels_intrin_*.cpp` 拿更宽的编译开关。** `CMakeLists.txt` 用
+1. **只有 `kernels_intrin_*.cpp` 拿更宽的编译开关。** `src/simd/CMakeLists.txt` 用
    `set_source_files_properties` 逐个点名，其余目标一律留在架构保证的 ISA 上。
-   任何不属于这个命名却带了宽指令的单元都会被 `devtools/vec/isa_audit.ps1` 判失败。
 2. **ISA 单元里不许有动态初始化。** 它们和基线代码链进同一个镜像，全局构造函数会在
    派发器看 CPU 之前就跑宽指令。常量表没问题（落在 `.rdata`）。
 3. **逐位一致靠的是 lane 的划分，不是 ISA。** lane 里只能放**互相独立**的输出；单个输出
@@ -79,29 +74,23 @@ x86 的探测要 CPUID 与 XGETBV **同时**成立：CPUID 说明硅片有这个
 | 用例 | `scalar` | `auto` | DSP 加速 | 端到端墙钟 |
 |---|---|---|---|---|
 | 双耳 Rosella | 1.256 s | **0.640 s** | **1.96×** | 1.690 → **0.941 s** |
-| 双耳 SOFA | 1.560 s | **0.654 s** | **2.39×** | 1.859 → **0.849 s** |
 | 扬声器 5.1 / 9.1.6 / ADM | — | — | 1.00× | 0 回归（不走这些 kernel） |
 
-单看被向量化的循环，红利更大：合成基函数 5.89×、13 抽头低频拼接 4.50×、
-SOFA QMF 合成 4.27×、128 点 FFT 2.24×。整条流水线到不了 8×，是因为相当一部分时间在
-参数设置、直通拷贝、写盘这些没有独立工作项的代码上，以及 SOFA 每次采样的 33 M 次
-sin/cos 按逐位契约不能向量化。
+原测量中，合成基函数、13 抽头低频拼接和 128 点 FFT 分别加速 5.89、4.50 和 2.24 倍。端到端耗时还包括参数计算、拷贝与写盘。
 
 ## 验证
 
 ```powershell
 $env:JOC_SIMD_LOG='1'                                # 本机每个 kernel 实际选中的 ISA
 $env:JOC_SIMD='scalar'                               # 强制参考路径：哈希必须一动不动
-pwsh -NoProfile -File devtools\vec\isa_audit.ps1     # 反汇编全部 .obj：0 个无守卫的宽指令
-pwsh -NoProfile -File devtools\vec\sha_matrix.ps1    # 5 档 × 2 渲染，逐字节比对参考摘要
-cmd /c devtools\vec\build_kernel_probe.bat           # kernel 级逐字节摘要（8 个 kernel）
+ctest --test-dir build -C Release -R rosella --output-on-failure
 ```
 
 ## 加一个新的 ISA
 
 1. 写 `kernels_intrin_<isa>.cpp`，实现能实现的槽位，其余留 `nullptr`——派发器会逐
    kernel 回退（AVX-512 单元里的 `qmf_synthesis_basis` 就是这么处理的）。
-2. 在 `CMakeLists.txt` 里加进 `JOC_SIMD_SOURCES`、`JOC_SIMD_HAVE_<ISA>=1` 和它的编译
+2. 在 `src/simd/CMakeLists.txt` 里加进 `JOC_SIMD_SOURCES`、`JOC_SIMD_HAVE_<ISA>=1` 和它的编译
    开关，并在 `simd.h` / `dispatch.cpp` 里补上 `Isa`、`isa_rank`、`isa_compiled`、
    `isa_supported` 与 `JOC_SIMD` 名字表。
 3. 验证：kernel 摘要必须与标量逐字节相同，参考渲染在每个档位上的 SHA-256 都不能变。

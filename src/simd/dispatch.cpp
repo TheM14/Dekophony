@@ -199,18 +199,6 @@ Resolution resolve() noexcept {
                         resolved = true;
                     }
                     break;
-                case Kernel::render_hybrid_path:
-                    if (set.render_hybrid_path != nullptr) {
-                        resolution.kernels.render_hybrid_path = set.render_hybrid_path;
-                        resolved = true;
-                    }
-                    break;
-                case Kernel::complex_axpy:
-                    if (set.complex_axpy != nullptr) {
-                        resolution.kernels.complex_axpy = set.complex_axpy;
-                        resolved = true;
-                    }
-                    break;
                 case Kernel::qmf_analysis_taps:
                     if (set.qmf_analysis_taps != nullptr) {
                         resolution.kernels.qmf_analysis_taps = set.qmf_analysis_taps;

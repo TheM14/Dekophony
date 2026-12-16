@@ -14,7 +14,7 @@
 #include "foundation/fft.h"
 #include "rosella_binaural_renderer/rosella_bank.h"
 #include "rosella_binaural_renderer/rosella_model.h"
-#include "timeline/position_timeline.h"
+#include "rosella_binaural_renderer/position_timeline.h"
 
 namespace joc::hrtf {
 

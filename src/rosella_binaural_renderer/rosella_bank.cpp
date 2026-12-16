@@ -7,9 +7,7 @@
 namespace joc::hrtf {
 namespace {
 
-// The shared public bank.  It is also what the SOFA field compiler runs, and it
-// is the bank the Rosella renderer used before the Rosella-specific one was
-// captured.
+// Default 13-tap hybrid bank.
 class PublicBank final : public RosellaBank {
 public:
     explicit PublicBank(std::size_t channels) : bank_(builtin_kernels(), channels) {}

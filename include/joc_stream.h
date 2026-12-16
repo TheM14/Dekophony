@@ -18,8 +18,9 @@
  *   - rendering is stateful (matrix interpolation, gain ramps, room tail), so a
  *     new position on the timeline requires decoding to continue from the start
  *     of the stream; there is no seek in this version;
- *   - the kernel latency is 961 samples for speaker/binaural output: the first
- *     pull after two 512-sample blocks, and flush() drains the binaural tail.
+ *   - Rosella compensates its own filterbank delay (961 or 448 samples).
+ *     It buffers audio in batches. Pull may return zero until a batch is ready.
+ *     Call joc_stream_flush() at EOF to release pending audio and the room tail.
  */
 #pragma once
 
@@ -58,17 +59,14 @@ typedef struct joc_stream_config {
     const char* speaker_layout_name;
     uint32_t speaker_metadata_offset; /* default 0 for PCM_LAYOUT, otherwise 1473 */
     uint32_t binaural_mode;           /* near|mid|far; 0 means mid */
-    const char* hrtf_path;            /* binaural only */
-    const char* kernels_path;         /* binaural only */
+    const void* reserved_binaural[2]; /* keep zero for ABI compatibility */
     double binaural_tail_seconds;     /* default 5.0 */
     uint32_t object_delay_samples;    /* default 0 for PCM_LAYOUT, otherwise 1473 */
     double gain_db;                   /* default 0 */
     uint32_t native_threads;
     uint32_t rosella_filterbank;      /* joc_rosella_filterbank; Rosella input, 0 = PUBLIC */
-    /* Binaural input, the same shapes joc_task_config accepts: a compiled
-     * .jochrtf field (hrtf_path) or a Rosella .personalized_headphone model. */
     const char* personalized_headphone_path; /* Rosella .personalized_headphone input */
-    uint32_t jochrtf_room;                   /* non-zero enables the project room */
+    uint32_t reserved_binaural_flags; /* keep zero */
     /* PCM_LAYOUT input: "2.0", "5.1", "7.1", or NULL/"" to infer by channels. */
     const char* pcm_layout;
 } joc_stream_config;

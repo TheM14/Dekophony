@@ -193,67 +193,6 @@ void hybrid_low_join_neon(const double* values, const double* kernel, double* ou
     }
 }
 
-// --------------------------------------------------- Rendered hybrid path ---
-//
-// Two bands per iteration, real and imaginary held apart and reloaded from memory
-// in the caller's own layout: `out += h * t * scale` for the real part and
-// `out += h * swapped(t) * scale` for the imaginary one, with the scale applied to
-// each product separately.
-void render_hybrid_path_neon(double* out, const double* transfer, const double* history0,
-                             const double* history1, double scale) noexcept {
-    const float64x2_t factor = vdupq_n_f64(scale);
-    const double* histories[2] = {history0, history1};
-    for (std::size_t ear = 0u; ear < 2u; ++ear) {
-        const double* source = histories[ear];
-        const double* taps = transfer + ear * kPathBands * 2u;
-        double* destination = out + ear * kPathBands * 2u;
-        std::size_t band = 0u;
-        for (; band + 2u <= kPathBands; band += 2u) {
-            const float64x2x2_t history = vld2q_f64(source + band * 2u);
-            const float64x2x2_t tap = vld2q_f64(taps + band * 2u);
-            float64x2x2_t output = vld2q_f64(destination + band * 2u);
-            // The caller scales each product on its own before combining, so the
-            // scale is a separate multiply of every product -- not a multiply of the
-            // difference and the sum, which would round differently.
-            const float64x2_t real = vsubq_f64(
-                vmulq_f64(vmulq_f64(history.val[0], tap.val[0]), factor),
-                vmulq_f64(vmulq_f64(history.val[1], tap.val[1]), factor));
-            const float64x2_t imaginary = vaddq_f64(
-                vmulq_f64(vmulq_f64(history.val[0], tap.val[1]), factor),
-                vmulq_f64(vmulq_f64(history.val[1], tap.val[0]), factor));
-            output.val[0] = vaddq_f64(output.val[0], real);
-            output.val[1] = vaddq_f64(output.val[1], imaginary);
-            vst2q_f64(destination + band * 2u, output);
-        }
-        for (; band < kPathBands; ++band) {
-            const double source_real = source[band * 2u];
-            const double source_imag = source[band * 2u + 1u];
-            const double tap_real = taps[band * 2u];
-            const double tap_imag = taps[band * 2u + 1u];
-            destination[band * 2u] +=
-                source_real * tap_real * scale - source_imag * tap_imag * scale;
-            destination[band * 2u + 1u] +=
-                source_real * tap_imag * scale + source_imag * tap_real * scale;
-        }
-    }
-}
-
-// Scalar times a run of interleaved complexes, two complexes per iteration.
-void complex_axpy_neon(double* out, const double* field, double scale,
-                       std::size_t count) noexcept {
-    const float64x2_t factor = vdupq_n_f64(scale);
-    std::size_t index = 0u;
-    for (; index + 2u <= count; index += 2u) {
-        const float64x2_t values = vld1q_f64(field + index * 2u);
-        const float64x2_t accumulated = vld1q_f64(out + index * 2u);
-        vst1q_f64(out + index * 2u, vaddq_f64(accumulated, vmulq_f64(values, factor)));
-    }
-    for (; index < count; ++index) {
-        out[index * 2u] += field[index * 2u] * scale;
-        out[index * 2u + 1u] += field[index * 2u + 1u] * scale;
-    }
-}
-
 // QMF analysis polyphase accumulate, two bands per iteration.
 void qmf_analysis_taps_neon(double* out, const double* source, const double* coefficients,
                             std::size_t rows) noexcept {
@@ -298,8 +237,6 @@ const Kernels kNeon{
     &fft_butterflies_neon,
     &qmf_synthesis_basis_neon,
     &hybrid_low_join_neon,
-    &render_hybrid_path_neon,
-    &complex_axpy_neon,
     &qmf_analysis_taps_neon,
     &complex_multiply_neon,
 };

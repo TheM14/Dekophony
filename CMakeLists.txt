@@ -71,12 +71,8 @@ if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja" AND NOT CMAKE_CL_SHOWINCLUDES_PREFIX
         "messages in the language CMake probes for.")
 endif()
 
-# Sources copied verbatim from the upstream native library; see
-# THIRD_PARTY_NOTICES.md.  binaural_renderer.cpp is still an unmodified copy and
-# is never edited; the unchanged reused headers include/eac3joc_core.h and
-# src/joc_bitstream/joc_huffman_tables.h belong to the same set.  The JOC core,
-# the speaker renderer and the remaining tables started as copies and are
-# maintained in-tree now, so they are listed as internal sources below.
+# The generic low-level binaural C kernel remains an unmodified upstream
+# source. See THIRD_PARTY_NOTICES.md for the other derived files.
 set(JOC_REUSED_SOURCES
     src/binaural/binaural_renderer.cpp
 )
@@ -94,18 +90,10 @@ add_subdirectory(src/rosella_binaural_renderer)
 add_subdirectory(src/atmos_master_exporter)
 
 set(JOC_INTERNAL_SOURCES
-    src/binaural/jochrtf_runtime.cpp
-    src/binaural/jochrtf_renderer.cpp
     src/foundation/status.cpp
-    src/hrtf/jochrtf.cpp
-    src/io/hdf5.cpp
-    src/io/inflate.cpp
-    src/io/npy.cpp
-    src/io/npy_writer.cpp
     src/io/pcm_resampler.cpp
     src/io/wav_pcm.cpp
     src/io/wav_writer.cpp
-    src/io/zip_reader.cpp
     src/stream/stream.cpp
     src/task/task.cpp
     src/telemetry/event_bus.cpp
@@ -177,7 +165,9 @@ if(UNIX)
 endif()
 
 if(JOC_BUILD_TESTS)
-    add_executable(joc_tests tests/test_core.cpp)
+    # The generic archive readers and writers are now only used by the I/O tests.
+    add_executable(joc_tests tests/test_core.cpp
+        src/io/hdf5.cpp src/io/inflate.cpp src/io/npy.cpp src/io/npy_writer.cpp src/io/zip_reader.cpp)
     # The stream tests reach the core the shared library exports, so the static
     # library alone is not enough to link them.
     # Resolve the low-level C kernels from the static archives before the DLL import library.

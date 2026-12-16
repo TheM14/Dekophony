@@ -1,9 +1,8 @@
 # Rosella filterbank
 
 The Rosella renderer runs one of two 64-band QMF / 77-band hybrid filterbanks.
-The shared public bank is the default; the captured Rosella bank reproduces the
-reference headphone renderer. The SOFA compiler and renderer always use
-`PublicFilterbank`.
+The default Public bank and the Captured bank are built into the
+[standalone renderer](../src/rosella_binaural_renderer/README.md).
 
 ## Which bank runs
 
@@ -20,9 +19,7 @@ the default.
 Both banks are driven through the same four stateful half-steps, so the choice
 switches the coefficients, the high-band delay, the history layout, the startup
 skip and the flush capacity together; the analysis and synthesis banks never
-share state. Any other value is rejected, and the option is an error when the
-binaural input is not a Rosella model: the SOFA and `.jochrtf` paths do not use
-it and must not silently ignore it.
+share state. The CLI accepts only 1 or 2 and requires `--binaural`.
 
 ## Why the banks differ
 

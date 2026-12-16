@@ -116,24 +116,6 @@ void fft_butterflies_avx512(double* buffer, std::size_t size, const double* twid
     }
 }
 
-// Scalar times a run of interleaved complexes: four complexes (eight doubles) per
-// vector, every element an independent accumulation.
-void complex_axpy_avx512(double* out, const double* field, double scale,
-                         std::size_t count) noexcept {
-    const __m512d factor = _mm512_set1_pd(scale);
-    std::size_t index = 0u;
-    for (; index + 4u <= count; index += 4u) {
-        const std::size_t offset = index * 2u;
-        _mm512_storeu_pd(out + offset,
-                         _mm512_add_pd(_mm512_loadu_pd(out + offset),
-                                       _mm512_mul_pd(_mm512_loadu_pd(field + offset), factor)));
-    }
-    for (; index < count; ++index) {
-        out[index * 2u] += field[index * 2u] * scale;
-        out[index * 2u + 1u] += field[index * 2u + 1u] * scale;
-    }
-}
-
 // QMF analysis polyphase accumulate, eight bands per vector.
 void qmf_analysis_taps_avx512(double* out, const double* source, const double* coefficients,
                               std::size_t rows) noexcept {
@@ -182,51 +164,6 @@ void hybrid_low_join_avx512(const double* values, const double* kernel, double* 
     }
 }
 
-// One rendered path, four bands per vector.  AVX-512 has no 512-bit addsub, so the
-// two pairings are built with merge masking -- still one exact subtract and one
-// exact add per output, and the same separate scale multiply per product.
-void render_hybrid_path_avx512(double* out, const double* transfer, const double* history0,
-                               const double* history1, double scale) noexcept {
-    const __m512d factor = _mm512_set1_pd(scale);
-    const double* histories[2] = {history0, history1};
-    for (std::size_t ear = 0u; ear < 2u; ++ear) {
-        const double* source = histories[ear];
-        const double* taps = transfer + ear * kPathBands * 2u;
-        double* destination = out + ear * kPathBands * 2u;
-        std::size_t band = 0u;
-        for (; band + 4u <= kPathBands; band += 4u) {
-            const __m512d history = _mm512_loadu_pd(source + band * 2u);
-            const __m512d tap = _mm512_loadu_pd(taps + band * 2u);
-            const __m512d product = _mm512_mul_pd(
-                _mm512_mul_pd(history, tap), factor);
-            const __m512d crossed = _mm512_mul_pd(
-                _mm512_mul_pd(history, _mm512_permute_pd(tap, 0x55)), factor);
-            const __m512d swapped_product = _mm512_permute_pd(product, 0x55);
-            const __m512d swapped_crossed = _mm512_permute_pd(crossed, 0x55);
-            // The real component is the difference of the two products and sits in
-            // the even element of each complex, the imaginary one is the sum of the
-            // crossed pair and sits in the odd element -- so the subtract is masked
-            // to the even lanes and the blend keeps the sum on the odd ones.
-            const __m512d difference =
-                _mm512_mask_sub_pd(product, 0x55, product, swapped_product);
-            const __m512d total = _mm512_add_pd(crossed, swapped_crossed);
-            const __m512d result = _mm512_mask_blend_pd(0xaa, difference, total);
-            _mm512_storeu_pd(destination + band * 2u,
-                             _mm512_add_pd(_mm512_loadu_pd(destination + band * 2u), result));
-        }
-        for (; band < kPathBands; ++band) {
-            const double source_real = source[band * 2u];
-            const double source_imag = source[band * 2u + 1u];
-            const double tap_real = taps[band * 2u];
-            const double tap_imag = taps[band * 2u + 1u];
-            destination[band * 2u] +=
-                source_real * tap_real * scale - source_imag * tap_imag * scale;
-            destination[band * 2u + 1u] +=
-                source_real * tap_imag * scale + source_imag * tap_real * scale;
-        }
-    }
-}
-
 // Element-wise complex product, four complexes per vector.  AVX-512 has no 512-bit
 // addsub, so the real difference is masked into the even lanes and the imaginary
 // sum into the odd ones.
@@ -259,8 +196,6 @@ const Kernels kAvx512{
     &fft_butterflies_avx512,
     nullptr,  // qmf_synthesis_basis: four ranks do not fill a 512-bit vector
     &hybrid_low_join_avx512,
-    &render_hybrid_path_avx512,
-    &complex_axpy_avx512,
     &qmf_analysis_taps_avx512,
     &complex_multiply_avx512,
 };

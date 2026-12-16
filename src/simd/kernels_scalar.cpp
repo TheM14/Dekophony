@@ -87,37 +87,6 @@ void hybrid_low_join_scalar(const double* values, const double* kernel, double* 
     }
 }
 
-// The reference for one rendered path: each band of each ear accumulates its own
-// value, in the caller's order, with the scale applied to each product.
-void render_hybrid_path_scalar(double* out, const double* transfer, const double* history0,
-                               const double* history1, double scale) noexcept {
-    const double* histories[2] = {history0, history1};
-    for (std::size_t ear = 0u; ear < 2u; ++ear) {
-        const double* source = histories[ear];
-        const double* taps = transfer + ear * kPathBands * 2u;
-        double* destination = out + ear * kPathBands * 2u;
-        for (std::size_t band = 0u; band < kPathBands; ++band) {
-            const double source_real = source[band * 2u];
-            const double source_imag = source[band * 2u + 1u];
-            const double tap_real = taps[band * 2u];
-            const double tap_imag = taps[band * 2u + 1u];
-            destination[band * 2u] +=
-                source_real * tap_real * scale - source_imag * tap_imag * scale;
-            destination[band * 2u + 1u] +=
-                source_real * tap_imag * scale + source_imag * tap_real * scale;
-        }
-    }
-}
-
-// Neighbouring complexes and neighbouring bands are independent outputs, so the
-// references for the two accumulates are plain element-wise loops.
-void complex_axpy_scalar(double* out, const double* field, double scale,
-                         std::size_t count) noexcept {
-    for (std::size_t index = 0u; index < count * 2u; ++index) {
-        out[index] += field[index] * scale;
-    }
-}
-
 void qmf_analysis_taps_scalar(double* out, const double* source, const double* coefficients,
                               std::size_t rows) noexcept {
     for (std::size_t row = 0u; row < rows; ++row) {
@@ -143,8 +112,6 @@ const Kernels kScalar{
     &fft_butterflies_scalar,
     &qmf_synthesis_basis_scalar,
     &hybrid_low_join_scalar,
-    &render_hybrid_path_scalar,
-    &complex_axpy_scalar,
     &qmf_analysis_taps_scalar,
     &complex_multiply_scalar,
 };

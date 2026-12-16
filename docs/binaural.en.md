@@ -1,220 +1,35 @@
 # Rosella Binaural Renderer
 
-[Standalone component](../src/rosella_binaural_renderer/README.md) · [C++ API](rosella-binaural.md) · [Signal model](rosella-binaural-math.md) (Chinese)
+[中文](binaural.md) · [Build and example](../src/rosella_binaural_renderer/README.md) · [C++ interface](rosella-binaural.md) · [Signal model](rosella-binaural-math.md) · [Project](../README.en.md)
 
-[中文](binaural.md) · [Back to README](../README.en.md)
+Rosella renders [object audio](object-audio.md) to 48 kHz stereo using a listener-supplied `.personalized_headphone` model. It reads the directional responses, ear geometry, distance profiles and room coefficients from JSON. The model is loaded once and is not distributed with the project.
 
-Rosella Binaural Renderer is the project's current implementation of the Binaural Renderer
-role. Future implementations will use the same [object audio frame contract](object-audio.md).
-Rosella accepts two HRTF sources, the Rosella
-`.personalized_headphone` model exported by Dolby's official personalization scan
-(its JSON parsing is implemented by this project and invokes no Dolby software),
-and an offline compiled `.jochrtf` directional-field cache. A `.jochrtf` file is
-a disposable, reproducible JOC compiled HRTF cache, not an interchange format.
+## Render a file
 
-```text
-.jochrtf
-  -> 77-band directional field + delay model
-  -> 64-QMF / 77-hybrid analysis
-  -> per-object direct + optional early reflections
-  -> optional shared unitary-FDN late room
-  -> stereo float64
+```sh
+joc_cli input.m4a --binaural --personalized-headphone "HRTF/listener.personalized_headphone" -o headphones.wav
+joc_cli input.m4a --binaural --binaural-mode near --rosella-filterbank 2
 ```
 
-## Inputs
+Without an explicit path the CLI looks for `HRTF/binaural.personalized_headphone` relative to the executable. A missing model is an error. Both `--personalized-headphone` and `--rosella-filterbank` require `--binaural`.
 
-The binaural backend consumes a compiled directional field (a JOC compiled HRTF cache,
-`.jochrtf`) plus the shared filterbank tables.  Both are read-only inputs: this library
-performs no parsing or conversion of measurement data formats.
+`--binaural-mode` defaults to `mid`. The `near` profile has no room send. The `mid` and `far` profiles each use their own distance parameters and contribute to both direct and room sound. LFE uses a fixed low-frequency response in both ears. The `off` setting is reserved for [master export](object-export.md) metadata.
 
-```powershell
-joc_cli input.m4a --binaural `
-    --compiled-hrtf-cache path\to\subject.jochrtf `
-    --kernels path\to\rosella_kernels.npz `
-    --binaural-mode mid --binaural-tail-seconds 5.0
-```
+| `--rosella-filterbank` | Bank | Low-band taps | High-band delay | Compensated latency |
+| --- | --- | ---: | ---: | ---: |
+| 1 (default) | Public | 13 | 6 slots | 961 samples |
+| 2 | Captured | 11 | 3 slots | 448 samples |
 
-The library exposes the same fields: `joc_task_config` for a file task,
-`joc_stream_config` for streaming, where `hrtf_path`, `kernels_path`,
-`binaural_mode` and `binaural_tail_seconds` configure the binaural path.
+A slot contains 64 samples. The choice sets the analysis and synthesis tables, history, startup skip and flush length together. Both sets of tables are embedded. See the [filterbank notes](rosella_filterbank.en.md).
 
-The `.jochrtf` file is an **input**, not a product of this library: compiling it from
-SOFA data or measurements belongs to the toolchain and is decoupled from this
-repository.  Loading validates the member set, dtypes and shapes, C-contiguity,
-CRC-32 and a payload hash recomputed over the members (see `.jochrtf` below).
+`--binaural-tail-seconds` sets the silence budget for draining the room, with a default of 5 seconds. The file writer trims trailing near-silence using `--binaural-tail-threshold` (default `1e-8`). Rosella processes 98304 samples per batch. The compatibility option `--binaural-chunk-frames` has no effect. `--binaural-format` accepts `float32` (default) or `int24`.
 
-`binaural_mode` is `near`, `mid` or `far` and selects one of the backend's three
-preset parameter sets; `binaural_tail_seconds` sets the room-tail length drained on
-flush (default 5.0 s).
+## Integration
 
-## Binaural render mode
+- **C++** — Link `rosella_binaural_renderer` and call `joc::rosella::create` to get a `joc::binaural::Renderer`. Submit consecutive object frames, collecting the interleaved doubles from each `render` and the final `finish`. The input plane count stays fixed within each programme. See the [example](../src/rosella_binaural_renderer/README.md).
+- **File tasks** — Set `joc_task_config.operation = JOC_OP_BINAURAL` and supply `personalized_headphone_path`. The task handles reconstruction, rendering and WAV output.
+- **Streaming** — Set `joc_stream_config.output = JOC_STREAM_OUT_BINAURAL` and supply `personalized_headphone_path`. Feed E-AC-3 and matched core PCM, fixed object planes or [multichannel PCM](multichannel-pcm.md). A pull may yield zero while the renderer is buffering. At EOF call `joc_stream_flush` and keep pulling until empty.
 
-`--binaural-mode off|near|mid|far` defaults to `mid`. The user supplies this setting.
-The program does not recover it from the E-AC-3 JOC bitstream.
+Both C configurations take a UTF-8 model path. Values 1, 2 and 3 for `binaural_mode` select Near, Far and Mid respectively. Zero selects Mid. A zero `rosella_filterbank` selects Public. Zero-initialize reserved fields. The high-level `joc_*` ABI remains at 7. The low-level [`ejoc_*` ABI](../include/eac3joc_core.h) is now 5. Hosts using the removed directional-field functions need to migrate and relink.
 
-- Direct binaural rendering (`--binaural`) accepts `near`, `mid` and `far`. Selecting `off` is an error.
-- Master exports apply the same hint to objects and all non-LFE bed channels,
-  including silent channels reserved for later edits. LFE always stays Off.
-- ADM BWF stores `off=0/near=1/far=2/mid=3` per track in DBMD segment 10.
-  DAMF writes `off`, `near` and `far` directly. The `mid` setting writes `undefined`,
-  leaving the default to the reader. See [export compatibility](object-export.md).
-
-## Exactly-once delay and phase
-
-The compiler recognizes three mutually exclusive representations:
-
-1. Nonzero `Data.Delay` is external to `Data.IR`; the FIR is not de-rotated and
-   runtime applies the delay once.
-2. With `Data.Delay=0` and an ordinary positive-onset HRIR, each ear's main peak
-   supplies arrival time. Compilation separates it and runtime restores it once.
-   The current threshold is a peak index greater than two samples.
-3. With `Data.Delay=0` and both FIRs at a shared sample-zero origin, no external
-   delay is invented. The authored complex phase stays in the fifth-order field.
-
-No path may add a second ear delay or phase-group delay.
-
-## Public filterbank and directional field
-
-The `.jochrtf` runtime is fixed at:
-
-- 48 kHz;
-- a 64-sample QMF hop;
-- 64-QMF / 77 hybrid bands;
-- 961 samples of analysis/synthesis latency;
-- fifth order, 36 terms, ACN/N3D real spherical harmonics;
-- float64 PCM, delay, SH, and room state; complex128 band transfers and spectra.
-
-The `.personalized_headphone` path selects its bank rather than fixing it. The
-default is the shared public bank described here (961 samples of latency); bank
-2 is the captured Rosella bank (448 samples). Both keep their own coefficients,
-history and high-band delay, and the runtime skips the selected bank's latency
-and sizes the flush with it. See [Rosella filterbank](rosella_filterbank.en.md)
-for the parameters, the CLI switch and the validation results. The SOFA and
-`.jochrtf` banks described here are unchanged and never use the selector.
-
-Real and imaginary unit gains for every hybrid band pass through the same
-analysis/synthesis chain to form a 154-real-parameter impulse dictionary. The
-compiler does not sample 77 FFT bins. Defaults are `1e-3` projection ridge and
-`1e-5` SH ridge. Coincident directions are merged before a spherical-Voronoi
-weighted ridge fit.
-
-The fixed tables implement publicly standardized filter banks, compile into the
-sources, and are computable from the following formulas.
-
-The hybrid analysis kernels are defined in [3GPP TS 26.405 / ETSI TS 126 405](https://www.etsi.org/deliver/etsi_ts/126400_126499/126405/06.00.00_60/ts_126405v060000p.pdf),
-Section 5.2.2 (Table 1 $Q = 8$ / $Q = 4$ coefficients, delay 6):
-
-$$
-G_q^p[n] = g^p[n] \cdot \exp\Bigl(j\,\frac{2\pi}{Q^p}\bigl(q + \tfrac{1}{2}\bigr)(n - 6)\Bigr), \qquad n = 0, \dots, 12
-$$
-
-The QMF analysis table is the MPEG-4 AAC/SBR 64 complex QMF bank of
-ISO/IEC 14496-3/AMD1:2003, subclause 4.B.18.2, stored as the polyphase
-reordering of the public 640-tap prototype $c_0, \dots, c_{639}$:
-
-$$
-A_{r,t} = \frac{(-1)^t}{128}\,c_{63 - r + 64t}, \qquad r = 0, \dots, 63, \quad t = 0, \dots, 9
-$$
-
-The QMF synthesis table is the causal left inverse of the analysis polyphase
-matrix $\mathbf{A}$, i.e. the solution of $\mathbf{A}\mathbf{W} = \mathbf{P}$
-($\mathbf{P}$ is the 577-sample delay permutation; total latency
-$961 = 577 + 6 \times 64$), stored as a rank-4 factorization:
-
-$$
-W_{b,l} = \sum_{r=1}^{4} t_{b,l,r}\,\mathbf{b}_{b,r}^{\top}
-$$
-
-The hybrid synthesis table is the 77→64 recombination: identity for the high
-bands, $Y_{3+b} = X_{16+b}$, and for the low bands ($C_p$ is the $8 + 4 + 4$
-child partition):
-
-$$
-Y_p = \sum_{q \in C_p}\Bigl(\mathrm{Re}\,X_q + j\,s_q\,\mathrm{Im}\,X_q\Bigr), \qquad s_q \in \lbrace \pm 1 \rbrace
-$$
-
-The tables are fixed at compile time, so no external archive is loaded and
-nothing enters a cache key at run time. Public availability of a standard does
-not by itself grant permission to practice related patent claims. See
-[`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) for the sources and the
-rights boundary.
-
-## `.jochrtf`
-
-A `.jochrtf` file is a pickle-free compressed NumPy archive with an exact member set:
-
-| key | dtype / shape |
-|---|---|
-| `metadata_json` | NumPy Unicode scalar containing JSON text (`dtype.kind == "U"`) |
-| `band_center_frequencies_hz` | little-endian `float64[77]` |
-| `coefficients` | little-endian `complex128[36,2,77]` |
-| `delay_coefficients` | little-endian `float64[36,2]` |
-| `delay_bounds` | little-endian `float64[2,2]` |
-
-Metadata uses the `JOC-HRTF-CACHE` magic and records the schema, compiler and
-phase-policy versions, ACN/N3D convention, filterbank hashes, SOFA content
-SHA-256, sample rate, radius, order, both ridge values, payload hash, and fit
-report. Every setting that changes compilation participates in the cache key.
-Metadata never persists an absolute local `source_path`; it may keep a display
-name only.
-
-Before constructing a field, the loader uses `allow_pickle=False` and validates
-ZIP members and expanded sizes, shapes, dtypes, byte order, contiguous layout,
-finite values, delay bounds, band centers, payload hash, and cache key. The
-writer uses a same-directory temporary file, `fsync`, a process-held OS file
-lock, and atomic `os.replace`. Its hidden `.lock` sidecar may remain and does not
-mean that a writer still owns the lock. Outdated, damaged, or mismatched
-caches cannot hit. SOFA input rebuilds an invalid cache; an explicitly selected
-cache reports the error.
-
-Deleting a disk cache must not change the field or render produced from the same
-SOFA and compiler configuration.
-
-A `.jochrtf` file contains directional-field coefficients and delay data
-transformed from the source HRIRs. Its reproducibility therefore does not make
-it licence-free. Creating a cache does not enlarge the rights granted by the
-source SOFA/HRTF dataset: use, copying, and redistribution remain subject to
-that dataset's terms. If those terms are unclear, keep `.jochrtf` as a private
-local cache and do not ship it with the program or another build artifact.
-`source_sha256` is only a content-integrity identifier, not proof of provenance
-or permission.
-
-## JOC objects and room behavior
-
-The production adapter retains the existing JOC schedule:
-
-- `[1536,16]` input per frame;
-- channel 0 is special LFE and channels 1..15 are JOC objects;
-- ID11/OAMD positions use a sample-timed timeline;
-- source parameters update every 512 samples;
-- every object owns independent direct/early history while one late FDN is shared;
-- `finish()` drains early/late tails; output gain is explicit, with no implicit
-  limiter or programme loudness normalization.
-
-Near/Mid/Far, equal-power direct level, six first-order shoebox image sources,
-late sends, the unitary FDN, the 120–180 Hz cosine-squared LFE low-pass, and room
-calibration are JOC project-defined behavior, not constants published by SOFA or
-Dolby.
-
-The binaural renderer is implemented inside this library: the filterbank, the SH
-directional-field evaluation, the per-object early/direct histories and the shared
-FDN all run in `joc_core` (the `ejoc_jochrtf_*` kernel), consuming a compiled
-directional field and 512-sample metadata updates.
-
-## Technical references and rights boundary
-
-- [SOFA SimpleFreeFieldHRIR convention](https://www.sofaconventions.org/mediawiki/index.php/SimpleFreeFieldHRIR)
-- [3GPP TS 26.405 / ETSI TS 126 405 (64-QMF/77-hybrid definition)](https://www.etsi.org/deliver/etsi_ts/126400_126499/126405/06.00.00_60/ts_126405v060000p.pdf)
-- [Dolby binaural render-mode workflow](https://professionalsupport.dolby.com/s/article/What-is-Binaural-Render-Mode-and-how-do-the-settings-affect-my-mix)
-- [EP3090576A1](https://patents.google.com/patent/EP3090576A1/en), used only as
-  architectural background for direct/early/late, subbands, and FDNs; it does
-  not establish that any product uses a particular embodiment.
-
-Public availability of a specification, source file, or patent document does
-not by itself authorize copying its contents, redistribution of derivatives,
-or practice of patent claims. These technical references grant no patent
-licence and make no non-infringement representation. Anyone preparing a release
-or product integration must assess the applicable data and software licences,
-patent permissions, and freedom to operate. See
-[`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) for the public-standard
-provenance and rights boundary.
+[Data and coefficient sources](../THIRD_PARTY_NOTICES.md)

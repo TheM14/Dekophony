@@ -6,9 +6,7 @@
 
 namespace joc::io {
 
-// NPY 1.0 images and a minimal ZIP container, used to write the compiled HRTF
-// cache in exactly the layout the reader (and NumPy) expects.  Only what the
-// cache needs is implemented: little-endian C-order arrays and stored members.
+// NPY 1.0 images and a minimal ZIP container for little-endian C-order arrays.
 struct NpyMember {
     std::string name;   // archive member name, without the .npy suffix
     std::string descr;  // NumPy dtype string, e.g. "<f8", "<c16", "<U123"
@@ -33,7 +31,7 @@ std::vector<std::uint8_t> zip_bytes(const std::vector<NpyMember>& members);
 std::vector<std::uint8_t> utf8_to_utf32le(const std::string& text);
 
 // Python's repr() for a double: shortest round-trip digits with Python's
-// exponent rules, which is what json.dumps emits for the cache metadata.
+// exponent rules, matching json.dumps.
 std::string python_float_repr(double value);
 
 }  // namespace joc::io

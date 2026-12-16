@@ -16,7 +16,7 @@ add_library(rosella_binaural_renderer STATIC
     rosella_filterbank.cpp
     public_filterbank.cpp
     kernel_tables.cpp
-    ../timeline/position_timeline.cpp
+    position_timeline.cpp
     ../foundation/fft.cpp
     ../foundation/mini_json.cpp
     ../foundation/sha256.cpp

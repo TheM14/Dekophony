@@ -43,8 +43,6 @@ struct Options {
     std::string clip_action = "ask";
     int speaker_metadata_offset = 1473;
     std::string binaural_mode = "mid";
-    std::string compiled_hrtf_cache;
-    std::string jochrtf_room = "on";
     std::string personalized_headphone;
     bool personalized_headphone_used = false;
     int rosella_filterbank = 1;
@@ -75,7 +73,6 @@ struct Options {
     int progress_every = 1000;
     // C++-side additions (documented as such; the Python CLI has no equivalent).
     std::string bed;
-    std::string kernels;
     std::string work_dir;
     std::string report_json;
     bool report_json_set = false;
@@ -126,13 +123,10 @@ void print_usage() {
         "  --personalized-headphone [PATH]  Rosella 个性化模型，默认 "
         "HRTF/binaural.personalized_headphone\n"
         "  --rosella-filterbank N  Rosella 模型滤波器组：1=13 taps/6 slots（默认），\n"
-        "                        2=11 taps/3 slots；仅作用于个性化模型\n"
-        "  --compiled-hrtf-cache PATH   读取离线编译好的 .jochrtf\n"
-        "  --jochrtf-room on|off  .jochrtf 的项目房间，默认 on；off 只输出直达声\n"
+        "                        2=11 taps/3 slots\n"
         "  --binaural-tail-seconds S    双耳 room/filterbank flush 上限，默认 5 秒\n"
-        "  --binaural-tail-threshold T  双耳尾声裁切阈值，默认 1e-8；主体至少保留原时长\n"
-        "  --binaural-chunk-frames N    双耳内部批处理帧数，默认 64（本构建按 512 块渲染，\n"
-        "                               取值不影响输出）\n"
+        "  --binaural-tail-threshold T  双耳尾声裁切阈值，默认 1e-8\n"
+        "  --binaural-chunk-frames N    兼容参数，当前每批固定 98304 点\n"
         "  --gain-db X           增益 dB，默认 0，母版导出时在峰值检测前应用\n"
         "  --duration S          只处理开头指定秒数\n"
         "  --object-delay-samples N     对象 PCM/OAMD 时间补偿，默认 1473 samples\n"
@@ -156,7 +150,6 @@ void print_usage() {
         "\n"
         "本构建特有（Python 版没有对应参数）:\n"
         "  --bed PATH            已解码的 6 或 8 通道 float32 PCM；给出后不调用 ffmpeg 解码\n"
-        "  --kernels PATH        双耳滤波器组表 rosella_kernels.npz\n"
         "  --work-dir DIR        临时目录\n"
         "  --report-json PATH    结果 JSON 路径；默认 <输出>.report.json\n"
         "  --dry-run             只校验配置\n"
@@ -239,8 +232,6 @@ void parse_args(const std::vector<std::string>& arguments, Options* options) {
                 to_int(require_value(arguments, &index), "--speaker-metadata-offset"));
         }
         else if (arg == "--binaural-mode") { options->binaural_mode = require_value(arguments, &index); }
-        else if (arg == "--compiled-hrtf-cache") { options->compiled_hrtf_cache = require_value(arguments, &index); }
-        else if (arg == "--jochrtf-room") { options->jochrtf_room = require_value(arguments, &index); }
         else if (arg == "--personalized-headphone") {
             options->personalized_headphone_used = true;
             // nargs="?": the path is optional, so the next token may be the input.
@@ -278,7 +269,6 @@ void parse_args(const std::vector<std::string>& arguments, Options* options) {
         else if (arg == "--skip-sha256") { options->skip_sha256 = true; }
         else if (arg == "--progress-every") { options->progress_every = static_cast<int>(to_int(require_value(arguments, &index), "--progress-every")); }
         else if (arg == "--bed") { options->bed = require_value(arguments, &index); }
-        else if (arg == "--kernels") { options->kernels = require_value(arguments, &index); }
         else if (arg == "--work-dir") { options->work_dir = require_value(arguments, &index); }
         else if (arg == "--report-json") { options->report_json = require_value(arguments, &index); options->report_json_set = true; }
         else if (arg == "--dry-run") { options->dry_run = true; }
@@ -342,82 +332,15 @@ std::string executable_dir(const std::string& argv0) {
     return fs_utf8::from_path(path.parent_path());
 }
 
-std::string find_kernels(const Options& options, const std::string& argv0) {
-    (void)argv0;
-    if (!options.kernels.empty() && !fs_utf8::exists(options.kernels)) {
-        fail("--kernels 指向的文件不存在: " + options.kernels);
+std::string resolve_headphone_model(const Options& options, const std::string& project_directory) {
+    const std::string path = options.personalized_headphone.empty()
+        ? fs_utf8::from_path(fs_utf8::to_path(project_directory) / "HRTF" /
+                             "binaural.personalized_headphone")
+        : options.personalized_headphone;
+    if (!fs_utf8::exists(path)) {
+        fail("找不到双耳模型 " + path + "，请用 --personalized-headphone PATH 指定模型文件");
     }
-    // Empty means the tables compiled into the library.
-    return options.kernels;
-}
-
-// The binaural input is either an explicitly compiled .jochrtf field or a Rosella
-// .personalized_headphone model.  Paths are anchored at the executable directory,
-// as the reference anchors them at the project directory.
-struct HrtfInput {
-    std::string compiled_path;      // read this .jochrtf
-    std::string personalized_path;  // Rosella .personalized_headphone
-};
-
-std::string resolve_compiled_hrtf(const Options& options, const std::string& project_directory) {
-    if (!options.compiled_hrtf_cache.empty()) {
-        return options.compiled_hrtf_cache;
-    }
-    const std::string directory_utf8 =
-        fs_utf8::from_path(fs_utf8::to_path(project_directory) / "output" / "hrtf-cache");
-    if (!fs_utf8::is_directory(directory_utf8)) {
-        return std::string();
-    }
-    const fs::path directory = fs_utf8::to_path(directory_utf8);
-    std::vector<fs::path> candidates;
-    for (const fs::directory_entry& entry : fs::directory_iterator(directory)) {
-        if (entry.is_regular_file() && entry.path().extension() == ".jochrtf") {
-            candidates.push_back(entry.path());
-        }
-    }
-    std::sort(candidates.begin(), candidates.end());
-    if (candidates.size() > 1u) {
-        fail(directory_utf8 +
-             " 下有多个 .jochrtf 缓存，无法自动选择；请用 --compiled-hrtf-cache PATH 显式指定");
-    }
-    return candidates.empty() ? std::string() : fs_utf8::from_path(candidates.front());
-}
-
-HrtfInput resolve_hrtf_input(const Options& options, const std::string& project_directory) {
-    HrtfInput input;
-    const std::string default_private = fs_utf8::from_path(
-        fs_utf8::to_path(project_directory) / "HRTF" / "binaural.personalized_headphone");
-    const std::string default_cache_dir =
-        fs_utf8::from_path(fs_utf8::to_path(project_directory) / "output" / "hrtf-cache");
-
-    std::string compiled = options.compiled_hrtf_cache;
-    std::string personalized =
-        options.personalized_headphone_used ? options.personalized_headphone : std::string();
-    if (options.personalized_headphone_used && personalized.empty()) {
-        // "--personalized-headphone" without a path means the project default.
-        personalized = default_private;
-    }
-    if (compiled.empty() && personalized.empty()) {
-        // The compiled cache, then the personalized model.
-        compiled = resolve_compiled_hrtf(options, project_directory);
-        if (compiled.empty() && fs_utf8::exists(default_private)) {
-            personalized = default_private;
-        }
-    }
-    if (!personalized.empty()) {
-        if (!fs_utf8::exists(personalized)) {
-            fail("双耳模型不存在: " + personalized);
-        }
-        input.personalized_path = personalized;
-        return input;
-    }
-    if (compiled.empty()) {
-        fail("--binaural 未找到 HRTF 输入：默认 " + default_private + " 与 " + default_cache_dir +
-             " 下的 .jochrtf 都不存在，请用 --personalized-headphone PATH 或 "
-             "--compiled-hrtf-cache PATH 指定");
-    }
-    input.compiled_path = compiled;
-    return input;
+    return path;
 }
 
 std::uint32_t binaural_mode_value(const std::string& name) {
@@ -557,12 +480,8 @@ int main(int argc, char** argv) {
         if (options.speaker_metadata_offset < 0) {
             fail("speaker-metadata-offset 不能为负数");
         }
-        check_choice(options.jochrtf_room, "--jochrtf-room", {"on", "off"});
-        const bool hrtf_options_used =
-            !options.compiled_hrtf_cache.empty() || options.personalized_headphone_used ||
-            options.jochrtf_room != "on";
-        if (hrtf_options_used && !binaural_mode) {
-            fail("SOFA/HRTF 选项仅与 --binaural 一起使用");
+        if (options.personalized_headphone_used && !binaural_mode) {
+            fail("--personalized-headphone 仅与 --binaural 一起使用");
         }
         if (options.rosella_filterbank_set && !binaural_mode) {
             fail("--rosella-filterbank 仅与 --binaural 一起使用");
@@ -671,30 +590,16 @@ int main(int argc, char** argv) {
     if (options.metadata_only) { config.flags |= JOC_TASK_F_METADATA_ONLY; }
     if (options.quiet) { config.flags |= JOC_TASK_F_QUIET; }
 
-    std::string hrtf_path;
     std::string personalized_path;
-    std::string kernels_path;
     if (binaural_mode) {
         try {
-            const HrtfInput input = resolve_hrtf_input(options, project_directory);
-            hrtf_path = input.compiled_path;
-            personalized_path = input.personalized_path;
-            kernels_path = find_kernels(options, arguments.empty() ? std::string()
-                                                                   : arguments.front());
-            if (options.rosella_filterbank_set && personalized_path.empty()) {
-                fail("--rosella-filterbank 只作用于 Rosella .personalized_headphone 输入；"
-                     "当前 .jochrtf 路径不使用该滤波器组");
-            }
+            personalized_path = resolve_headphone_model(options, project_directory);
         } catch (const std::exception& error) {
             std::fprintf(stderr, "joc_cli: error: %s\n", error.what());
             return 2;
         }
+        config.personalized_headphone_path = personalized_path.c_str();
     }
-    config.hrtf_path = hrtf_path.empty() ? nullptr : hrtf_path.c_str();
-    config.personalized_headphone_path =
-        personalized_path.empty() ? nullptr : personalized_path.c_str();
-    config.jochrtf_room = options.jochrtf_room == "off" ? 0u : 1u;
-    config.kernels_path = kernels_path.empty() ? nullptr : kernels_path.c_str();
 
     // Select the PCM provider here. The file pipeline only calls Decoder.
     auto decoder = options.bed.empty()

@@ -7,8 +7,7 @@
 
 #include "foundation/status.h"
 
-// Read-only subset of the HDF5 file format, sized for the SOFA files this
-// project consumes: superblock v0, version 2 object headers, fractal-heap link
+// Read-only HDF5 subset with superblock v0, version 2 object headers, fractal-heap link
 // and attribute storage, compact and contiguous datasets.  The file is opened
 // lazily: only the requested dataset's bytes are read into memory, everything
 // else (superblock, object headers, heap blocks) is fetched on demand and the

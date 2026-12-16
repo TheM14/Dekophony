@@ -2,12 +2,7 @@
 
 [中文](simd.md) · [Back to README](../README.en.md)
 
-The heaviest loops in the binaural path (QMF analysis and synthesis, the hybrid
-analysis low join, hybrid-domain path rendering, the ROOM FFT, the spherical
-harmonic alignment) each have a runtime-dispatched vector implementation: one
-binary carries several instruction-set variants, asks the CPU once at startup and
-runs the widest one. **The output is byte-identical either way** — that is a hard
-constraint, not a goal.
+The Rosella Public filterbank uses dispatched QMF analysis, synthesis and low-band hybrid kernels. Room convolution uses FFT and complex multiplication. Each kernel selects a supported instruction set at runtime while preserving byte-identical output.
 
 ```text
 JOC_SIMD=auto|scalar|sse2|avx2|avx512|neon      pin one tier (used for verification)
@@ -45,19 +40,16 @@ src/simd/
     kernels_intrin_neon.cpp    AArch64 default
 ```
 
-The module lives at `src/simd/`, not `src/dsp/simd/`: `foundation/`, `hrtf/` and
-`binaural/` all call into these kernels, so it is a cross-cutting layer rather than
-a submodule of the DSP code (and `src/dsp/` held nothing else).
+`src/simd/` supplies kernels to the FFT in `foundation/` and the filterbank in `rosella_binaural_renderer/`.
 
 The header comment of `simd.h` carries the same module map; keep the two in sync
 when the layout changes.
 
 ## Three rules
 
-1. **Only `kernels_intrin_*.cpp` gets a wider flag.** `CMakeLists.txt` names those
+1. **Only `kernels_intrin_*.cpp` gets a wider flag.** `src/simd/CMakeLists.txt` names those
    files explicitly with `set_source_files_properties`; every other target stays on
-   the architecture's guaranteed ISA. A unit that goes wide without matching that
-   name fails `devtools/vec/isa_audit.ps1`.
+   the architecture's guaranteed ISA.
 2. **No dynamic initialisation inside an ISA unit.** Those objects are linked into
    the same image as the baseline, so a global constructor would execute a wide
    instruction before the dispatcher has looked at the CPU. Constant tables are
@@ -96,24 +88,16 @@ resolves to the baseline unit.
 | Case | `scalar` | `auto` | DSP speed-up | End-to-end wall clock |
 |---|---|---|---|---|
 | Binaural Rosella | 1.256 s | **0.640 s** | **1.96×** | 1.690 → **0.941 s** |
-| Binaural SOFA | 1.560 s | **0.654 s** | **2.39×** | 1.859 → **0.849 s** |
 | Speaker 5.1 / 9.1.6 / ADM | — | — | 1.00× | no regression (these kernels are not on those paths) |
 
-The vectorised loops themselves gain more: synthesis basis 5.89×, 13-tap low join
-4.50×, SOFA QMF synthesis 4.27×, 128-point FFT 2.24×. The whole pipeline stops
-short of 8× because a good part of the time goes to parameter setup, straight
-copies and file writing — none of which has independent work items — and because
-SOFA's 33 M sin/cos calls per sample cannot be vectorised under a byte-exactness
-contract.
+The original measurements showed speedups of 5.89× for the synthesis basis, 4.50× for the 13-tap low join and 2.24× for the 128-point FFT. End-to-end times also include parameter setup, copies and file I/O.
 
 ## Verifying a change
 
 ```powershell
 $env:JOC_SIMD_LOG='1'                                # per-kernel ISA on this machine
 $env:JOC_SIMD='scalar'                               # force the reference: hashes must not move
-pwsh -NoProfile -File devtools\vec\isa_audit.ps1     # disassemble every .obj: 0 unguarded wide instructions
-pwsh -NoProfile -File devtools\vec\sha_matrix.ps1    # 5 tiers x 2 renders against the reference digests
-cmd /c devtools\vec\build_kernel_probe.bat           # per-kernel byte digests (8 kernels)
+ctest --test-dir build -C Release -R rosella --output-on-failure
 ```
 
 ## Adding an ISA
@@ -121,7 +105,7 @@ cmd /c devtools\vec\build_kernel_probe.bat           # per-kernel byte digests (
 1. Write `kernels_intrin_<isa>.cpp`, implementing the slots you have and leaving the
    rest `nullptr` — the dispatcher falls back per kernel (that is how
    `qmf_synthesis_basis` is handled in the AVX-512 unit).
-2. Add it to `JOC_SIMD_SOURCES` in `CMakeLists.txt` with `JOC_SIMD_HAVE_<ISA>=1` and
+2. Add it to `JOC_SIMD_SOURCES` in `src/simd/CMakeLists.txt` with `JOC_SIMD_HAVE_<ISA>=1` and
    its flag, and extend `Isa`, `isa_rank`, `isa_compiled`, `isa_supported` and the
    `JOC_SIMD` name table in `simd.h` / `dispatch.cpp`.
 3. Verify: the kernel digests must match the scalar unit byte for byte, and the

@@ -6,8 +6,8 @@ The C++ implementation of JustOneCacophony: an execution core for E-AC-3 JOC
 bitstream parsing, object reconstruction and rendering. It extracts EMDF, ID14 JOC
 parameters and ID11 OAMD metadata from E-AC-3 syncframes, combines them with the
 core 5.1 or 7.1 PCM decoded by FFmpeg to rebuild the LFE and 15 object signals, and writes
-ADM BWF, DAMF, a WAV for a chosen speaker layout, or a binaural WAV using a compiled HRTF
-directional field.
+ADM BWF, DAMF, a WAV for a chosen speaker layout, or a binaural WAV using Rosella
+with a user-supplied `.personalized_headphone` model.
 
 This is research code, not a complete, standard-conformant or production JOC
 decoder. It covers the bitstream forms it implements and reports an explicit error
@@ -29,17 +29,13 @@ byte-exact acceptance, so fast-math is never enabled: `/fp:precise` on MSVC,
 The heaviest binaural loops are **runtime-dispatched**: one binary carries several
 ISA variants and picks the widest one at startup from CPUID/XGETBV, with the output
 byte-identical either way (see [SIMD dispatch](docs/simd.en.md)). `JOC_ENABLE_AVX2` /
-`JOC_ENABLE_AVX512` (both ON by default) only decide whether those units are linked
-in: carrying the AVX2 unit buys 12.4% on the .jochrtf binaural kernel and 1.8% on
-Rosella, while a CPU without AVX2 still runs the baseline (SSE2) path. To produce a
-baseline-only binary:
+`JOC_ENABLE_AVX512` are both ON by default. To build only the baseline kernels, run
 
 ```powershell
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DJOC_ENABLE_AVX2=OFF
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DJOC_ENABLE_AVX2=OFF -DJOC_ENABLE_AVX512=OFF
 ```
 
-gives a baseline-ISA (SSE2) build that runs on any x86-64. Non-MSVC builds never
-receive the flag.
+The resulting binary runs on x86-64 CPUs with baseline SSE2 support.
 
 ### Paths and encoding
 
@@ -93,9 +89,7 @@ joc_cli input.m4a --speaker-layout 7.1.4 --speaker-output out/714.wav --speaker-
 
 # Binaural (defaults to <exe>/HRTF/binaural.personalized_headphone)
 joc_cli input.m4a --binaural
-joc_cli input.m4a --binaural --compiled-hrtf-cache HRTF/subject.jochrtf   # offline compiled field
-joc_cli input.m4a --binaural --compiled-hrtf-cache HRTF/subject.jochrtf --jochrtf-room off
-joc_cli input.m4a --binaural --personalized-headphone      # Rosella personalisation
+joc_cli input.m4a --binaural --personalized-headphone HRTF/listener.personalized_headphone
 #   -> output/<name>.binaural.wav
 joc_cli input.m4a --binaural --personalized-headphone --rosella-filterbank 2   # captured bank
 
@@ -114,15 +108,14 @@ defaults. A run always writes `<output>.report.json` (`--report-json` overrides 
 `--rosella-filterbank 1|2` picks the filterbank of the Rosella `.personalized_headphone`
 path: `1` (default) is the public 13-tap / 6-slot bank, `2` is the captured 11-tap /
 3-slot bank. Their latencies are 961 and 448 samples, and each keeps its own
-coefficients, history and flush capacity. The option only applies to the Rosella
-model; the `.jochrtf` path rejects it. See
+coefficients, history and flush capacity. See
 [Rosella filterbank](docs/rosella_filterbank.en.md).
 
 **Differences from the reference:** `--backend python` and the metadata sidecars
 (`--metadata-dir`, `--metadata-cache`, `--metadata-backend sidecar`) are unavailable
 in this build and fail immediately with an explanation instead of being ignored.
 This build adds `--bed` (pre-decoded
-6- or 8-channel interleaved float32 PCM, which skips ffmpeg decoding), `--kernels`, `--work-dir`,
+6- or 8-channel interleaved float32 PCM, which skips ffmpeg decoding), `--work-dir`,
 `--report-json`, `--dry-run`, `--quiet` and `--rosella-filterbank`.
 
 ## Speaker layouts and channel order
@@ -167,16 +160,14 @@ Calibration follows the final layout. The renderer handles per-block gain, inact
 zones, elevation, size, snap, divergence, ISF and bed distribution. See the
 [speaker guide](docs/speaker-renderer-math.md) for the equations and timing.
 
-Object position updates are scheduled from the complete `frame_state`: speaker and
-binaural rendering both accept multiple position blocks and programmes with more than
-16 objects and schedule every block at its own time and ramp. The binaural audio input
-is still one LFE plus fifteen object sources; the extra position tracks are followed
-but not panned. ADM reads the first position block of each update. DAMF writes events
+The speaker and binaural renderers consume the supplied object planes and schedule each position block at its own time and ramp duration. The current JOC rebuilder produces one LFE and fifteen full-range object planes. ADM reads the first position block of each update. DAMF writes events
 for successive blocks. Both export the same 15 full-range object slots.
 
 ## Library integration
 
 The [E-AC-3 Decoder](src/eac3_decoder/README.md) and [JOC Rebuilder](src/joc_rebuilder/README.md) can be built independently with C++20. The current decoder wraps the FFmpeg command line. The rebuilder accepts in-memory PCM and returns [object audio frames](docs/object-audio.md). The [reconstruction guide](docs/joc-rebuilder-math.md) explains the math in Chinese.
+
+The standalone [Rosella Binaural Renderer](src/rosella_binaural_renderer/README.md) accepts the same object frames and returns interleaved stereo. See the [interface](docs/rosella-binaural.md) and [mathematics](docs/rosella-binaural-math.md) in Chinese.
 
 The standalone [Multichannel PCM Source](src/multichannel_pcm/README.md) maps 2.0, 5.1 and 7.1 PCM to the same object audio frames. Each full-range channel becomes a fixed-position object. LFE stays on its own plane. Select `JOC_STREAM_IN_PCM_LAYOUT` for speaker or binaural rendering through the C streaming API. See the [layout and buffering rules](docs/multichannel-pcm.md).
 
@@ -207,26 +198,23 @@ joc_stream_destroy(stream);
 
 Contract: state is instance-private, so streams coexist; push and pull on one
 instance must come from the same thread; rendering is stateful, so **this version
-offers no seek** - repositioning means decoding from the start of the stream. The
-kernel latency is 961 samples for speaker/binaural output and `joc_stream_flush`
+offers no seek** - repositioning means decoding from the start of the stream. Rosella buffers audio in batches and compensates for 961 or 448 samples of filterbank delay. `joc_stream_flush`
 drains the binaural room tail.
 
 ## Layout
 
 ```text
 include/     public C ABI: joc_core.h (engine/file task), joc_stream.h (streaming),
-             eac3joc_core.h (upstream ABI)
+             eac3joc_core.h (low-level ABI 5)
 include/joc/ public C++20 interfaces and frame types
 src/         eac3_decoder, emdf, joc_bitstream, joc_rebuilder, multichannel_pcm, oamd,
-             timeline, speaker, binaural, hrtf, atmos_master_exporter, io, telemetry,
+             speaker, rosella_binaural_renderer, binaural, atmos_master_exporter, io, telemetry,
              task, stream, api, cli, simd
 tests/       unit tests (CTest, self-contained, no external data)
 docs/        mathematics, the binaural rendering flow and SIMD dispatch
 ```
 
-The QMF and binaural tables and the JOC Huffman tables under `src/` are written from
-publicly documented standards; [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) records
-their sources.
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the sources of the QMF, binaural and JOC Huffman tables.
 
 The ISF compressed base coefficients and layout descriptors are obtained from
 lookup tables stored in the generated header (`src/speaker/isf_tables.h`), which is
@@ -250,7 +238,7 @@ The main documented stages are:
 - OAMD metadata application (per-block gain and inactive, zone/elevation, size kernel, snap, divergence, position refinement, priority size budget, ISF matrices, bed distribution);
 - layout-dependent position compensation and sample-wise gain ramps;
 - float32 and PCM24 output quantization;
-- Rosella and compiled `.jochrtf` binaural rendering, with exactly-once delay/phase and special LFE.
+- Rosella binaural rendering with two filterbanks, three distance profiles and dedicated LFE processing.
 
 See the [mathematical notes](docs/math.en.md) for the equations used by the decoding
 and rendering process.

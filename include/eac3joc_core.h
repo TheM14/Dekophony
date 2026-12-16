@@ -26,7 +26,7 @@ extern "C" {
 #endif
 
 enum {
-    EJOC_ABI_VERSION = 4,
+    EJOC_ABI_VERSION = 5,
     EJOC_FRAME_SAMPLES = 1536,
     EJOC_TIMESLOTS = 24,
     EJOC_SUBBANDS = 64,
@@ -298,77 +298,6 @@ EJOC_API int EJOC_CALL ejoc_binaural_renderer_process(
     const double* room_sends,
     double output_gain,
     double* output_stereo_interleaved);
-
-/*
-Native SOFA binaural renderer.
-
-The handle owns the complete runtime: 64-QMF/77-hybrid analysis and synthesis,
-fifth-order ACN/N3D real spherical-harmonic direction-field evaluation,
-per-object whole-QMF-slot delay histories, six first-order image-source early
-reflections, the shared unitary-FDN late room, the 120-180 Hz LFE low-pass and
-the 961-sample latency compensation.  The caller configures the filterbank
-tables, the compiled HRTF field and the room constants once, then per 512-sample
-block updates every source with ejoc_jochrtf_set_source() and calls
-ejoc_jochrtf_process().  Process returns the number of trimmed stereo
-samples written; the first 961 processed samples across calls are discarded.
-*/
-typedef void* ejoc_jochrtf_handle;
-
-EJOC_API ejoc_jochrtf_handle EJOC_CALL ejoc_jochrtf_create(void);
-EJOC_API void EJOC_CALL ejoc_jochrtf_destroy(ejoc_jochrtf_handle handle);
-EJOC_API int EJOC_CALL ejoc_jochrtf_reset(ejoc_jochrtf_handle handle);
-EJOC_API const char* EJOC_CALL ejoc_jochrtf_last_error(
-    ejoc_jochrtf_handle handle);
-EJOC_API int EJOC_CALL ejoc_jochrtf_configure_kernels(
-    ejoc_jochrtf_handle handle,
-    const double* qmf_analysis,
-    const double* hybrid_low,
-    const int16_t* hybrid_indices,
-    const double* hybrid_values,
-    uint32_t hybrid_count,
-    const double* qmf_basis,
-    const double* qmf_taps);
-EJOC_API int EJOC_CALL ejoc_jochrtf_configure_field(
-    ejoc_jochrtf_handle handle,
-    const double* coefficients,
-    const double* delay_coefficients,
-    const double* delay_bounds,
-    const double* band_centers,
-    double measurement_radius_m);
-EJOC_API int EJOC_CALL ejoc_jochrtf_configure_room(
-    ejoc_jochrtf_handle handle,
-    const double* room_dims,
-    const double* listener_pos,
-    const double* wall_gains,
-    double speed_of_sound,
-    const uint32_t* fdn_delays,
-    const double* fdn_feedback,
-    double damping,
-    double fdn_output_gain,
-    const uint32_t* allpass_delays,
-    const double* allpass_gains,
-    uint32_t enable_early_reflections,
-    uint32_t enable_late_room);
-EJOC_API int EJOC_CALL ejoc_jochrtf_set_source(
-    ejoc_jochrtf_handle handle,
-    uint32_t source,
-    const double* position_adm,
-    uint32_t profile,
-    double gain,
-    uint32_t enabled,
-    uint32_t special_lfe,
-    uint32_t fade);
-EJOC_API int EJOC_CALL ejoc_jochrtf_process(
-    ejoc_jochrtf_handle handle,
-    const double* input16_interleaved,
-    uint32_t sample_count,
-    double output_gain,
-    double* output_stereo_interleaved);
-EJOC_API int EJOC_CALL ejoc_jochrtf_finish(
-    ejoc_jochrtf_handle handle,
-    uint32_t flush_samples,
-    double* output_stereo_interleaved,
-    uint32_t capacity);
 
 #ifdef __cplusplus
 }

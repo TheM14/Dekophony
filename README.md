@@ -4,8 +4,8 @@
 
 JustOneCacophony 的 C++ 实现：E-AC-3 JOC 码流解析、对象重建与渲染的执行内核。它从 E-AC-3
 同步帧中提取 EMDF、ID14 JOC 参数与 ID11 OAMD 元数据，结合 FFmpeg 解码出的核心 PCM（N=5 或 7）
-重建 LFE 与 15 路对象 PCM，并输出 ADM BWF、DAMF、指定扬声器布局的 WAV，或用编译好的 HRTF 方向场
-直接输出双耳 WAV。
+重建 LFE 与 15 路对象 PCM，并输出 ADM BWF、DAMF、指定扬声器布局的 WAV，或由 Rosella 使用用户提供的
+`.personalized_headphone` 模型输出双耳 WAV。
 
 这是研究代码，不是完整、标准兼容或生产级的 JOC 解码器。它只覆盖已实现的码流形态，遇到未知
 变体时明确报错，而不是假装一切都很和谐。
@@ -24,15 +24,13 @@ Windows（MSVC / VS 2022，静态 CRT）、Linux 与 macOS 由 `.github/workflow
 
 最重的双耳循环由**运行时派发**：同一份二进制里装多套 ISA 代码，启动时按 CPUID/XGETBV 选最宽
 的一套，输出逐字节不变（见 [SIMD 与运行时派发](docs/simd.md)）。`JOC_ENABLE_AVX2` /
-`JOC_ENABLE_AVX512`（默认都 ON）只决定是否把这些单元编进二进制：带上 AVX2 单元让 `.jochrtf` 双耳
-内核快 12.4%、Rosella 快 1.8%，而没有 AVX2 的 CPU 仍走基线（SSE2）路径。要产出只带基线 ISA
-的二进制：
+`JOC_ENABLE_AVX512` 默认均为 ON，控制编译时包含的指令集。以下命令只构建基线版本。
 
 ```powershell
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DJOC_ENABLE_AVX2=OFF
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DJOC_ENABLE_AVX2=OFF -DJOC_ENABLE_AVX512=OFF
 ```
 
-得到基线 ISA（SSE2）、任何 x86-64 都能跑的产物。非 MSVC 构建永远不会带上这个开关。
+该版本可在仅支持基线指令集（SSE2）的 x86-64 处理器上运行。
 
 ### 路径与编码
 
@@ -76,9 +74,7 @@ joc_cli input.m4a --speaker-layout 7.1.4 --speaker-output out/714.wav --speaker-
 
 # 双耳（默认取 <exe>/HRTF/binaural.personalized_headphone）
 joc_cli input.m4a --binaural
-joc_cli input.m4a --binaural --personalized-headphone      # Rosella 个性化模型
-joc_cli input.m4a --binaural --compiled-hrtf-cache HRTF/subject.jochrtf   # 离线编译的 .jochrtf
-joc_cli input.m4a --binaural --compiled-hrtf-cache HRTF/subject.jochrtf --jochrtf-room off
+joc_cli input.m4a --binaural --personalized-headphone HRTF/listener.personalized_headphone
 #   -> output/<名称>.binaural.wav
 joc_cli input.m4a --binaural --personalized-headphone --rosella-filterbank 2   # 新版 Rosella 滤波器组
 
@@ -95,13 +91,12 @@ joc_cli input.eac3 --metadata-only --print-metadata summary   # 只解析并打�
 
 `--rosella-filterbank 1|2` 选择 Rosella 个性化模型使用的滤波器组：`1`（默认）是 13 taps /
 6 slots 的公开滤波器组，`2` 是 11 taps / 3 slots 的捕获版。两者延迟分别为 961 / 448 samples，
-系数、历史缓冲与 flush 容量各自独立；该选项只作用于 `.personalized_headphone`，
-`.jochrtf` 路径给出时直接报错。详见 [Rosella 滤波器组](docs/rosella_filterbank.en.md)。
+系数、历史缓冲与排空长度各自独立。详见 [Rosella 滤波器组](docs/rosella_filterbank.en.md)。
 
 **与上游参数的差异**：`--backend python` 与 metadata sidecar（`--metadata-dir`/
 `--metadata-cache`/`--metadata-backend sidecar`）在本构建中不可用，给出时立刻报错并说明原因，
 而不是静默忽略。本构建额外提供 `--bed`（已解码的 6 或 8 通道交错 float32 PCM，给出后不调用 ffmpeg
-解码）、`--kernels`（滤波器组表路径）、`--work-dir`、`--report-json`、`--dry-run`、
+解码）、`--work-dir`、`--report-json`、`--dry-run`、
 `--quiet`、`--rosella-filterbank`。
 
 ## 扬声器布局与声道顺序
@@ -140,13 +135,13 @@ PLIIx（同侧和对侧）或 Standard（Lo/Ro，仅同侧）下混。校准参�
 逐块增益、停用、区域、高度、尺寸、吸附、发散、ISF 基矩阵和 Bed 分配的计算见
 [扬声器渲染数学说明](docs/speaker-renderer-math.md)。
 
-对象位置的调度按完整 `frame_state` 进行：扬声器与双耳渲染都接受多 position block 和超过 16
-个对象的节目，按各块的时间与 ramp 逐个调度；双耳渲染的音频输入仍是 1 LFE + 15 对象，多出的
-位置轨道只跟踪不参与声像。ADM 沿用每次更新的首个位置块。DAMF 按块写入事件。两者均对应 15 个全频段对象槽。
+扬声器与双耳渲染器按实际对象平面数取样，支持一帧内多个位置块，按各块的时间和过渡长度调度。当前 JOC 重建输出 1 路 LFE 和 15 个全频段对象槽。ADM 沿用每次更新的首个位置块。DAMF 按块写入事件。两者均对应 15 个全频段对象槽。
 
 ## 库集成
 
 C++20 可单独构建 [E-AC-3 Decoder](src/eac3_decoder/README.md) 和 [JOC Rebuilder](src/joc_rebuilder/README.md)。前者目前封装 FFmpeg 命令行，后者通过内存接收基础 PCM，输出[对象音频帧](docs/object-audio.md)。[重建数学](docs/joc-rebuilder-math.md)给出帧和子带定义、逐项公式、频带分配表和从输入到输出的算例。
+
+独立的 [Rosella Binaural Renderer](src/rosella_binaural_renderer/README.md) 通过[双耳渲染接口](docs/rosella-binaural.md)接收对象帧，输出左右耳交错 PCM。详见[双耳数学模型](docs/rosella-binaural-math.md)。
 
 普通 2.0、5.1、7.1 PCM 可通过独立的 [Multichannel PCM Source](src/multichannel_pcm/README.md) 生成同一格式的对象音频帧。每个全频段声道对应一个固定位置对象，LFE 单独保留。C 流接口选择 `JOC_STREAM_IN_PCM_LAYOUT` 即可接入扬声器或双耳渲染，详见[布局与分块规则](docs/multichannel-pcm.md)。
 
@@ -170,21 +165,20 @@ joc_stream_destroy(stream);
 ```
 
 契约：状态实例私有、可并存；同一实例的 push/pull 必须在同一线程；渲染是有状态的，
-因此**本版本不提供 seek**——定位需要从流起点重新解码。扬声器/双耳通路的内核延迟为
-961 样本，`joc_stream_flush` 负责排空双耳房间尾音。
+因此**本版本不提供 seek**——定位需要从流起点重新解码。Rosella 在内部补偿 961 或 448 点的滤波器延迟，按批次交付音频。`joc_stream_flush` 负责排空双耳房间尾音。
 
 ## 目录
 
 ```text
-include/     公共 C ABI：joc_core.h（引擎/文件任务）、joc_stream.h（流式）、eac3joc_core.h（上游 ABI）
+include/     公共 C ABI：joc_core.h（引擎/文件任务）、joc_stream.h（流式）、eac3joc_core.h（低层 ABI 5）
 include/joc/ 公共 C++20 接口和帧类型
-src/         eac3_decoder、emdf、joc_bitstream、joc_rebuilder、multichannel_pcm、oamd、timeline、speaker、
-             binaural、hrtf、atmos_master_exporter、io、telemetry、task、stream、api、cli、simd
+src/         eac3_decoder、emdf、joc_bitstream、joc_rebuilder、multichannel_pcm、oamd、speaker、
+             rosella_binaural_renderer、binaural、atmos_master_exporter、io、telemetry、task、stream、api、cli、simd
 tests/       单元测试（CTest，自足，不需要外部素材）
 docs/        数学说明、双耳渲染流程与 SIMD 派发
 ```
 
-`src/` 下的 QMF/双耳表与 JOC Huffman 表按公开标准实现；来源记录见
+`src/` 下的 QMF、双耳滤波器组和 JOC Huffman 表的来源记录见
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ISF 压缩基系数与布局描述以查表方式提供：表数据写在生成头文件 `src/speaker/isf_tables.h` 中，
@@ -206,7 +200,7 @@ ISF 压缩基系数与布局描述以查表方式提供：表数据写在生成�
 - OAMD 元数据应用（每块增益与 inactive、zone/elevation、size 核、snap、divergence、位置细化、priority 尺寸预算、ISF 矩阵、bed 分配）；
 - 布局位置补偿与逐样本增益斜坡；
 - float32 与 PCM24 输出量化；
-- Rosella 与编译好的 `.jochrtf` 双耳渲染，含 exactly-once delay/phase 与 special LFE。
+- Rosella 双耳渲染，支持两套滤波器组、三种距离模式及独立 LFE 处理。
 
 解码与渲染所用的公式见[数学说明](docs/math.md)。
 

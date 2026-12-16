@@ -18,7 +18,7 @@
 #include "foundation/bit_reader.h"
 #include "foundation/fs_utf8.h"
 #include "foundation/geometry.h"
-#include "hrtf/jochrtf.h"
+#include "rosella_binaural_renderer/kernel_tables.h"
 #include "rosella_binaural_renderer/rosella_model.h"
 #include "joc_bitstream/joc_huffman_tables.h"
 #include "joc_bitstream/joc_parser.h"
@@ -38,7 +38,7 @@
 #include "speaker/speaker_trim.h"
 #include "stream/stream.h"
 #include "task/task.h"
-#include "timeline/position_timeline.h"
+#include "rosella_binaural_renderer/position_timeline.h"
 
 namespace {
 
@@ -1146,7 +1146,7 @@ void test_npy_and_zip_writers() {
     CHECK(decoded == text);
 
     // The ZIP container round-trips through the archive reader.
-    const std::string path = joc::fs_utf8::temp_directory() + "/joc_writer_test.jochrtf";
+    const std::string path = joc::fs_utf8::temp_directory() + "/joc_writer_test.npz";
     std::vector<NpyMember> members;
     NpyMember member;
     member.name = "band_center_frequencies_hz";
@@ -1167,7 +1167,7 @@ void test_npy_and_zip_writers() {
 }
 
 // ---------------------------------------------------------------------------
-// HRTF import and compile path.
+// Generic file readers and Rosella model parsing.
 //
 // Everything below builds its input in memory, so the suite reads no external
 // files; the parts that need one are exercised through their error paths.
@@ -1321,9 +1321,8 @@ std::vector<float> drive_objects16_stream(const std::vector<float>& block, std::
 }
 
 void test_rosella_filterbank_config() {
-    // validate() reports a selector it cannot honour instead of ignoring it: the
-    // captured bank needs the Rosella model, and any other value is out of range.
-    const auto reported = [](std::uint32_t selector, const char* personalized) {
+    const auto reported = [](std::uint32_t selector, const char* personalized,
+                             const char* field = "rosella_filterbank") {
         joc_task_config config{};
         config.struct_size = sizeof(config);
         config.struct_version = JOC_TASK_CONFIG_VERSION;
@@ -1332,13 +1331,12 @@ void test_rosella_filterbank_config() {
         config.operation = JOC_OP_BINAURAL;
         config.binaural_mode = JOC_BINAURAL_MID;
         config.personalized_headphone_path = personalized;
-        config.hrtf_path = personalized == nullptr ? "cache.jochrtf" : nullptr;
         config.rosella_filterbank = selector;
         std::vector<joc_validation_issue> issues;
         std::uint32_t errors = 0;
         joc::task::validate(config, &issues, &errors, *joc::decoder::make_default_decoder());
         for (const joc_validation_issue& issue : issues) {
-            if (std::string(issue.field) == "rosella_filterbank") {
+            if (std::string(issue.field) == field) {
                 return true;
             }
         }
@@ -1347,7 +1345,17 @@ void test_rosella_filterbank_config() {
     CHECK(!reported(JOC_ROSELLA_FILTERBANK_PUBLIC, "model.personalized_headphone"));
     CHECK(!reported(JOC_ROSELLA_FILTERBANK_CAPTURED, "model.personalized_headphone"));
     CHECK(reported(3u, "model.personalized_headphone"));
-    CHECK(reported(JOC_ROSELLA_FILTERBANK_CAPTURED, nullptr));
+    CHECK(reported(JOC_ROSELLA_FILTERBANK_CAPTURED, nullptr, "personalized_headphone_path"));
+    CHECK(reported(JOC_ROSELLA_FILTERBANK_PUBLIC, nullptr, "personalized_headphone_path"));
+
+    joc_stream_config config{};
+    config.struct_size = sizeof(config);
+    config.struct_version = JOC_ABI_VERSION;
+    config.input = JOC_STREAM_IN_PCM_LAYOUT;
+    config.output = JOC_STREAM_OUT_BINAURAL;
+    joc_stream* stream = nullptr;
+    CHECK(joc_stream_create(&config, &stream) == JOC_ERR_INVALID_CONFIG);
+    CHECK(stream == nullptr);
 }
 
 // A push renders every frame it makes ready, so the stream bounds how far ahead of
