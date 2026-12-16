@@ -1,6 +1,6 @@
 // Port of src/oamd_params.py: the static ISF lookup data of the metadata path.
 //
-// The numbers are compiled in as the generated header `speaker/isf_tables.h`:
+// The numbers are compiled in as the generated header `isf_tables.h`:
 // ISF base coefficients and layout descriptors, applied as lookup tables.
 // The remaining values (gain, size, priority, position, delta and refinement
 // tables) are computed in code; the size tables are generated from the region
@@ -62,7 +62,7 @@ struct IsfLayoutGroups {
 };
 
 // The ISF lookup data in the shape the metadata renderer consumes.
-struct MetadataParams {
+struct IsfParameters {
     std::vector<IsfConfig> configs;
     std::unordered_map<std::string, IsfLayout> layouts;
     IsfLayoutGroups layout_groups;
@@ -74,9 +74,9 @@ struct MetadataParams {
 };
 
 // Returns the process-wide tables.  They are compiled in, so the pointer is
-// never null; ``metadata_params_error`` is kept for callers that log a load
+// never null; ``isf_parameters_error`` is kept for callers that log a load
 // failure and always returns an empty string.
-const MetadataParams* metadata_params();
-const char* metadata_params_error();
+const IsfParameters* isf_parameters();
+const char* isf_parameters_error();
 
 }  // namespace joc::oamd

@@ -4,7 +4,7 @@
 // in code, with the size tables generated from the speaker-layout geometry at
 // run time and bed routing derived from the layout tables.
 //
-// oamd_params.cpp adapts these arrays into the MetadataParams interface the
+// isf_parameters.cpp adapts these arrays into the IsfParameters interface the
 // metadata renderer consumes; this header is not parsed at run time and no data
 // file is read.  Layout keys are the compact speaker-layout names of
 // speaker/speaker_layout_lookup.h.  Values are exact float32 / float64

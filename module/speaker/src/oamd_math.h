@@ -16,7 +16,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "oamd_params.h"
+#include "isf_parameters.h"
 #include "speaker_layout_lookup.h"
 #include "speaker_layouts.h"
 
@@ -42,7 +42,7 @@ std::vector<float> size_kernel(const ::ejoc::speaker_tables::RegionGeometry& reg
                                const float position[3], float t, bool height);
 
 // Size-kernel target vector in layout channel order.
-std::vector<float> size_targets(const MetadataParams& meta,
+std::vector<float> size_targets(const IsfParameters& isf,
                                 const ::ejoc::speaker_tables::LayoutGeometry& layout,
                                 int region_index, const double position[3],
                                 double size, bool height);
@@ -60,10 +60,10 @@ struct IsfBasis {
 };
 
 // Assembles one ISF basis matrix from the compressed base tables.
-IsfBasis assemble_isf(const MetadataParams& meta, const char* layout_key, int isf_idx);
+IsfBasis assemble_isf(const IsfParameters& isf, const char* layout_key, int isf_idx);
 
 // Returns the per-basis ISF compensation gain.
-float isf_compensation(const MetadataParams& meta, const char* layout_key, int isf_idx,
+float isf_compensation(const IsfParameters& isf, const char* layout_key, int isf_idx,
                        int row, bool disabled);
 
 // Per-label bed redistribution weight, in the reference-position index space

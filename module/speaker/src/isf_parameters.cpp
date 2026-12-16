@@ -1,4 +1,4 @@
-#include "oamd_params.h"
+#include "isf_parameters.h"
 
 #include <cstddef>
 #include <utility>
@@ -14,8 +14,8 @@ namespace tables = isf_tables;
 
 // Builds the renderer-facing view from the checked-in table header.  There is no
 // file I/O and no runtime parsing: the numbers are compiled in as static data.
-MetadataParams build_params() {
-    MetadataParams params;
+IsfParameters build_isf_parameters() {
+    IsfParameters params;
     params.configs.reserve(tables::kConfigCount);
     for (const tables::Config& source : tables::kConfigs) {
         IsfConfig config;
@@ -66,8 +66,8 @@ MetadataParams build_params() {
     return params;
 }
 
-const MetadataParams& loaded_params() {
-    static const MetadataParams params = build_params();
+const IsfParameters& loaded_isf_parameters() {
+    static const IsfParameters params = build_isf_parameters();
     return params;
 }
 
@@ -93,7 +93,7 @@ const std::vector<IsfGroupRecord>* IsfLayoutGroups::find(const char* name) const
     return nullptr;
 }
 
-const IsfLayout* MetadataParams::layout(const char* key) const {
+const IsfLayout* IsfParameters::layout(const char* key) const {
     if (key == nullptr) {
         return nullptr;
     }
@@ -101,8 +101,8 @@ const IsfLayout* MetadataParams::layout(const char* key) const {
     return found != layouts.end() ? &found->second : nullptr;
 }
 
-const MetadataParams* metadata_params() { return &loaded_params(); }
+const IsfParameters* isf_parameters() { return &loaded_isf_parameters(); }
 
-const char* metadata_params_error() { return ""; }
+const char* isf_parameters_error() { return ""; }
 
 }  // namespace joc::oamd

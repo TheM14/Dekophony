@@ -12,7 +12,7 @@ add_library(speaker_renderer_objects OBJECT
     src/speaker_trim.cpp
     src/bed_routing.cpp
     src/oamd_math.cpp
-    src/oamd_params.cpp
+    src/isf_parameters.cpp
 )
 joc_module(speaker_renderer_objects)
 target_compile_definitions(speaker_renderer_objects PRIVATE EJOC_STATIC)

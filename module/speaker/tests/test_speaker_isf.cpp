@@ -1,4 +1,4 @@
-#include "oamd_params.h"
+#include "isf_parameters.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -17,11 +17,11 @@ void check(bool passed, const char* name) {
 // The compiled-in ISF tables must be complete: six configurations, twelve
 // layout descriptors, four layout groups, 73 paired column flags, and exact
 // matrix coefficients.
-void test_metadata_params() {
-    const joc::oamd::MetadataParams* params = joc::oamd::metadata_params();
+void test_isf_parameters() {
+    const joc::oamd::IsfParameters* params = joc::oamd::isf_parameters();
     check(params != nullptr, "metadata params");
     if (params == nullptr) {
-        std::fprintf(stderr, "  %s\n", joc::oamd::metadata_params_error());
+        std::fprintf(stderr, "  %s\n", joc::oamd::isf_parameters_error());
         return;
     }
     check(params->configs.size() == 6, "six ISF configurations");
@@ -92,6 +92,6 @@ void test_metadata_params() {
 }  // namespace
 
 int main() {
-    test_metadata_params();
+    test_isf_parameters();
     return failures == 0 ? 0 : 1;
 }

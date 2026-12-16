@@ -1154,7 +1154,7 @@ Status SceneRenderer::Impl::init_meta(const audio::Scene& frame) {
         }
     }
     if (program.num_isf_objects != 0u) {
-        const oamd::MetadataParams* params = oamd::metadata_params();
+        const oamd::IsfParameters* params = oamd::isf_parameters();
         const oamd::IsfConfig* config =
             params != nullptr && program.isf_idx >= 0 &&
                     program.isf_idx < static_cast<std::int32_t>(params->configs.size())
@@ -1376,7 +1376,7 @@ void SceneRenderer::Impl::dynamic_spatial(const audio::ObjectRenderState& state,
         } else {
             const double query[3] = {u, (1.0 - w) * floor_v + w * top_v, w};
             const std::vector<float> spread_float = oamd::size_targets(
-                *oamd::metadata_params(), layout, region_index, query, size, enable_height);
+                *oamd::isf_parameters(), layout, region_index, query, size, enable_height);
             std::vector<double> spread(spread_float.size());
             for (std::size_t index = 0; index < spread_float.size(); ++index) {
                 spread[index] = static_cast<double>(spread_float[index]);
@@ -1432,7 +1432,7 @@ void SceneRenderer::Impl::bed_spatial(const audio::ProgramState& program, const 
     const bool folding = fold_possible && warp_mode >= 2u;
     const LayoutInfo& calc_layout = folding ? calc_info : info;
     const ejoc::speaker_tables::LayoutGeometry& layout = folding ? *calc : *geometry;
-    const oamd::MetadataParams* params = oamd::metadata_params();
+    const oamd::IsfParameters* params = oamd::isf_parameters();
     if (params == nullptr) {
         return;
     }
@@ -1492,7 +1492,7 @@ void SceneRenderer::Impl::isf_spatial(const audio::ProgramState& program,
                                      const audio::ProgramTrim* trim,
                                      std::vector<double>& spatial) {
     spatial.assign(static_cast<std::size_t>(channels), 0.0);
-    const oamd::MetadataParams* params = oamd::metadata_params();
+    const oamd::IsfParameters* params = oamd::isf_parameters();
     if (params == nullptr || program.isf_idx < 0) {
         return;
     }

@@ -354,6 +354,8 @@ ISF 用多路相互关联的基信号表示同一个声场。每一路都可同�
 
 ### 7.1　从压缩表构造矩阵
 
+[静态系数表](../src/isf_tables.h)经[加载函数](../src/isf_parameters.cpp)组织为 `IsfParameters`，其中 `configs` 按 `isf_idx` 选择矩阵与行映射，`layouts` 按扬声器布局选择列映射所需的描述符。
+
 `isf_idx` 为 0 至 5 时，输入行数 $R$ 依次为 4、8、10、14、15、30。配置须与 `num_isf_objects` 一致。设 $C\in\mathbb R^{R\times73}$ 是该配置的原始系数表，$\mu_0(r),\mu_1(r)$ 为两张行映射，$0\le r<R$。所求矩阵 $U\in\mathbb R^{R\times J_c}$ 初始为零。
 
 计算布局为每组选择一段原始列。设读到列 $l$，输出游标指向的内部声道是 $i$。一次展开对所有行执行

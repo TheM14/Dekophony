@@ -774,7 +774,7 @@ std::vector<float> size_kernel(const ::ejoc::speaker_tables::RegionGeometry& reg
     return result;
 }
 
-std::vector<float> size_targets(const MetadataParams& meta,
+std::vector<float> size_targets(const IsfParameters& isf,
                                 const ::ejoc::speaker_tables::LayoutGeometry& layout,
                                 const int region_index, const double position[3],
                                 const double size, const bool height) {
@@ -787,7 +787,7 @@ std::vector<float> size_targets(const MetadataParams& meta,
     if (region.point_count == 0) {
         return result;
     }
-    (void)meta;
+    (void)isf;
     const float t = size_curve_value(size);
     const float position32[3] = {static_cast<float>(position[0]),
                                  static_cast<float>(position[1]),
@@ -804,14 +804,14 @@ std::vector<float> size_targets(const MetadataParams& meta,
     return result;
 }
 
-IsfBasis assemble_isf(const MetadataParams& meta, const char* layout_key,
+IsfBasis assemble_isf(const IsfParameters& isf, const char* layout_key,
                       const int isf_idx) {
     IsfBasis basis;
-    if (isf_idx < 0 || static_cast<std::size_t>(isf_idx) >= meta.configs.size()) {
+    if (isf_idx < 0 || static_cast<std::size_t>(isf_idx) >= isf.configs.size()) {
         return basis;
     }
-    const IsfConfig& config = meta.configs[static_cast<std::size_t>(isf_idx)];
-    const IsfLayout* geometry = meta.layout(layout_key);
+    const IsfConfig& config = isf.configs[static_cast<std::size_t>(isf_idx)];
+    const IsfLayout* geometry = isf.layout(layout_key);
     if (geometry == nullptr || geometry->output_count <= 0) {
         return basis;
     }
@@ -823,7 +823,7 @@ IsfBasis assemble_isf(const MetadataParams& meta, const char* layout_key,
     const std::size_t output_ids = geometry->output_ids.size();
     std::size_t cursor = 0;
     const auto add_group = [&](const char* name, const int selector) {
-        const std::vector<IsfGroupRecord>* records = meta.layout_groups.find(name);
+        const std::vector<IsfGroupRecord>* records = isf.layout_groups.find(name);
         if (records == nullptr) {
             return;
         }
@@ -839,8 +839,8 @@ IsfBasis assemble_isf(const MetadataParams& meta, const char* layout_key,
         }
         for (int column = record->begin; column < record->end; ++column) {
             const bool paired = column >= 0 && static_cast<std::size_t>(column) <
-                                                  meta.paired_columns.size() &&
-                                meta.paired_columns[static_cast<std::size_t>(column)];
+                                                  isf.paired_columns.size() &&
+                                isf.paired_columns[static_cast<std::size_t>(column)];
             const std::vector<int>* mappings[2] = {&config.primary_row_map,
                                                    &config.secondary_row_map};
             const int mapping_count = paired ? 2 : 1;
@@ -903,16 +903,16 @@ IsfBasis assemble_isf(const MetadataParams& meta, const char* layout_key,
     return basis;
 }
 
-float isf_compensation(const MetadataParams& meta, const char* layout_key,
+float isf_compensation(const IsfParameters& isf, const char* layout_key,
                        const int isf_idx, const int row, const bool disabled) {
     if (disabled) {
         return 1.0f;
     }
-    if (isf_idx < 0 || static_cast<std::size_t>(isf_idx) >= meta.configs.size()) {
+    if (isf_idx < 0 || static_cast<std::size_t>(isf_idx) >= isf.configs.size()) {
         return 1.0f;
     }
-    const IsfConfig& config = meta.configs[static_cast<std::size_t>(isf_idx)];
-    const IsfLayout* geometry = meta.layout(layout_key);
+    const IsfConfig& config = isf.configs[static_cast<std::size_t>(isf_idx)];
+    const IsfLayout* geometry = isf.layout(layout_key);
     if (geometry == nullptr) {
         return 1.0f;
     }
