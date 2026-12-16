@@ -8,7 +8,7 @@
 #include "foundation/status.h"
 #include "dekophony_core.h"
 #include "task/task.h"
-#include "dekophony/eac3_file_input.h"
+#include "eac3_backend.h"
 
 // task and whichever frontend wants to stop it (plan 29.1/29.2).
 struct dekophony_cancel_token {
@@ -31,14 +31,12 @@ bool read_config(const dekophony_task_config* source, dekophony_task_config& des
     return true;
 }
 
-// The caller chooses the source with bed_path. All C++ objects, including the
-// decoder and its buffers, are created and destroyed by this library.
+// Select a backend here. The decoder module owns its sessions and PCM buffers.
 std::unique_ptr<dekophony::decoder::Decoder> file_decoder(const dekophony_task_config& config) {
     if (config.bed_path && *config.bed_path) {
-        return dekophony::decoder::make_pcm_reader(config.bed_path);
+        return dekophony::eac3_backend::make_pcm_reader(config.bed_path);
     }
-    return dekophony::decoder::make_ffmpeg_decoder(config.ffmpeg_path ? config.ffmpeg_path : "",
-                                              config.work_dir ? config.work_dir : "");
+    return dekophony::eac3_backend::make_ffmpeg_decoder(config.ffmpeg_path, config.work_dir);
 }
 
 }  // namespace

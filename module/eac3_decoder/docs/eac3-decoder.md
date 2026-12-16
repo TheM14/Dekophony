@@ -85,3 +85,12 @@ ffmpeg -hide_banner -loglevel error [-target_level LEVEL] -drc_scale SCALE -y -i
 [C 结构](../../../include/dekophony_core_pcm.h)与 [C++ 视图](../../../include/dekophony/core_pcm.h)表示同一帧。`struct_size` 和 `abi_version` 按基础 PCM ABI v1 填写。`layout` 的四个取值区分 5.1、后环绕 7.1、前高 5.1.2 和顶中 5.1.2。采样率为 48000，每声道 1536 点，交错 float32 元素总数为 9216 或 12288。`pts_samples` 从 0 开始，帧间增加 1536。处理下一帧之前完成本帧重建。
 
 原有 `Decoder::read` 仍交付拥有数据的 `CorePcmFrame`。`read_view` 可借用解码器已有缓冲区，默认回退到 `read` 和调用者提供的存储。`Rebuilder::rebuild_view` 直接消费这个只读视图。C++ 接口增加虚函数，使用既有实现时应重新编译。跨库只传 C 记录。
+
+## 动态库会话
+
+[头文件](../include/dekophony_eac3.h)中函数均以 `dekophony_eac3_` 开头。路径为 UTF-8。调用方先核对 `abi_version()`。返回状态码为 0 表示成功，出错时在同一线程立即读取 `last_error(&stage)`，需要保留的文字由调用方复制。
+
+1. 若需要解封装或统计帧数，先 `input_create`、`input_check` 和 `input_prepare`。后者提供基本流路径和音频帧总数。同一音频帧中的多个子流共用一个索引。可选用 `scan_create` / `scan_next` / `scan_destroy` 逐个读取同步帧。成功且数据指针为空表示文件结束。下一次读取前使用完当前字节。
+2. 文件前端选用 `create_ffmpeg` 或 `create_pcm`，再 `check` 和 `open`。传入基本流路径、重建器识别的布局、完整音频帧数、动态范围参数、目标电平和帧数上限。上限 0 表示不限。
+3. 循环调用 `read`。仅在成功且 `eof == 0` 时使用返回的交错 PCM，通常直接传给 JOC 重建器。在下次读取、关闭、重新打开或销毁前完成消费。无需释放该指针。
+4. `close` 允许复用会话，`destroy` 销毁解码器。最后 `input_destroy`，此时临时基本流文件和借用的路径失效。

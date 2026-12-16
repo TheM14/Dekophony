@@ -38,3 +38,7 @@ int main() {
 ```
 
 [独立测试](tests/test_decoder.cpp)覆盖直接读 PCM 和真实子进程。配置时找不到 FFmpeg 时只注册前者。未来自主后端实现同一组 `Decoder` 操作，在 CLI 选择它即可。下游仍然接收相同的 [CorePcmFrame](../../include/dekophony/core_pcm.h)。
+
+## 动态库
+
+同一份源码还生成 `dekophony_eac3` 动态库。链接该目标并包含 [dekophony_eac3.h](include/dekophony_eac3.h) 可直接通过 C ABI 调用，详见[会话与缓冲区寿命](docs/eac3-decoder.md#动态库会话)。FFmpeg 后端仍需可执行文件。

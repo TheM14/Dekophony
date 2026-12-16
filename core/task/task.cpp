@@ -21,8 +21,7 @@
 #include <vector>
 
 #include "atmos_backend.h"
-#include "dekophony/eac3_reader.h"
-#include "dekophony/eac3_file_input.h"
+#include "eac3_backend.h"
 #include "foundation/mini_json.h"
 #include "foundation/sha256.h"
 #include "binaural_backend.h"
@@ -150,8 +149,8 @@ bool cancelled(const Settings& cfg) {
 // rendering them.  The ADM master metadata carries it, and the reference scans
 // the first 64 audio frames for it.
 std::optional<audio::ProgramTrim> probe_atmos_trim(const std::string& path, std::uint64_t max_frames) {
-    decoder::SyncframeFile input(path);
-    eac3::Frame frame;
+    eac3_backend::SyncframeFile input(path);
+    eac3_backend::Syncframe frame;
     while (input.next(frame) && frame.audio_frame_index < max_frames) {
         if (auto trim = rebuild::probe_trim({frame.data, frame.size})) { return trim; }
     }
@@ -294,7 +293,7 @@ private:
 // diagnostic metadata reports.
 Status report_metadata(const Settings& cfg, telemetry::EventBus* bus, const std::string& eac3_path,
                        std::uint64_t total_frames) {
-    decoder::SyncframeFile input(eac3_path);
+    eac3_backend::SyncframeFile input(eac3_path);
     std::vector<std::string> rows;
     std::uint64_t frames = 0;
     std::uint64_t oamd_payloads = 0;
@@ -303,7 +302,7 @@ Status report_metadata(const Settings& cfg, telemetry::EventBus* bus, const std:
     std::uint32_t objects_max = 0u;
     double clipgain_min = 0.0;
     double clipgain_max = 0.0;
-    eac3::Frame frame;
+    eac3_backend::Syncframe frame;
     while (input.next(frame) && frame.audio_frame_index < total_frames) {
         frames = frame.audio_frame_index + 1;
         std::optional<rebuild::MetadataSummary> summary;
@@ -756,7 +755,7 @@ Status validate(const dekophony_task_config& raw, std::vector<dekophony_validati
         warn(DEKOPHONY_ERR_INVALID_CONFIG, "native_threads",
              "native_threads is clamped to the 15 JOC objects");
     }
-    const decoder::ElementaryFile input(raw.input_path, raw.ffmpeg_path, raw.work_dir);
+    const eac3_backend::ElementaryFile input(raw.input_path, raw.ffmpeg_path, raw.work_dir);
     auto available = input.check();
     if (available.ok() && !cfg.metadata_only) {
         available = backend.check();
@@ -820,16 +819,16 @@ Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, d
     }
 
     const auto decode_started = Clock::now();
-    decoder::ElementaryFile source(raw.input_path, raw.ffmpeg_path, raw.work_dir);
+    eac3_backend::ElementaryFile source(raw.input_path, raw.ffmpeg_path, raw.work_dir);
     if (source.needs_demux()) {
         bus.stage(DEKOPHONY_STAGE_INPUT, "extracting the E-AC-3 elementary stream");
     }
-    const auto prepared = source.prepare();
+    std::string eac3_path;
+    std::uint64_t input_frames = 0;
+    const auto prepared = source.prepare(eac3_path, input_frames);
     if (!prepared.ok()) {
         return finalize_with_error(prepared.code(), prepared.stage(), prepared.message());
     }
-    const auto& eac3_path = source.path();
-    const auto input_frames = decoder::count_audio_frames(eac3_path);
     std::uint64_t total_frames = input_frames;
     if (total_frames == 0u) {
         return finalize_with_error(DEKOPHONY_ERR_INPUT_FORMAT, "input", "no E-AC-3 frames found");

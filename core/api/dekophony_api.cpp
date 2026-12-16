@@ -4,7 +4,8 @@
 #include <cstring>
 #include <string>
 
-#include "dekophony/eac3_reader.h"
+#include "dekophony_eac3.h"
+#include "foundation/module_client.h"
 #include "emdf_parser.h"
 #include "foundation/status.h"
 #include "dekophony/bitstream_api.h"
@@ -221,13 +222,8 @@ dekophony_error DEKOPHONY_CALL dekophony_eac3_frame_bytes(const std::uint8_t* da
     if (data == nullptr || out_frame_bytes == nullptr) {
         return arg_fail("dekophony_eac3_frame_bytes requires data and out_frame_bytes");
     }
-    const dekophony_error code = dekophony::eac3::FrameReader::frame_bytes(data, size, offset, out_frame_bytes);
-    if (code != DEKOPHONY_OK) {
-        return finish(dekophony::Status::fail(code, dekophony::stage::kEac3,
-                                        "invalid or truncated E-AC-3 syncframe at byte " +
-                                            std::to_string(offset)));
-    }
-    return DEKOPHONY_OK;
+    return finish(dekophony::module_status(dekophony_eac3_syncframe_size(data, size, offset, out_frame_bytes),
+                                            dekophony_eac3_last_error));
 }
 
 dekophony_error DEKOPHONY_CALL dekophony_check_id14_padding(const std::uint8_t* payload, std::size_t payload_size,
