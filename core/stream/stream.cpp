@@ -456,7 +456,10 @@ Status Stream::reset() {
         return Status::fail(JOC_ERR_STATE, stage::kRender, "stream is not created");
     }
     reset_state();
-    if (headphones_) { return headphones_->reset(); }
+    if (headphones_) {
+        const auto status = headphones_->reset();
+        if (!status.ok()) { return status; }
+    }
     if (speaker_) {
         const auto status = speaker_->reset();
         if (!status.ok()) { return status; }

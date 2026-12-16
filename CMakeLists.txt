@@ -190,6 +190,10 @@ if(JOC_BUILD_TESTS)
         module/atmos_master_exporter/src
         module/emdf/include module/oamd/include)
     add_test(NAME core COMMAND joc_tests)
+    if(JOC_TEST_ROSELLA_MODEL)
+        add_test(NAME stream_binaural_reset
+            COMMAND joc_tests --binaural-reset "${JOC_TEST_ROSELLA_MODEL}")
+    endif()
     # The public headers must stay valid C and C++: these targets exist to prove it.
     add_library(joc_headers_c OBJECT tests/test_headers.c)
     target_include_directories(joc_headers_c PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")

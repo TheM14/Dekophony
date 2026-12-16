@@ -2915,7 +2915,49 @@ void test_master_task_config() {
     CHECK(std::filesystem::remove(cfg.input_path));
 }
 
-int main() {
+// Reuse a single metadata + core PCM stream after draining its room tail.
+void test_binaural_stream_reset(const char* model_path) {
+    joc::stream::Config config;
+    config.input = JOC_STREAM_IN_EAC3;
+    config.output = JOC_STREAM_OUT_BINAURAL;
+    config.personalized_headphone_path = model_path;
+    config.tail_seconds = 0.02;
+    joc::stream::Stream stream;
+    const auto created = stream.create(config);
+    CHECK(created.ok());
+    if (!created.ok()) { return; }
+
+    Id14Spec spec;
+    spec.dmx_config_idx = 3;
+    spec.present = true;
+    const auto frame = wrap_eac3_51(make_joc_emdf_container(
+        from_hex("0304680004545313880D45301000"), make_id14_payload(spec)));
+    std::vector<float> core(JOC_FRAME_SAMPLES * 6, 0.0f);
+    core[3] = 0.25f;
+    const auto render = [&]() {
+        CHECK(stream.push_eac3(frame.data(), frame.size(), nullptr).ok());
+        CHECK(stream.push_core_pcm(core.data(), JOC_FRAME_SAMPLES, 6, nullptr).ok());
+        CHECK(stream.flush().ok());
+        CHECK(stream.info().frames_in == 1u);
+        const auto samples = stream.buffered_samples();
+        std::vector<float> stereo(2 * samples);
+        std::size_t produced = 0;
+        CHECK(stream.pull(stereo.data(), samples, &produced).ok());
+        CHECK(produced == samples);
+        return stereo;
+    };
+    const auto first = render();
+    CHECK(std::any_of(first.begin(), first.end(), [](float x) { return x != 0.0f; }));
+    CHECK(stream.reset().ok());
+    CHECK(stream.info().samples_in == 0u && !stream.info().ended);
+    CHECK(render() == first);
+}
+
+int main(int argc, char** argv) {
+    if (argc == 3 && std::strcmp(argv[1], "--binaural-reset") == 0) {
+        test_binaural_stream_reset(argv[2]);
+        return g_failures == 0 ? 0 : 1;
+    }
     test_sha256();
     test_crc32_and_inflate();
     test_bit_reader();
