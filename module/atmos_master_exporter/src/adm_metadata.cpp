@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "dekophony_version.h"
 #include "foundation/py_num.h"
 
 namespace dekophony::atmos::adm {
@@ -164,10 +165,11 @@ Status build_dbmd(const BedLayout& bed, BinauralMode mode, std::string* out,
     out->push_back(static_cast<char>(checksum(segment7)));
 
     std::string segment9(248, '\0');
-    const std::string creator = "JustOneCacophony";
-    const std::string renderer = "JustOneCacophony";
-    std::memcpy(&segment9[0], creator.data(), creator.size());
-    std::memcpy(&segment9[32], renderer.data(), renderer.size());
+    // Both the creator and renderer occupy a 32-byte, zero-padded field.
+    constexpr char tool[] = DEKOPHONY_PRODUCT_NAME;
+    static_assert(sizeof(tool) <= 32);
+    std::memcpy(segment9.data(), tool, sizeof(tool));
+    std::memcpy(segment9.data() + 32, tool, sizeof(tool));
     segment9[96] = 2;
     segment9[97] = 1;
     segment9[98] = 0;

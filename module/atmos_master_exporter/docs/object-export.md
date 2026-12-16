@@ -126,6 +126,8 @@ $$
 
 ## 3　ADM BWF
 
+`dbmd` 的第 9 段在两个 32 字节字段中分别记录创建工具和渲染工具。两者都写入 `Dekophony`，剩余字节补零。该段校验值随字段内容更新。
+
 [写入器](../src/adm_writer.cpp)输出 RF64 WAVE，小端、48 kHz。每个采样时刻写 $3(B+15)$ 字节。若每轨有 $N$ 个采样，音频区大小为 $3N(B+15)$ 字节。`fmt ` 的声道数、字节率、块对齐以及 `ds64` 的长度均由这些量生成。奇数字节的数据块须补一个零字节到偶数边界，填充不计入音频长度。
 
 [元数据生成器](../src/adm_metadata.cpp)同步写三类块。
@@ -149,6 +151,8 @@ $$
 DBMD 每轨提示编码为 Off 0、Near 1、Far 2、Mid 3、未指定 4。例如默认 5.1 Bed 的 L、R、C、LFE、Ls、Rs 六项依次是 `3, 3, 3, 0, 3, 3`，后续 15 个对象均为 3。导入器是否读取提示还取决于它对 DBMD 的处理。
 
 ## 4　DAMF 文件集
+
+清单中的 `creationTool` 为 `Dekophony`，`creationToolVersion` 取自[产品版本头文件](../../../include/dekophony_version.h)。它与 DAMF 文件自身的格式版本分别记录。
 
 按照 [Dolby 的母版格式说明](https://professionalsupport.dolby.com/s/article/Overview-of-Dolby-Atmos-Master-File-Formats?language=en_US)，清单和两个配套文件应放在同一目录。以 `song.atmos` 为例，导入时选择第一项。
 

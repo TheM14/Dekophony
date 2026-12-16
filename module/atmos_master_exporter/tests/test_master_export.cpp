@@ -12,6 +12,7 @@
 #include <string>
 
 #include "dekophony/atmos_master_exporter.h"
+#include "dekophony_version.h"
 
 namespace {
 namespace fs = std::filesystem;
@@ -174,6 +175,21 @@ void check_adm(const ex::Options& options, unsigned beds, const audio::ObjectAud
     const auto xml = chunk("axml");
     const auto chna = chunk("chna");
     const auto dbmd = chunk("dbmd");
+    // Skip the version and segment 7, including its header and checksum.
+    CHECK(number(dbmd, 4, 1) == 7);
+    const auto segment9 = 4 + 3 + number(dbmd, 5, 2) + 1;
+    CHECK(number(dbmd, segment9, 1) == 9);
+    const auto length = number(dbmd, segment9 + 1, 2);
+    CHECK(length == 248);
+    const auto body = segment9 + 3;
+    std::string tool = "Dekophony";
+    tool.resize(32, '\0');
+    CHECK(dbmd.substr(body, 32) == tool && dbmd.substr(body + 32, 32) == tool);
+    auto sum = length;
+    for (std::size_t i = 0; i <= length; ++i) {
+        sum += static_cast<unsigned char>(dbmd.at(body + i));
+    }
+    CHECK((sum & 0xffu) == 0);
     CHECK(offset == file.size());
     CHECK(xml.find("<DolbyAtmosMasterFile>") != std::string::npos);
     CHECK(xml.find("<depth>1.000000</depth>") != std::string::npos);
@@ -220,6 +236,8 @@ void check_damf(const ex::Options& options, unsigned beds, const audio::ObjectAu
     }
     const auto caf = read_file(path + ".audio");
     const auto manifest = read_file(path);
+    CHECK(manifest.find("    creationTool: Dekophony\n"
+                        "    creationToolVersion: " DEKOPHONY_VERSION_STRING "\n") != std::string::npos);
     const auto metadata = read_file(path + ".metadata");
     for (const auto* suffix : {".audio", ".metadata", ""}) { CHECK(fs::remove(path + suffix)); }
     CHECK(!fs::exists(path + ".writing"));
