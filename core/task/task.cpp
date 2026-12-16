@@ -2,7 +2,6 @@
 #include "foundation/fs_utf8.h"
 
 #include <algorithm>
-#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
@@ -19,12 +18,6 @@
 #include <thread>
 #include <utility>
 #include <vector>
-
-#ifdef _WIN32
-#include <io.h>
-#else
-#include <unistd.h>
-#endif
 
 #include "dekophony/atmos_master_exporter.h"
 #include "dekophony/eac3_reader.h"
@@ -152,14 +145,6 @@ bool cancelled(const Settings& cfg) {
     return cfg.cancel != nullptr && dekophony_cancel_token_is_requested(cfg.cancel) != 0;
 }
 
-bool stdin_is_interactive() {
-#ifdef _WIN32
-    return _isatty(_fileno(stdin)) != 0;
-#else
-    return isatty(fileno(stdin)) != 0;
-#endif
-}
-
 // Reads the programme trim element from the leading audio frames, without
 // rendering them.  The ADM master metadata carries it, and the reference scans
 // the first 64 audio frames for it.
@@ -258,7 +243,6 @@ public:
         }
         constexpr std::size_t kBlockFrames = 4096;
         std::vector<float> block(kBlockFrames * channels_);
-        std::vector<double> converted(kBlockFrames * channels_);
         std::uint64_t remaining = keep;
         while (remaining > 0u) {
             const std::size_t frames =
@@ -267,10 +251,7 @@ public:
             if (std::fread(block.data(), sizeof(float), count, file_) != count) {
                 return Status::fail(DEKOPHONY_ERR_IO, stage::kOutput, "cannot read the PCM spool");
             }
-            for (std::size_t index = 0; index < count; ++index) {
-                converted[index] = static_cast<double>(block[index]);
-            }
-            const Status written = writer->write(converted.data(), frames);
+            const Status written = writer->write(block.data(), frames);
             if (!written.ok()) {
                 return written;
             }
@@ -307,76 +288,6 @@ private:
     std::uint64_t limit_frames_ = 0;
     bool any_above_ = false;
 };
-
-// Mirrors the reference CLI's choose_pcm_output_format.
-Status select_wav_format(const Settings& cfg, telemetry::EventBus* bus, double peak,
-                         std::uint64_t over_unity_frames, std::uint32_t* actual) {
-    *actual = cfg.output_format;
-    if (cfg.output_format != DEKOPHONY_FORMAT_PCM24 || over_unity_frames == 0u) {
-        return Status::success();
-    }
-    const std::string notice =
-        fmt("[clip] int24 将发生削波：peak=%.9g，至少一个声道超出 [-1,1] 的采样时刻数=%llu", peak,
-            static_cast<unsigned long long>(over_unity_frames));
-    std::fprintf(stderr, "%s\n", notice.c_str());
-    bus->warning(notice);
-    std::uint32_t action = cfg.clip_action;
-    if (action == DEKOPHONY_CLIP_ASK) {
-        if (!stdin_is_interactive()) {
-            return Status::fail(DEKOPHONY_ERR_OUTPUT_CLIP_ABORT, stage::kOutput,
-                                "检测到 int24 削波，但当前不是交互终端；请使用 "
-                                "--clip-action continue、--clip-action float32 或 "
-                                "--clip-action abort");
-        }
-        for (;;) {
-            std::fputs("继续写 int24 并截断 [i] / 改为 float32 [f，默认] / 取消 [a]：", stderr);
-            std::fflush(stderr);
-            char line[64] = {0};
-            if (std::fgets(line, sizeof(line), stdin) == nullptr) {
-                return Status::fail(DEKOPHONY_ERR_OUTPUT_CLIP_ABORT, stage::kOutput,
-                                    "用户因 int24 削波取消输出");
-            }
-            std::string answer(line);
-            while (!answer.empty() && (answer.back() == '\n' || answer.back() == '\r' ||
-                                       answer.back() == ' ')) {
-                answer.pop_back();
-            }
-            for (char& character : answer) {
-                character = static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
-            }
-            if (answer.empty() || answer == "f" || answer == "float" || answer == "float32") {
-                action = DEKOPHONY_CLIP_FLOAT32;
-                break;
-            }
-            if (answer == "i" || answer == "int" || answer == "int24" || answer == "c" ||
-                answer == "continue") {
-                action = DEKOPHONY_CLIP_CONTINUE;
-                break;
-            }
-            if (answer == "a" || answer == "abort" || answer == "q" || answer == "quit" ||
-                answer == "n" || answer == "no") {
-                action = DEKOPHONY_CLIP_ABORT;
-                break;
-            }
-            std::fputs("请输入 i、f 或 a。\n", stderr);
-        }
-    }
-    if (action == DEKOPHONY_CLIP_CONTINUE) {
-        std::fputs("[clip] 将继续写 int24，超范围值会截断到 [-1,1]。\n", stdout);
-        *actual = DEKOPHONY_FORMAT_PCM24;
-        return Status::success();
-    }
-    if (action == DEKOPHONY_CLIP_FLOAT32) {
-        std::fputs("[clip] 已切换为 float32 WAV，不执行截断。\n", stdout);
-        *actual = DEKOPHONY_FORMAT_FLOAT32;
-        return Status::success();
-    }
-    if (action == DEKOPHONY_CLIP_ABORT) {
-        return Status::fail(DEKOPHONY_ERR_OUTPUT_CLIP_ABORT, stage::kOutput,
-                            "用户因 int24 削波取消输出");
-    }
-    return Status::fail(DEKOPHONY_ERR_INVALID_CONFIG, stage::kOutput, "unknown clip action");
-}
 
 // Parses the bitstream without decoding or rendering: --metadata-only and the
 // diagnostic metadata reports.
@@ -1451,8 +1362,8 @@ Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, d
         // is known, then the requested WAV is written from it.
         const std::uint64_t keep = spool.frames_to_keep(program_samples);
         std::uint32_t actual_format = cfg.output_format;
-        const Status decided =
-            select_wav_format(cfg, &bus, spool.peak(), spool.over_unity_frames(), &actual_format);
+        const Status decided = io::select_wav_format(cfg.output_format, cfg.clip_action, spool.peak(),
+                                                      spool.over_unity_frames(), &actual_format, &bus);
         if (!decided.ok()) {
             return finalize_with_error(decided.code(), decided.stage(), decided.message());
         }

@@ -9,7 +9,15 @@
 #include "foundation/status.h"
 #include "dekophony_core.h"
 
+namespace dekophony::telemetry { class EventBus; }
+
 namespace dekophony::io {
+
+// Resolve clipping before creating the output file. File tasks also report
+// the warning through their event sink.
+Status select_wav_format(std::uint32_t requested, std::uint32_t action, double peak,
+                         std::uint64_t over_unity_frames, std::uint32_t* actual,
+                         telemetry::EventBus* bus = nullptr);
 
 enum class SampleFormat { Float32, Int24 };
 
@@ -41,7 +49,7 @@ public:
     Status open(const std::string& path, std::uint32_t channels, std::uint32_t rate,
                 SampleFormat format, std::uint64_t total_frames);
 
-    Status write(const double* interleaved, std::size_t frames);
+    Status write(const float* interleaved, std::size_t frames);
 
     Status finalize();
 

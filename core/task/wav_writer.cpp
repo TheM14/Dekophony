@@ -1,15 +1,29 @@
 #include "wav_writer.h"
 #include "foundation/pcm24.h"
 #include "foundation/fs_utf8.h"
+#include "event_bus.h"
 
-#include <cmath>
+#include <cctype>
 #include <cstring>
 #include <filesystem>
-#include <vector>
+
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace dekophony::io {
 
 namespace {
+
+bool stdin_is_interactive() {
+#ifdef _WIN32
+    return _isatty(_fileno(stdin)) != 0;
+#else
+    return isatty(fileno(stdin)) != 0;
+#endif
+}
 
 constexpr std::uint16_t kWaveFormatPcm = 0x0001;
 constexpr std::uint16_t kWaveFormatIeeeFloat = 0x0003;
@@ -80,6 +94,76 @@ std::string fmt_chunk(std::uint32_t channels, std::uint32_t rate, SampleFormat f
 }
 
 }  // namespace
+
+Status select_wav_format(std::uint32_t requested, std::uint32_t action, double peak,
+                         std::uint64_t over_unity_frames, std::uint32_t* actual,
+                         telemetry::EventBus* bus) {
+    *actual = requested;
+    if (requested != DEKOPHONY_FORMAT_PCM24 || over_unity_frames == 0u) {
+        return Status::success();
+    }
+    char notice[512];
+    std::snprintf(notice, sizeof(notice),
+                  "[clip] int24 将发生削波：peak=%.9g，至少一个声道超出 [-1,1] 的采样时刻数=%llu",
+                  peak, static_cast<unsigned long long>(over_unity_frames));
+    std::fprintf(stderr, "%s\n", notice);
+    if (bus) { bus->warning(notice); }
+    if (action == DEKOPHONY_CLIP_ASK) {
+        if (!stdin_is_interactive()) {
+            return Status::fail(DEKOPHONY_ERR_OUTPUT_CLIP_ABORT, stage::kOutput,
+                                "检测到 int24 削波，但当前不是交互终端；请使用 "
+                                "--clip-action continue、--clip-action float32 或 "
+                                "--clip-action abort");
+        }
+        for (;;) {
+            std::fputs("继续写 int24 并截断 [i] / 改为 float32 [f，默认] / 取消 [a]：", stderr);
+            std::fflush(stderr);
+            char line[64] = {0};
+            if (std::fgets(line, sizeof(line), stdin) == nullptr) {
+                return Status::fail(DEKOPHONY_ERR_OUTPUT_CLIP_ABORT, stage::kOutput,
+                                    "用户因 int24 削波取消输出");
+            }
+            std::string answer(line);
+            while (!answer.empty() && (answer.back() == '\n' || answer.back() == '\r' ||
+                                       answer.back() == ' ')) {
+                answer.pop_back();
+            }
+            for (char& character : answer) {
+                character = static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
+            }
+            if (answer.empty() || answer == "f" || answer == "float" || answer == "float32") {
+                action = DEKOPHONY_CLIP_FLOAT32;
+                break;
+            }
+            if (answer == "i" || answer == "int" || answer == "int24" || answer == "c" ||
+                answer == "continue") {
+                action = DEKOPHONY_CLIP_CONTINUE;
+                break;
+            }
+            if (answer == "a" || answer == "abort" || answer == "q" || answer == "quit" ||
+                answer == "n" || answer == "no") {
+                action = DEKOPHONY_CLIP_ABORT;
+                break;
+            }
+            std::fputs("请输入 i、f 或 a。\n", stderr);
+        }
+    }
+    if (action == DEKOPHONY_CLIP_CONTINUE) {
+        std::fputs("[clip] 将继续写 int24，超范围值会截断到 [-1,1]。\n", stdout);
+        *actual = DEKOPHONY_FORMAT_PCM24;
+        return Status::success();
+    }
+    if (action == DEKOPHONY_CLIP_FLOAT32) {
+        std::fputs("[clip] 已切换为 float32 WAV，不执行截断。\n", stdout);
+        *actual = DEKOPHONY_FORMAT_FLOAT32;
+        return Status::success();
+    }
+    if (action == DEKOPHONY_CLIP_ABORT) {
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_CLIP_ABORT, stage::kOutput,
+                            "用户因 int24 削波取消输出");
+    }
+    return Status::fail(DEKOPHONY_ERR_INVALID_CONFIG, stage::kOutput, "unknown clip action");
+}
 
 void pack_int24(const float* interleaved, std::size_t frames, std::size_t channels,
                 std::string* out) {
@@ -166,7 +250,7 @@ Status WavWriter::open(const std::string& path, std::uint32_t channels, std::uin
     return Status::success();
 }
 
-Status WavWriter::write(const double* interleaved, std::size_t frames) {
+Status WavWriter::write(const float* interleaved, std::size_t frames) {
     if (file_ == nullptr) {
         return Status::fail(DEKOPHONY_ERR_STATE, stage::kOutput, "WAV writer is not open");
     }
@@ -182,20 +266,12 @@ Status WavWriter::write(const double* interleaved, std::size_t frames) {
     }
     const std::size_t count = frames * channels_;
     if (info_.format == SampleFormat::Float32) {
-        std::vector<float> converted(count);
-        for (std::size_t i = 0; i < count; ++i) {
-            converted[i] = static_cast<float>(interleaved[i]);
-        }
-        if (std::fwrite(converted.data(), sizeof(float), count, file_) != count) {
+        if (std::fwrite(interleaved, sizeof(float), count, file_) != count) {
             return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "write failed for " + path_);
         }
     } else {
-        std::vector<float> converted(count);
-        for (std::size_t i = 0; i < count; ++i) {
-            converted[i] = static_cast<float>(interleaved[i]);
-        }
         std::string packed;
-        pack_int24(converted.data(), frames, channels_, &packed);
+        pack_int24(interleaved, frames, channels_, &packed);
         if (std::fwrite(packed.data(), 1, packed.size(), file_) != packed.size()) {
             return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "write failed for " + path_);
         }
