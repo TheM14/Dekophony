@@ -80,9 +80,9 @@ public:
         n_channels_prev_ = -1;
         has_lfe_clipgain_ = false;
         lfe_clipgain_ = 0.0;
-        // Sentinel: the first frame after reset takes the new scalar directly,
+        // Sentinel: the first frame after reset takes the target gain directly,
         // without an intra-frame transition.
-        analysis_phase_ = -0.5f;
+        last_analysis_gain_ = -0.5f;
         error_[0] = '\0';
         return 0;
     }
@@ -185,10 +185,9 @@ public:
         }
 
         std::memset(output16, 0, sizeof(float) * EJOC_OUTPUT_CHANNELS * EJOC_FRAME_SAMPLES);
-        // Analysis-side scalar = phase_new (unity 1.0 by default) times this
-        // frame's clipgain, so clipgain is applied before the output clamp.
-        analysis(bed_planar, static_cast<float>(phase_new * clipgain));
-        decode_lfe(lfe, clipgain, output16, output_scale);
+        // The low-level API's phase_new multiplies carrier gain only.
+        analyze_carriers(bed_planar, static_cast<float>(phase_new * clipgain));
+        apply_lfe_gain_and_delay(lfe, clipgain, output16, output_scale);
         process_objects(object_mask, n_bands, n_dpoints, slope_idx, offset_ts,
                         dq, output_scale, output16);
         return 0;
@@ -365,21 +364,21 @@ private:
         }
     }
 
-    void analysis_channel(const int channel) noexcept {
+    void analyze_carrier(const int channel) noexcept {
         const float* bed_planar = job_bed_;
-        const double phase_old = static_cast<double>(job_phase_old_);
-        const double phase_new = static_cast<double>(job_phase_new_);
-        const bool ramp_phase = phase_old != phase_new;
-        const double phase_step = (phase_new - phase_old) / 256.0;
+        const double start_gain = static_cast<double>(job_start_gain_);
+        const double target_gain = static_cast<double>(job_target_gain_);
+        const bool ramp_gain = start_gain != target_gain;
+        const double gain_step = (target_gain - start_gain) / 256.0;
         float scaled[64];
         float delayed[64];
 
         for (int timeslot = 0; timeslot < 24; ++timeslot) {
             for (int sample = 0; sample < 64; ++sample) {
                 const int frame_sample = timeslot * 64 + sample;
-                const double gain = (ramp_phase && frame_sample < 256)
-                                        ? phase_old + static_cast<double>(frame_sample) * phase_step
-                                        : phase_new;
+                const double gain = (ramp_gain && frame_sample < 256)
+                                        ? start_gain + static_cast<double>(frame_sample) * gain_step
+                                        : target_gain;
                 scaled[sample] = static_cast<float>(
                     static_cast<double>(bed_planar[channel * 1536 + frame_sample]) * gain);
             }
@@ -399,24 +398,22 @@ private:
         }
     }
 
-    // Frames the analysis QMF of the core PCM with the given analysis-side
-    // scalar (joc_clipgain).  The scalar ramps over the frame's first 256
-    // samples from the previous frame's value; the first frame after a reset
-    // takes it directly.
-    void analysis(const float* bed_planar, const float scalar) noexcept {
+    // Ramp the carrier gain over the first 256 samples before QMF analysis.
+    // The first frame after reset takes its target gain immediately.
+    void analyze_carriers(const float* bed_planar, const float target_gain) noexcept {
         job_bed_ = bed_planar;
-        job_phase_old_ = analysis_phase_;
-        if (job_phase_old_ <= 0.0f && job_phase_old_ != 0.0f) {
-            job_phase_old_ = scalar;
+        job_start_gain_ = last_analysis_gain_;
+        if (job_start_gain_ <= 0.0f && job_start_gain_ != 0.0f) {
+            job_start_gain_ = target_gain;
         }
-        job_phase_new_ = scalar;
+        job_target_gain_ = target_gain;
         job_kind_ = JobKind::Analysis;
         job_count_ = static_cast<int>(core_channels_);
         for (uint32_t channel = 0; channel < core_channels_; ++channel) {
             job_objects_[channel] = static_cast<int>(channel);
         }
         dispatch_jobs();
-        analysis_phase_ = scalar;
+        last_analysis_gain_ = target_gain;
         align_surround_subbands();
     }
 
@@ -555,7 +552,7 @@ private:
             }
             const int item = job_objects_[index];
             if (job_kind_ == JobKind::Analysis) {
-                analysis_channel(item);
+                analyze_carrier(item);
             } else if (job_kind_ == JobKind::Objects) {
                 process_one_object(item);
             } else {
@@ -649,8 +646,8 @@ private:
     // 1217-sample delay, and the read-out is only clamped.  The ramp is
     // G_old + n*(G_new-G_old)/256 for n < 256 and G_new afterwards; the first
     // frame after a reset uses G_old = G_new.
-    void decode_lfe(const float* lfe, const double clipgain, float* output16,
-                    const float output_scale) noexcept {
+    void apply_lfe_gain_and_delay(const float* lfe, const double clipgain, float* output16,
+                                  const float output_scale) noexcept {
         const double new_gain = clipgain;
         const double old_gain = has_lfe_clipgain_ ? lfe_clipgain_ : new_gain;
         const bool ramped = old_gain != new_gain;
@@ -692,15 +689,16 @@ private:
     // the 8-plane core history of the passthrough path, so one audio frame in
     // produces the complete 16-channel object frame.
 
-    float held_analysis_scalar() const noexcept {
+    float held_analysis_gain() const noexcept {
         // Sentinel: a kernel that has not seen a JOC frame yet reports unity
         // gain (clipgain 1.0).
-        return (analysis_phase_ <= 0.0f && analysis_phase_ != 0.0f) ? 1.0f
-                                                                   : analysis_phase_;
+        return (last_analysis_gain_ <= 0.0f && last_analysis_gain_ != 0.0f)
+                   ? 1.0f
+                   : last_analysis_gain_;
     }
 
     double held_clipgain() const noexcept {
-        return static_cast<double>(held_analysis_scalar());
+        return static_cast<double>(held_analysis_gain());
     }
 
     // The 10-bit JOC sequence counter wraps from 1023 back to 1.
@@ -1100,21 +1098,21 @@ private:
         const bool valid_metadata =
             has_metadata && parse_status == 0u && input.declared_core_channels != 0u;
         double clipgain;
-        float phase_new;
+        float analysis_gain;
         if ((mode == FrameMode::Normal || mode == FrameMode::HardCut) && valid_metadata) {
             clipgain = input.clipgain;
-            phase_new = static_cast<float>(clipgain);
+            analysis_gain = static_cast<float>(clipgain);
         } else {
             // Held frames reuse the current clipgain; they do not retune it.
             clipgain = held_clipgain();
-            phase_new = held_analysis_scalar();
+            analysis_gain = held_analysis_gain();
         }
 
         core_channels_ = n_channels;
         std::memset(input.output16_planar, 0,
                     sizeof(float) * EJOC_OUTPUT_CHANNELS * EJOC_FRAME_SAMPLES);
         build_core8(input.bed_planar, input.lfe, n_channels);
-        analysis(input.bed_planar, phase_new);
+        analyze_carriers(input.bed_planar, analysis_gain);
 
         job_kind_ = JobKind::FrameObjects;
         frame_mode_ = mode;
@@ -1132,7 +1130,7 @@ private:
         }
         dispatch_jobs();
 
-        decode_lfe(input.lfe, clipgain, input.output16_planar, input.output_scale);
+        apply_lfe_gain_and_delay(input.lfe, clipgain, input.output16_planar, input.output_scale);
         if (mode == FrameMode::HardCut) {
             // All matrices are zero this frame; the presence markers stay set so
             // the next valid frame fades in from zero.
@@ -1167,8 +1165,8 @@ private:
     int job_count_ = 0;
     JobKind job_kind_ = JobKind::Objects;
     const float* job_bed_ = nullptr;
-    float job_phase_old_ = 1.0f;
-    float job_phase_new_ = 1.0f;
+    float job_start_gain_ = 1.0f;
+    float job_target_gain_ = 1.0f;
     const uint8_t* job_n_bands_ = nullptr;
     const uint8_t* job_n_dpoints_ = nullptr;
     const uint8_t* job_slope_idx_ = nullptr;
@@ -1183,7 +1181,7 @@ private:
     alignas(64) double analysis_fifo_[EJOC_MAX_CORE_CHANNELS][9][64];
     // Delay lanes: 0..2 hold L/R/C, 3..4 hold the extra pair of a 7-channel frame.
     alignas(64) float analysis_delay_[5][10][64];
-    float analysis_phase_ = -0.5f;
+    float last_analysis_gain_ = -0.5f;
     alignas(64) Complex surround_delay_[2][10][64];
     alignas(64) Complex surround_history_[2][20];
     // sigma(k) switch; the caller sets it for downmix configurations 3 and 4.

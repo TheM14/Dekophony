@@ -113,7 +113,7 @@ EJOC_API int EJOC_CALL ejoc_renderer_process(
     const uint8_t* offset_ts,
     const double* dq,
     double clipgain,
-    float phase_new,
+    float phase_new,  /* Linear carrier gain multiplier (unity = 1), independent of phase_shift and LFE. */
     float output_scale,
     float* output16_planar);
 
