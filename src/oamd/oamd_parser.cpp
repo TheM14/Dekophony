@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "foundation/bit_reader.h"
+#include "foundation/stages.h"
 
 namespace joc::oamd {
 
@@ -48,51 +49,51 @@ constexpr int kDivergenceTable[64] = {
 // 5.6.1.1.4 的 10 bit 掩码位展开（LSB 在前，逐位给出 1..2 个声道）。
 struct StandardBedBit {
     std::uint8_t count;
-    ::joc::joc::BedChannel channels[2];
+    audio::BedChannel channels[2];
 };
 
 constexpr StandardBedBit kStandardBedBits[10] = {
-    {2, {::joc::joc::BedChannel::kLeft, ::joc::joc::BedChannel::kRight}},
-    {1, {::joc::joc::BedChannel::kCenter, ::joc::joc::BedChannel::kLeft}},
-    {1, {::joc::joc::BedChannel::kLfe, ::joc::joc::BedChannel::kLeft}},
+    {2, {audio::BedChannel::kLeft, audio::BedChannel::kRight}},
+    {1, {audio::BedChannel::kCenter, audio::BedChannel::kLeft}},
+    {1, {audio::BedChannel::kLfe, audio::BedChannel::kLeft}},
     {2,
-     {::joc::joc::BedChannel::kLeftSurround,
-      ::joc::joc::BedChannel::kRightSurround}},
+     {audio::BedChannel::kLeftSurround,
+      audio::BedChannel::kRightSurround}},
     {2,
-     {::joc::joc::BedChannel::kLeftRearSurround,
-      ::joc::joc::BedChannel::kRightRearSurround}},
+     {audio::BedChannel::kLeftRearSurround,
+      audio::BedChannel::kRightRearSurround}},
     {2,
-     {::joc::joc::BedChannel::kTopFrontLeft,
-      ::joc::joc::BedChannel::kTopFrontRight}},
+     {audio::BedChannel::kTopFrontLeft,
+      audio::BedChannel::kTopFrontRight}},
     {2,
-     {::joc::joc::BedChannel::kTopSideLeft,
-      ::joc::joc::BedChannel::kTopSideRight}},
+     {audio::BedChannel::kTopSideLeft,
+      audio::BedChannel::kTopSideRight}},
     {2,
-     {::joc::joc::BedChannel::kTopBackLeft,
-      ::joc::joc::BedChannel::kTopBackRight}},
-    {2, {::joc::joc::BedChannel::kLeftWide, ::joc::joc::BedChannel::kRightWide}},
-    {1, {::joc::joc::BedChannel::kLfe2, ::joc::joc::BedChannel::kLeft}},
+     {audio::BedChannel::kTopBackLeft,
+      audio::BedChannel::kTopBackRight}},
+    {2, {audio::BedChannel::kLeftWide, audio::BedChannel::kRightWide}},
+    {1, {audio::BedChannel::kLfe2, audio::BedChannel::kLeft}},
 };
 
 // 5.6.1.1.5 的 17 bit 非标准掩码位（LSB 在前）。
-constexpr ::joc::joc::BedChannel kNonStandardBedBits[kBedLabelCount] = {
-    ::joc::joc::BedChannel::kLeft,
-    ::joc::joc::BedChannel::kRight,
-    ::joc::joc::BedChannel::kCenter,
-    ::joc::joc::BedChannel::kLfe,
-    ::joc::joc::BedChannel::kLeftSurround,
-    ::joc::joc::BedChannel::kRightSurround,
-    ::joc::joc::BedChannel::kLeftRearSurround,
-    ::joc::joc::BedChannel::kRightRearSurround,
-    ::joc::joc::BedChannel::kTopFrontLeft,
-    ::joc::joc::BedChannel::kTopFrontRight,
-    ::joc::joc::BedChannel::kTopSideLeft,
-    ::joc::joc::BedChannel::kTopSideRight,
-    ::joc::joc::BedChannel::kTopBackLeft,
-    ::joc::joc::BedChannel::kTopBackRight,
-    ::joc::joc::BedChannel::kLeftWide,
-    ::joc::joc::BedChannel::kRightWide,
-    ::joc::joc::BedChannel::kLfe2,
+constexpr audio::BedChannel kNonStandardBedBits[kBedLabelCount] = {
+    audio::BedChannel::kLeft,
+    audio::BedChannel::kRight,
+    audio::BedChannel::kCenter,
+    audio::BedChannel::kLfe,
+    audio::BedChannel::kLeftSurround,
+    audio::BedChannel::kRightSurround,
+    audio::BedChannel::kLeftRearSurround,
+    audio::BedChannel::kRightRearSurround,
+    audio::BedChannel::kTopFrontLeft,
+    audio::BedChannel::kTopFrontRight,
+    audio::BedChannel::kTopSideLeft,
+    audio::BedChannel::kTopSideRight,
+    audio::BedChannel::kTopBackLeft,
+    audio::BedChannel::kTopBackRight,
+    audio::BedChannel::kLeftWide,
+    audio::BedChannel::kRightWide,
+    audio::BedChannel::kLfe2,
 };
 
 Status variant(const std::string& name, const std::string& message) {
@@ -232,8 +233,8 @@ void copy_render_fields(const ObjectRenderState& source, ObjectRenderState* targ
     target->divergence_q = source.divergence_q;
 }
 
-std::vector<::joc::joc::BedChannel> standard_bed_channels(std::uint32_t bed_mask) {
-    std::vector<::joc::joc::BedChannel> channels;
+std::vector<audio::BedChannel> standard_bed_channels(std::uint32_t bed_mask) {
+    std::vector<audio::BedChannel> channels;
     for (int bit = 0; bit < 10; ++bit) {
         if (((bed_mask >> bit) & 1u) == 0u) {
             continue;
@@ -245,8 +246,8 @@ std::vector<::joc::joc::BedChannel> standard_bed_channels(std::uint32_t bed_mask
     return channels;
 }
 
-std::vector<::joc::joc::BedChannel> nonstandard_bed_channels(std::uint32_t bed_mask) {
-    std::vector<::joc::joc::BedChannel> channels;
+std::vector<audio::BedChannel> nonstandard_bed_channels(std::uint32_t bed_mask) {
+    std::vector<audio::BedChannel> channels;
     for (int bit = 0; bit < kBedLabelCount; ++bit) {
         if (((bed_mask >> bit) & 1u) != 0u) {
             channels.push_back(kNonStandardBedBits[bit]);
@@ -286,7 +287,7 @@ Status parse_program_assignment(bits::BitReader& reader, RawProgram* program) {
         if (program->lfe_present) {
             BedAssignment assignment;
             assignment.lfe_only = true;
-            assignment.channels.push_back(::joc::joc::BedChannel::kLfe);
+            assignment.channels.push_back(audio::BedChannel::kLfe);
             program->bed_assignments.push_back(assignment);
             program->bed_mask = 0x8u;
         }
@@ -316,7 +317,7 @@ Status parse_program_assignment(bits::BitReader& reader, RawProgram* program) {
             (void)instance;
             if (reader.read(1) != 0u) {  // b_lfe_only
                 assignment.lfe_only = true;
-                assignment.channels.push_back(::joc::joc::BedChannel::kLfe);
+                assignment.channels.push_back(audio::BedChannel::kLfe);
                 if (reader.failed()) {
                     return syntax("program_assignment truncated");
                 }
@@ -984,7 +985,7 @@ void fill_program_state(const RawProgram& program, ProgramState* out) {
     out->isf_idx = program.isf_idx;
     out->bed_labels.clear();
     for (const BedAssignment& assignment : program.bed_assignments) {
-        for (const ::joc::joc::BedChannel channel : assignment.channels) {
+        for (const audio::BedChannel channel : assignment.channels) {
             out->bed_labels.push_back(channel);
         }
     }

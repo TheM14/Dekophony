@@ -8,8 +8,7 @@
 
 namespace joc::joc {
 
-// BedChannel lives in joc/object_audio.h: the enum is the OAMD Table 12
-// label order and OAMD frame state carries it directly.
+using audio::BedChannel;
 
 // 内容声明的 bed 布局。bed 对象在 OAMD 里没有位置字段，位置由这里的布局决定。
 struct BedLayout {

@@ -6,14 +6,8 @@
 #include <cstdint>
 #include <vector>
 
-#include "foundation/status.h"
-#include "joc_core.h"
-
 #include "joc/object_audio.h"
-
-namespace joc::joc {
-using audio::BedChannel;
-}  // namespace joc::joc
+#include "joc/status.h"
 
 namespace joc::oamd {
 
@@ -142,7 +136,7 @@ struct BedAssignment {
     bool standard = false;
     std::uint32_t mask = 0;  // 10-bit standard or 17-bit non-standard mask
     // Declared channels in channel order; LFE is kept in place.
-    std::vector<::joc::joc::BedChannel> channels;
+    std::vector<audio::BedChannel> channels;
 };
 
 struct ParseTrace {

@@ -48,4 +48,4 @@ int main() {
 
 - [接口与声道表](../../docs/speaker-renderer.md)说明布局、输入约束、错误处理和兼容入口。
 - [数学说明](../../docs/speaker-renderer-math.md)推导从位置到目标矩阵、增益斜坡和逐采样混音的过程。
-- [公共头文件](../../include/joc/speaker_renderer.h)与[独立测试](../../tests/test_speaker_renderer.cpp)给出完整调用方式。
+- [公共头文件](../../include/joc/speaker_renderer.h)与[独立测试](../../tests/test_speaker_renderer.cpp)给出完整调用方式。[ISF 表测试](../../tests/test_speaker_isf.cpp)单独检查布局、行列索引与系数。

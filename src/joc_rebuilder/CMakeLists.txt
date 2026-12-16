@@ -6,6 +6,9 @@ if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
 endif()
 include(../../cmake/JocNative.cmake)
 find_package(Threads REQUIRED)
+if(NOT TARGET oamd_parser)
+    add_subdirectory(../oamd oamd)
+endif()
 
 # These objects are the same for static users and for the legacy C ABI.
 add_library(joc_rebuilder_objects OBJECT
@@ -15,7 +18,6 @@ add_library(joc_rebuilder_objects OBJECT
     ../foundation/bit_reader.cpp
     ../joc_bitstream/bed_layout.cpp
     ../joc_bitstream/joc_parser.cpp
-    ../oamd/oamd_parser.cpp
 )
 joc_component(joc_rebuilder_objects)
 target_compile_definitions(joc_rebuilder_objects PRIVATE EJOC_STATIC)
@@ -25,7 +27,10 @@ target_compile_definitions(joc_rebuilder_objects PRIVATE EJOC_STATIC)
 if(MSVC)
     set_source_files_properties(eac3joc_core.cpp PROPERTIES COMPILE_OPTIONS "/wd4324")
 endif()
-add_library(joc_rebuilder STATIC eac3joc_core.cpp $<TARGET_OBJECTS:joc_rebuilder_objects>)
+add_library(joc_rebuilder STATIC eac3joc_core.cpp
+    $<TARGET_OBJECTS:joc_rebuilder_objects>
+    $<TARGET_OBJECTS:oamd_parser_objects>
+)
 joc_component(joc_rebuilder)
 joc_use_eac3_reader(joc_rebuilder)
 target_compile_definitions(joc_rebuilder PRIVATE EJOC_STATIC)

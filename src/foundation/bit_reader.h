@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "joc_core.h"
+#include "joc/error.h"
 
 namespace joc::bits {
 

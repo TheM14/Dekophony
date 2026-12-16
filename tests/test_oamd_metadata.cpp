@@ -2,15 +2,13 @@
 // The speaker-renderer targets are covered by the speaker tests; this file keeps
 // the bitstream expansion, formula tables and programme parsing checks.
 
-#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <vector>
 
-#include "speaker/oamd_params.h"
-#include "oamd/oamd_parser.h"
+#include "oamd_parser.h"
 
 namespace {
 
@@ -188,7 +186,7 @@ void test_program_assignment() {
     check(lfe.frame_state.program.lfe_present, "lfe present");
     check(lfe.frame_state.program.num_bed_objects == 1, "one bed object");
     check(lfe.frame_state.program.bed_labels.size() == 1 &&
-              lfe.frame_state.program.bed_labels[0] == joc::joc::BedChannel::kLfe,
+              lfe.frame_state.program.bed_labels[0] == joc::audio::BedChannel::kLfe,
           "lfe bed label");
     check(lfe.frame_state.program.bed_mask == 0x8u, "lfe bed mask");
     check(lfe.frame_state.objects[0].kind == joc::oamd::ObjectKind::kBed, "bed object kind");
@@ -209,8 +207,8 @@ void test_program_assignment() {
     check(standard.frame_state.program.num_bed_objects == 2, "standard bed object number");
     check(standard.frame_state.program.bed_mask == 0x3u, "standard bed wide mask");
     check(standard.frame_state.program.bed_labels.size() == 2 &&
-              standard.frame_state.program.bed_labels[0] == joc::joc::BedChannel::kLeft &&
-              standard.frame_state.program.bed_labels[1] == joc::joc::BedChannel::kRight,
+              standard.frame_state.program.bed_labels[0] == joc::audio::BedChannel::kLeft &&
+              standard.frame_state.program.bed_labels[1] == joc::audio::BedChannel::kRight,
           "standard bed labels");
 
     const joc::oamd::OamdUpdate nonstandard = parse_state("001000800448000440");
@@ -218,7 +216,7 @@ void test_program_assignment() {
     check(nonstandard.frame_state.program.bed_mask == 0x100u, "non-standard bed mask");
     check(nonstandard.frame_state.program.bed_labels.size() == 1 &&
               nonstandard.frame_state.program.bed_labels[0] ==
-                  joc::joc::BedChannel::kTopFrontLeft,
+                  joc::audio::BedChannel::kTopFrontLeft,
           "non-standard bed label");
     check(!nonstandard.frame_state.program.b_bed_chan_distribute, "distribution off");
 
@@ -237,8 +235,8 @@ void test_bed_assignments() {
     check(assignments.size() == 1, "one assignment");
     check(assignments[0].standard && !assignments[0].lfe_only, "standard assignment");
     check(assignments[0].channels.size() == 2 &&
-              assignments[0].channels[0] == joc::joc::BedChannel::kLeft &&
-              assignments[0].channels[1] == joc::joc::BedChannel::kRight,
+              assignments[0].channels[0] == joc::audio::BedChannel::kLeft &&
+              assignments[0].channels[1] == joc::audio::BedChannel::kRight,
           "assignment channels");
 }
 
@@ -327,81 +325,6 @@ void test_optional_fields() {
           "inactive default position");
 }
 
-// The compiled-in ISF tables must be complete: six configurations, twelve
-// layout descriptors, four layout groups, 73 paired column flags, and exact
-// matrix coefficients.
-void test_metadata_params() {
-    const joc::oamd::MetadataParams* params = joc::oamd::metadata_params();
-    check(params != nullptr, "metadata params");
-    if (params == nullptr) {
-        std::fprintf(stderr, "  %s\n", joc::oamd::metadata_params_error());
-        return;
-    }
-    check(params->configs.size() == 6, "six ISF configurations");
-    check(params->layouts.size() == 12, "twelve ISF layout descriptors");
-    check(!params->layout_groups.floor_a.empty() && !params->layout_groups.floor_b.empty() &&
-              !params->layout_groups.height.empty() &&
-              !params->layout_groups.additional.empty(),
-          "four layout groups");
-    check(!params->paired_columns.empty(), "paired column flags");
-    for (const joc::oamd::IsfConfig& config : params->configs) {
-        check(config.counts[4] == static_cast<int>(config.primary_row_map.size()),
-              "isf row count");
-        // Every configuration stores its basis with a 73-column row stride.
-        check(config.matrix.size() ==
-                  static_cast<std::size_t>(config.counts[4]) * 73u,
-              "isf matrix size");
-    }
-    const joc::oamd::IsfLayout* layout20 = params->layout("20");
-    const joc::oamd::IsfLayout* layout916 = params->layout("916");
-    check(layout20 != nullptr && layout20->output_count == 2 &&
-              layout20->compensation_value == -4.5,
-          "2.0 layout descriptor");
-    check(layout916 != nullptr && layout916->output_count == 16 &&
-              layout916->compensation_value == 0.0,
-          "9.1.6 layout descriptor");
-    check(params->layout("60") != nullptr && params->layout("60")->output_count == 6 &&
-              params->layout("60")->compensation_value == -1.5,
-          "6.0 layout descriptor");
-    check(!params->layout("unknown"), "unknown layout descriptor");
-
-    // Exact table contents: the config counts and the first coefficients pin
-    // the reference data, and the row/column structure follows from them.
-    const joc::oamd::IsfConfig& first = params->configs[0];
-    check(first.counts[0] == 3 && first.counts[1] == 1 && first.counts[2] == 0 &&
-              first.counts[3] == 0 && first.counts[4] == 4,
-          "first config counts");
-    check(first.matrix.size() == 4u * 73u && first.matrix[0] == 0.806554496f &&
-              first.matrix[1] == 0.55179733f && first.matrix[15] == -0.280463845f,
-          "first config coefficients");
-    check(first.primary_row_map.size() == 4 && first.primary_row_map[3] == 3 &&
-              first.secondary_row_map.size() == 4 && first.secondary_row_map[3] == 3,
-          "first config row maps");
-    const joc::oamd::IsfConfig& last = params->configs[5];
-    check(last.counts[0] == 15 && last.counts[1] == 9 && last.counts[2] == 5 &&
-              last.counts[3] == 1 && last.counts[4] == 30 &&
-              last.matrix.size() == 30u * 73u,
-          "last config shape");
-
-    check(params->layout("20")->output_ids.size() == 37 &&
-              params->layout("20")->output_ids[0] == 0 &&
-              params->layout("20")->output_ids[1] == 1 &&
-              params->layout("20")->output_ids[2] == 0,
-          "layout output ids");
-    check(params->layout_groups.floor_a.size() == 6 &&
-              params->layout_groups.floor_b.size() == 7 &&
-              params->layout_groups.height.size() == 6 &&
-              params->layout_groups.additional.size() == 5,
-          "layout group sizes");
-    check(params->layout_groups.floor_a[1].selector == 1 &&
-              params->layout_groups.floor_a[1].begin == 1 &&
-              params->layout_groups.floor_a[1].end == 3,
-          "layout group record");
-    const std::size_t paired = static_cast<std::size_t>(
-        std::count(params->paired_columns.begin(), params->paired_columns.end(), true));
-    check(params->paired_columns.size() == 73 && paired == 67, "paired column flags");
-}
-
 // q_of is the reference's Q15 quantiser.
 void test_q_of() {
     check(joc::oamd::q_of(0, 62) == 0, "q_of 0");
@@ -426,7 +349,6 @@ int main() {
     test_bed_assignments();
     test_legacy_view();
     test_optional_fields();
-    test_metadata_params();
     test_q_of();
     if (failures != 0) {
         std::fprintf(stderr, "%d OAMD metadata check(s) failed\n", failures);
