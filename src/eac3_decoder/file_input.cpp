@@ -11,7 +11,8 @@
 #include <utility>
 
 #include "foundation/fs_utf8.h"
-#include "io/process.h"
+#include "foundation/stages.h"
+#include "process.h"
 
 namespace joc::decoder {
 namespace {
@@ -176,8 +177,8 @@ public:
             args.insert(args.end(), {"-ac", "6"});
         }
         args.insert(args.end(), {"-ar", "48000", "-c:a", "pcm_f32le", "-f", "f32le", path});
-        io::ProcessResult result;
-        status = io::run_process(args, &result);
+        ProcessResult result;
+        status = run_process(args, &result);
         if (status.ok()) {
             status = reader_.open_file(path, request, true);
         } else {
@@ -212,6 +213,43 @@ std::unique_ptr<Decoder> make_pcm_reader(std::string path) {
     return std::make_unique<PcmReader>(std::move(path));
 }
 
+SyncframeFile::SyncframeFile(const std::string& path)
+    : input_(fs_utf8::open_input(path)), chunk_(1u << 20) {
+    if (!input_) {
+        status_ = Status::fail(JOC_ERR_INPUT_NOT_FOUND, stage::kEac3,
+                               "cannot open the E-AC-3 stream: " + path);
+    }
+}
+
+bool SyncframeFile::next(eac3::Frame& frame) {
+    while (status_.ok()) {
+        const auto state = reader_.next(&frame);
+        if (state == eac3::FrameReader::Next::Ok) { return true; }
+        if (state == eac3::FrameReader::Next::Fail) {
+            status_ = Status::fail(reader_.error(), stage::kEac3, reader_.error_message());
+            return false;
+        }
+        if (finished_) { return false; }
+        input_.read(reinterpret_cast<char*>(chunk_.data()), static_cast<std::streamsize>(chunk_.size()));
+        const auto count = input_.gcount();
+        if (count > 0) {
+            reader_.push(chunk_.data(), static_cast<std::size_t>(count));
+        } else {
+            reader_.finish();
+            finished_ = true;
+        }
+    }
+    return false;
+}
+
+std::uint64_t count_audio_frames(const std::string& path) {
+    SyncframeFile input(path);
+    eac3::Frame frame;
+    std::uint64_t count = 0;
+    while (input.next(frame)) { count = frame.audio_frame_index + 1; }
+    return count;
+}
+
 ElementaryFile::ElementaryFile(const char* path, const char* executable, const char* work_dir)
     : input_(path ? path : ""), path_(input_), executable_(executable ? executable : ""),
       work_dir_(work_dir ? work_dir : "") {
@@ -235,8 +273,8 @@ Status ElementaryFile::prepare() {
     status = create_directory(work_dir_, temp_dir_);
     if (!status.ok()) { return status; }
     path_ = fs_utf8::from_path(fs_utf8::to_path(temp_dir_) / "input.eac3");
-    io::ProcessResult result;
-    status = io::run_process({fs_utf8::find_executable(reference(executable_)),
+    ProcessResult result;
+    status = run_process({fs_utf8::find_executable(reference(executable_)),
                               "-hide_banner", "-loglevel", "error", "-y", "-i", input_,
                               "-map", "0:a:0", "-vn", "-c:a", "copy", "-f", "eac3", path_},
                              &result);

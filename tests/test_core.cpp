@@ -31,7 +31,7 @@
 #include "io/hdf5.h"
 #include "io/npy_writer.h"
 #include "io/npy.h"
-#include "io/process.h"
+#include "eac3_decoder/process.h"
 #include "io/wav_writer.h"
 #include "io/zip_reader.h"
 #include "oamd/oamd_parser.h"
@@ -1016,8 +1016,8 @@ void test_process_runner() {
 #else
     const std::vector<std::string> command = {"/bin/sh", "-c", "echo boom 1>&2; exit 3"};
 #endif
-    joc::io::ProcessResult result;
-    const joc::Status status = joc::io::run_process(command, &result);
+    joc::decoder::ProcessResult result;
+    const joc::Status status = joc::decoder::run_process(command, &result);
     CHECK(!status.ok());
     CHECK(result.exit_code == 3u);
     CHECK(result.output.find("boom") != std::string::npos);

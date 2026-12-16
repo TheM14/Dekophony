@@ -1,4 +1,4 @@
-#include "io/process.h"
+#include "process.h"
 #include "foundation/fs_utf8.h"
 
 #include <cstdio>
@@ -14,7 +14,7 @@
 #include <sys/wait.h>
 #endif
 
-namespace joc::io {
+namespace joc::decoder {
 
 namespace {
 
@@ -183,4 +183,4 @@ Status run_process(const std::vector<std::string>& argv, ProcessResult* out) {
     return Status::success();
 }
 
-}  // namespace joc::io
+}  // namespace joc::decoder

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -24,10 +25,8 @@ struct Frame {
     std::uint8_t has_chanmap = 0;
     std::uint16_t chanmap = 0;
 
-    bool same_stream(const Frame& other) const {
-        return codec == other.codec && strmtyp == other.strmtyp &&
-               substreamid == other.substreamid;
-    }
+    // Assigned by FrameReader. All substreams of one audio frame share this index.
+    std::uint64_t audio_frame_index = 0;
 };
 
 // Parses the syncframe header at `offset`.  Returns false when the syncword is
@@ -76,6 +75,8 @@ private:
     void compact();
     void fail(joc_error code, std::string message);
 
+    std::vector<std::array<std::uint8_t, 3>> substreams_;
+    std::uint64_t audio_frame_index_ = 0;
     std::vector<std::uint8_t> buffer_;
     std::size_t consumed_ = 0;      // bytes of buffer_ already turned into frames
     std::size_t base_offset_ = 0;

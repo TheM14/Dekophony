@@ -14,6 +14,7 @@
 #include <fstream>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <utility>
@@ -46,7 +47,6 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
-constexpr std::size_t kReadChunk = 1u << 20;
 constexpr double kDefaultTailThreshold = 1.0e-8;
 
 std::string fmt(const char* format, ...) {
@@ -154,58 +154,6 @@ bool cancelled(const Settings& cfg) {
     return cfg.cancel != nullptr && joc_cancel_token_is_requested(cfg.cancel) != 0;
 }
 
-// One audio frame is every syncframe up to (and excluding) the first repeated
-// (codec, strmtyp, substreamid) combination: a 7-channel program interleaves an
-// independent substream with a dependent one, and an AC-3 core may come first.
-std::uint64_t count_frames(const std::string& path) {
-    std::ifstream input = fs_utf8::open_input(path);
-    if (!input) {
-        return 0;
-    }
-    ::joc::eac3::FrameReader reader;
-    std::vector<char> chunk(kReadChunk);
-    std::uint64_t frames = 0;
-    bool done = false;
-    std::vector<::joc::eac3::Frame> group;
-    while (!done) {
-        input.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
-        const std::streamsize got = input.gcount();
-        if (got > 0) {
-            reader.push(reinterpret_cast<const std::uint8_t*>(chunk.data()),
-                        static_cast<std::size_t>(got));
-        } else {
-            reader.finish();
-            done = true;
-        }
-        for (;;) {
-            ::joc::eac3::Frame frame;
-            const ::joc::eac3::FrameReader::Next state = reader.next(&frame);
-            if (state == ::joc::eac3::FrameReader::Next::End) {
-                break;
-            }
-            if (state == ::joc::eac3::FrameReader::Next::Fail) {
-                return frames + (group.empty() ? 0u : 1u);
-            }
-            bool repeats = false;
-            for (const ::joc::eac3::Frame& prior : group) {
-                if (prior.same_stream(frame)) {
-                    repeats = true;
-                    break;
-                }
-            }
-            if (repeats) {
-                ++frames;
-                group.clear();
-            }
-            group.push_back(frame);
-        }
-    }
-    if (!group.empty()) {
-        ++frames;
-    }
-    return frames;
-}
-
 bool stdin_is_interactive() {
 #ifdef _WIN32
     return _isatty(_fileno(stdin)) != 0;
@@ -217,83 +165,33 @@ bool stdin_is_interactive() {
 // Reads the programme trim element from the leading audio frames, without
 // rendering them.  The ADM master metadata carries it, and the reference scans
 // the first 64 audio frames for it.
-Status probe_atmos_trim(const std::string& path, std::uint64_t max_frames,
-                        oamd::OamdTrim* trim, bool* present) {
-    *present = false;
-    std::ifstream input = fs_utf8::open_input(path);
-    if (!input) {
-        return Status::success();
-    }
-    ::joc::eac3::FrameReader reader;
-    std::vector<char> chunk(1u << 16);
-    std::vector<::joc::eac3::Frame> group;
-    std::uint64_t frames = 0;
-    auto scan_group = [&]() -> bool {
-        for (const ::joc::eac3::Frame& frame : group) {
-            bool has_joc = false;
-            ::joc::emdf::Container container;
-            if (!joc::find_joc_emdf(frame.data, frame.size, &container, &has_joc).ok() ||
-                !has_joc) {
-                continue;
-            }
-            const ::joc::emdf::Payload* payload = container.find(joc::kIdOamd);
-            if (payload == nullptr) {
-                continue;
-            }
-            std::vector<std::uint8_t> bytes;
-            if (!::joc::emdf::extract_payload_bytes(frame.data, frame.size, *payload, &bytes)
-                     .ok()) {
-                continue;
-            }
-            oamd::OamdUpdate update;
-            if (!oamd::parse_id11_state(bytes.data(), bytes.size(), &update).ok() ||
-                !update.has_trim) {
-                continue;
-            }
-            *trim = update.trim;
-            *present = true;
-            return true;
+std::optional<audio::ProgramTrim> probe_atmos_trim(const std::string& path, std::uint64_t max_frames) {
+    decoder::SyncframeFile input(path);
+    eac3::Frame frame;
+    while (input.next(frame) && frame.audio_frame_index < max_frames) {
+        bool has_joc = false;
+        ::joc::emdf::Container container;
+        if (!joc::find_joc_emdf(frame.data, frame.size, &container, &has_joc).ok() ||
+            !has_joc) {
+            continue;
         }
-        group.clear();
-        return false;
-    };
-    bool done = false;
-    while (!done) {
-        input.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
-        const std::streamsize got = input.gcount();
-        if (got > 0) {
-            reader.push(reinterpret_cast<const std::uint8_t*>(chunk.data()),
-                        static_cast<std::size_t>(got));
-        } else {
-            reader.finish();
-            done = true;
+        const ::joc::emdf::Payload* payload = container.find(joc::kIdOamd);
+        if (payload == nullptr) {
+            continue;
         }
-        for (;;) {
-            ::joc::eac3::Frame frame;
-            const ::joc::eac3::FrameReader::Next state = reader.next(&frame);
-            if (state != ::joc::eac3::FrameReader::Next::Ok) {
-                break;
-            }
-            bool repeats = false;
-            for (const ::joc::eac3::Frame& prior : group) {
-                if (prior.same_stream(frame)) {
-                    repeats = true;
-                    break;
-                }
-            }
-            if (repeats) {
-                ++frames;
-                if (scan_group() || frames >= max_frames) {
-                    return Status::success();
-                }
-            }
-            group.push_back(frame);
+        std::vector<std::uint8_t> bytes;
+        if (!::joc::emdf::extract_payload_bytes(frame.data, frame.size, *payload, &bytes)
+                 .ok()) {
+            continue;
         }
+        oamd::OamdUpdate update;
+        if (!oamd::parse_id11_state(bytes.data(), bytes.size(), &update).ok() ||
+            !update.has_trim) {
+            continue;
+        }
+        return update.trim;
     }
-    if (!group.empty()) {
-        scan_group();
-    }
-    return Status::success();
+    return std::nullopt;
 }
 
 // Rendered PCM is spooled to a float32 file so the output format can be decided
@@ -506,13 +404,7 @@ Status decide_output_format(const Settings& cfg, telemetry::EventBus* bus, doubl
 // diagnostic metadata reports.
 Status report_metadata(const Settings& cfg, telemetry::EventBus* bus, const std::string& eac3_path,
                        std::uint64_t total_frames) {
-    std::ifstream input = fs_utf8::open_input(eac3_path);
-    if (!input) {
-        return Status::fail(JOC_ERR_INPUT_NOT_FOUND, stage::kEac3,
-                            "cannot open the E-AC-3 stream: " + eac3_path);
-    }
-    ::joc::eac3::FrameReader reader;
-    std::vector<char> chunk(kReadChunk);
+    decoder::SyncframeFile input(eac3_path);
     std::vector<std::string> rows;
     std::uint64_t frames = 0;
     std::uint64_t oamd_payloads = 0;
@@ -521,108 +413,65 @@ Status report_metadata(const Settings& cfg, telemetry::EventBus* bus, const std:
     std::uint32_t objects_max = 0u;
     double clipgain_min = 0.0;
     double clipgain_max = 0.0;
-    bool stream_done = false;
-    Status failure = Status::success();
-    std::vector<::joc::eac3::Frame> group;
-    while (!stream_done && frames < total_frames) {
-        input.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
-        const std::streamsize got = input.gcount();
-        if (got > 0) {
-            reader.push(reinterpret_cast<const std::uint8_t*>(chunk.data()),
-                        static_cast<std::size_t>(got));
-        } else {
-            reader.finish();
-            stream_done = true;
+    eac3::Frame frame;
+    while (input.next(frame) && frame.audio_frame_index < total_frames) {
+        frames = frame.audio_frame_index + 1;
+        bool present = false;
+        ::joc::emdf::Container container;
+        const Status found = joc::find_joc_emdf(frame.data, frame.size, &container, &present);
+        if (!found.ok()) {
+            return Status::fail(found.code(), found.stage(), found.message());
         }
-        for (;;) {
-            ::joc::eac3::Frame frame;
-            const ::joc::eac3::FrameReader::Next state = reader.next(&frame);
-            if (state == ::joc::eac3::FrameReader::Next::End) {
-                break;
+        if (!present || container.find(joc::kIdJoc) == nullptr) {
+            continue;
+        }
+        joc_frame_params params{};
+        const Status parsed = ::joc::joc::parse_eac3_frame(frame.data, frame.size, &params,
+                                                          &container, nullptr);
+        if (!parsed.ok()) {
+            return Status::fail(parsed.code(), parsed.stage(),
+                                "frame " + std::to_string(frame.audio_frame_index) + ": " + parsed.message());
+        }
+        std::uint32_t oamd_objects = 0;
+        std::uint32_t oamd_updates = 0;
+        if (const ::joc::emdf::Payload* payload = container.find(joc::kIdOamd)) {
+            std::vector<std::uint8_t> bytes;
+            const Status extracted =
+                ::joc::emdf::extract_payload_bytes(frame.data, frame.size, *payload, &bytes);
+            if (!extracted.ok()) {
+                return Status::fail(extracted.code(), extracted.stage(), extracted.message());
             }
-            if (state == ::joc::eac3::FrameReader::Next::Fail) {
-                return Status::fail(reader.error(), stage::kEac3, reader.error_message());
+            ::joc::oamd::OamdUpdate update;
+            const Status oamd = ::joc::oamd::parse_id11(bytes.data(), bytes.size(), &update);
+            if (!oamd.ok()) {
+                return Status::fail(oamd.code(), oamd.stage(),
+                                    "frame " + std::to_string(frame.audio_frame_index) + ": " + oamd.message());
             }
-            if (frames >= total_frames) {
-                stream_done = true;
-                break;
-            }
-            // Count audio frames, not syncframes: a 7-channel program interleaves
-            // two substreams and one bed frame covers both.
-            bool repeats = false;
-            for (const ::joc::eac3::Frame& prior : group) {
-                if (prior.same_stream(frame)) {
-                    repeats = true;
-                    break;
-                }
-            }
-            if (repeats) {
-                ++frames;
-                group.clear();
-                if (frames >= total_frames) {
-                    stream_done = true;
-                    break;
-                }
-            }
-            group.push_back(frame);
-            bool present = false;
-            ::joc::emdf::Container container;
-            const Status found = joc::find_joc_emdf(frame.data, frame.size, &container, &present);
-            if (!found.ok()) {
-                return Status::fail(found.code(), found.stage(), found.message());
-            }
-            if (!present || container.find(joc::kIdJoc) == nullptr) {
-                continue;
-            }
-            joc_frame_params params{};
-            const Status parsed = ::joc::joc::parse_eac3_frame(frame.data, frame.size, &params,
-                                                              &container, nullptr);
-            if (!parsed.ok()) {
-                return Status::fail(parsed.code(), parsed.stage(),
-                                    "frame " + std::to_string(frames) + ": " + parsed.message());
-            }
-            std::uint32_t oamd_objects = 0;
-            std::uint32_t oamd_updates = 0;
-            if (const ::joc::emdf::Payload* payload = container.find(joc::kIdOamd)) {
-                std::vector<std::uint8_t> bytes;
-                const Status extracted =
-                    ::joc::emdf::extract_payload_bytes(frame.data, frame.size, *payload, &bytes);
-                if (!extracted.ok()) {
-                    return Status::fail(extracted.code(), extracted.stage(), extracted.message());
-                }
-                ::joc::oamd::OamdUpdate update;
-                const Status oamd = ::joc::oamd::parse_id11(bytes.data(), bytes.size(), &update);
-                if (!oamd.ok()) {
-                    return Status::fail(oamd.code(), oamd.stage(),
-                                        "frame " + std::to_string(frames) + ": " + oamd.message());
-                }
-                ++oamd_payloads;
-                oamd_updates = update.object_count;
-                oamd_objects = update.object_count;
-            }
-            objects_total += params.n_objects;
-            objects_min = std::min(objects_min, static_cast<std::uint32_t>(params.n_objects));
-            objects_max = std::max(objects_max, static_cast<std::uint32_t>(params.n_objects));
-            if (frames == 0u) {
-                clipgain_min = params.clipgain;
-                clipgain_max = params.clipgain;
-            } else {
-                clipgain_min = std::min(clipgain_min, params.clipgain);
-                clipgain_max = std::max(clipgain_max, params.clipgain);
-            }
-            if (cfg.print_metadata >= 2u) {
-                rows.push_back(fmt("frame %6llu: bytes=%5u containers=%u objects=%u clipgain=%.9g "
-                                   "oamd=%s(%u updates)",
-                                   static_cast<unsigned long long>(frames), frame.size,
-                                   static_cast<unsigned>(container.payload_count),
-                                   static_cast<unsigned>(params.n_objects), params.clipgain,
-                                   oamd_objects != 0u ? "yes" : "no", oamd_updates));
-            }
+            ++oamd_payloads;
+            oamd_updates = update.object_count;
+            oamd_objects = update.object_count;
+        }
+        objects_total += params.n_objects;
+        objects_min = std::min(objects_min, static_cast<std::uint32_t>(params.n_objects));
+        objects_max = std::max(objects_max, static_cast<std::uint32_t>(params.n_objects));
+        if (oamd_payloads == 1u) {
+            clipgain_min = params.clipgain;
+            clipgain_max = params.clipgain;
+        } else {
+            clipgain_min = std::min(clipgain_min, params.clipgain);
+            clipgain_max = std::max(clipgain_max, params.clipgain);
+        }
+        if (cfg.print_metadata >= 2u) {
+            rows.push_back(fmt("frame %6llu: bytes=%5u containers=%u objects=%u clipgain=%.9g "
+                               "oamd=%s(%u updates)",
+                               static_cast<unsigned long long>(frame.audio_frame_index),
+                               static_cast<unsigned>(frame.size),
+                               static_cast<unsigned>(container.payload_count),
+                               static_cast<unsigned>(params.n_objects), params.clipgain,
+                               oamd_objects != 0u ? "yes" : "no", oamd_updates));
         }
     }
-    // Repeated substream IDs close the preceding audio frame. At EOF the
-    // final group has no following syncframe to close it.
-    if (!group.empty()) { ++frames; }
+    if (!input.status().ok()) { return input.status(); }
     if (cfg.print_metadata >= 2u) {
         for (const std::string& row : rows) {
             std::printf("%s\n", row.c_str());
@@ -662,7 +511,7 @@ Status report_metadata(const Settings& cfg, telemetry::EventBus* bus, const std:
                   static_cast<unsigned long long>(frames),
                   static_cast<unsigned long long>(oamd_payloads)));
     std::fflush(stdout);
-    return failure;
+    return Status::success();
 }
 
 // Feed only a bounded byte chunk at a time. The same Rebuilder groups
@@ -1121,7 +970,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         return finalize_with_error(prepared.code(), prepared.stage(), prepared.message());
     }
     const auto& eac3_path = source.path();
-    const auto input_frames = count_frames(eac3_path);
+    const auto input_frames = decoder::count_audio_frames(eac3_path);
     std::uint64_t total_frames = input_frames;
     if (total_frames == 0u) {
         return finalize_with_error(JOC_ERR_INPUT_FORMAT, "input", "no E-AC-3 frames found");
@@ -1191,10 +1040,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         options.layout = cfg.layout;
         options.metadata_offset = cfg.speaker_metadata_offset;
         // File tasks can seed the initial controls before the first trim event.
-        audio::ProgramTrim trim;
-        bool present = false;
-        probe_atmos_trim(eac3_path, 64, &trim, &present);
-        if (present) { options.initial_trim = trim; }
+        options.initial_trim = probe_atmos_trim(eac3_path, 64);
         const auto speaker_status = speaker.open(options);
         if (!speaker_status.ok()) {
             return finalize_with_error(speaker_status.code(), speaker_status.stage(),
@@ -1234,10 +1080,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         auto options = cfg.master_options;
         if (options.format == atmos::Format::AdmBwf) {
             // A short export may end before the first programme trim appears.
-            audio::ProgramTrim trim;
-            bool present = false;
-            probe_atmos_trim(eac3_path, 64, &trim, &present);
-            if (present) { options.adm_trim = trim; }
+            options.adm_trim = probe_atmos_trim(eac3_path, 64);
         }
         const auto status = exporter.open(cfg.output_path, options);
         if (!status.ok()) {

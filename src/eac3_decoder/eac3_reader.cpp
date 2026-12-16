@@ -1,5 +1,6 @@
 #include "eac3_reader.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace joc::eac3 {
@@ -176,7 +177,16 @@ FrameReader::Next FrameReader::next(Frame* out) {
         return Next::Fail;
     }
 
+    // The first repeated substream starts a new audio frame. Store only
+    // identities so a subsequent push can compact the byte buffer safely.
+    const std::array id{frame.codec, frame.strmtyp, frame.substreamid};
+    if (std::find(substreams_.begin(), substreams_.end(), id) != substreams_.end()) {
+        ++audio_frame_index_;
+        substreams_.clear();
+    }
+    substreams_.push_back(id);
     if (out != nullptr) {
+        frame.audio_frame_index = audio_frame_index_;
         frame.data = p;
         frame.offset = base_offset_ + consumed_;
         *out = frame;

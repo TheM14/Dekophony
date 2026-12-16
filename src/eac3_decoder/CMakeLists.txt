@@ -8,7 +8,7 @@ include(../../cmake/JocNative.cmake)
 
 add_library(eac3_decoder STATIC
     file_input.cpp
-    ../io/process.cpp
+    process.cpp
 )
 joc_component(eac3_decoder)
 joc_use_eac3_reader(eac3_decoder)

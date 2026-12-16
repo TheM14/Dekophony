@@ -1,6 +1,5 @@
 #include "joc/rebuilder.h"
 
-#include <algorithm>
 #include <cmath>
 #include <deque>
 #include <utility>
@@ -17,7 +16,7 @@ static_assert(audio::kFrameSamples == JOC_FRAME_SAMPLES);
 constexpr auto kSamples = audio::kFrameSamples;
 
 struct Group {
-    std::vector<eac3::Frame> headers;
+    std::optional<std::uint64_t> audio_frame_index;
     eac3::Frame core{};
     bool has_core = false;
     bool dependent = false;
@@ -28,19 +27,13 @@ struct Group {
     std::optional<audio::Scene> scene;
     std::int64_t outer_offset = 0;
 
-    bool repeats(const eac3::Frame& frame) const {
-        return std::any_of(headers.begin(), headers.end(),
-                           [&](const auto& prior) { return prior.same_stream(frame); });
-    }
-
     Status append(eac3::Frame frame, Statistics& stats) {
-        // Only headers survive the next push to FrameReader.
-        auto header = frame;
-        header.data = nullptr;
-        header.size = 0;
-        headers.push_back(header);
+        audio_frame_index = frame.audio_frame_index;
         if (frame.codec == 0u || frame.strmtyp == 0u) {
-            core = header;
+            // Only keep the header across pushes to FrameReader.
+            core = frame;
+            core.data = nullptr;
+            core.size = 0;
             has_core = true;
         } else {
             dependent = true;
@@ -102,7 +95,7 @@ struct Rebuilder::State {
     ~State() { if (kernel) { ejoc_renderer_destroy(kernel); } }
 
     Status seal() {
-        if (pending.headers.empty()) { return Status::success(); }
+        if (!pending.audio_frame_index) { return Status::success(); }
         auto& g = pending;
         const auto* core = g.has_core ? &g.core : nullptr;
         if (!g.params) {
@@ -158,7 +151,7 @@ struct Rebuilder::State {
             if (result == eac3::FrameReader::Next::End) {
                 return finished ? seal() : Status::success();
             }
-            if (pending.repeats(frame)) {
+            if (pending.audio_frame_index && *pending.audio_frame_index != frame.audio_frame_index) {
                 const auto status = seal();
                 if (!status.ok()) { return status; }
                 if (options.frame_limit && stats.frames + groups.size() >= options.frame_limit &&

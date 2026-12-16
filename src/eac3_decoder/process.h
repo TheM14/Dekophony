@@ -7,7 +7,7 @@
 
 #include "foundation/status.h"
 
-namespace joc::io {
+namespace joc::decoder {
 
 struct ProcessResult {
     std::uint32_t exit_code = 0;
@@ -16,4 +16,4 @@ struct ProcessResult {
 
 Status run_process(const std::vector<std::string>& argv, ProcessResult* out);
 
-}  // namespace joc::io
+}  // namespace joc::decoder
