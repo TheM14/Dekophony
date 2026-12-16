@@ -62,6 +62,8 @@ endif()
 
 其中 `DEKOPHONY_STREAM_IN_CORE_PCM` 用作配对数据的缓冲类型。要处理独立的多声道节目，请选 `DEKOPHONY_STREAM_IN_PCM_LAYOUT`。固定位置音源的两项默认元数据偏移均为 0。
 
+C 流将 `binaural_tail_seconds = 0` 解释为默认的 5 秒。需要明确指定 0 秒时，同时设置 `reserved_binaural_flags = DEKOPHONY_STREAM_F_EXPLICIT_TAIL`。该标志只影响流接口，沿用 ABI 8 的配置大小。
+
 - **声道与单位**　`sample_count`、`consumed_samples`、`produced_samples` 均按每声道采样数计。`consumed_bytes` 只计裸流字节。每次检查返回值后再使用相应计数。
 - **读出 PCM**　查询 `dekophony_stream_status` 得到 `output_channels`。调用 `pull` 前设置 `out_pcm` 和每声道容量 `sample_count`。返回时 `sample_count` 会被实际产出数覆盖，下次调用必须重填容量。扬声器和双耳返回交错 float32。双耳可能连续多次返回零对采样，详见[缓冲与排空](../module/rosella_binaural_renderer/docs/rosella-binaural.md)。
 - **读出对象**　`DEKOPHONY_STREAM_OUT_PCM_OBJECTS16` 返回连续的 `[16][1536]` 帧，平面 0 为 LFE。这条路径仅传音频。建议以 1536 的整数倍为容量读取。小容量读取会切分线性缓冲，拼齐整帧后再按平面解释。禁止对象 16 路输入再选择相同输出。CLI 的 `--keep-raw` 文件则按采样时刻交错。

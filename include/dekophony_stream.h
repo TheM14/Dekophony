@@ -45,6 +45,10 @@ typedef enum dekophony_stream_output {
     DEKOPHONY_STREAM_OUT_BINAURAL = 2       /* interleaved [samples][2] f32                */
 } dekophony_stream_output;
 
+/* By default zero selects the five-second tail. Set this bit to request
+ * the literal duration, including zero, without changing the config size. */
+enum { DEKOPHONY_STREAM_F_EXPLICIT_TAIL = 1u };
+
 typedef struct dekophony_stream_config {
     uint32_t struct_size;
     uint32_t struct_version;
@@ -60,7 +64,7 @@ typedef struct dekophony_stream_config {
     uint32_t native_threads;
     uint32_t rosella_filterbank;      /* dekophony_rosella_filterbank; Rosella input, 0 = PUBLIC */
     const char* personalized_headphone_path; /* Rosella .personalized_headphone input */
-    uint32_t reserved_binaural_flags; /* keep zero */
+    uint32_t reserved_binaural_flags; /* 0 or DEKOPHONY_STREAM_F_EXPLICIT_TAIL */
     /* PCM_LAYOUT input: "2.0", "5.1", "7.1", or NULL/"" to infer by channels. */
     const char* pcm_layout;
 } dekophony_stream_config;

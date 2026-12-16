@@ -49,6 +49,6 @@
 
 Rosella 按 98304 点一批运行。比如每次传入 1536 点，前 63 次可能都没有输出，第 64 次才返回首批扣除滤波器延迟后的数据。`finish` 排空不足一批的节目和尾声。最后一个控制块若不足 512 点，内部补零量会在整段输出末尾扣除。具体长度见[数学说明第 9 节](rosella-binaural-math.md)。
 
-文件任务将输出转换为 float32 后按尾部阈值决定写盘长度，默认阈值 $10^{-8}$。C 流先按原约定将多声道 PCM 的短末帧补到 1536 点，`samples_in` 只计实际输入。`dekophony_stream_flush` 排空剩余数据，`dekophony_stream_pull` 按容量读出交错 float32。C 配置中的零值使用宿主默认值，包括 Mid、Public 及 5 秒尾声。CLI 同样经文件任务解释参数，`--binaural-tail-seconds 0` 和 `--binaural-tail-threshold 0` 分别沿用 5 秒与 $10^{-8}$。直接调用 C++ 工厂才可显式传入 `tail_seconds=0`。C++ 工厂的枚举须使用上表中的有效值。
+文件任务将输出转换为 float32 后按尾部阈值决定写盘长度，默认阈值 $10^{-8}$。C 流先按原约定将多声道 PCM 的短末帧补到 1536 点，`samples_in` 只计实际输入。`dekophony_stream_flush` 排空剩余数据，`dekophony_stream_pull` 按容量读出交错 float32。C 配置中的零值使用宿主默认值，包括 Mid、Public 及 5 秒尾声。JOC 文件任务中，`--binaural-tail-seconds 0` 和 `--binaural-tail-threshold 0` 分别沿用 5 秒与 $10^{-8}$。C 流设置 `reserved_binaural_flags = DEKOPHONY_STREAM_F_EXPLICIT_TAIL` 后，`binaural_tail_seconds` 按实际秒数解释，包括 0。普通 WAV 输入的 CLI 默认尾声为 2 秒，显式指定 0 秒与直接调用 C++ 工厂传入 `tail_seconds=0` 一致。C++ 工厂的枚举须使用上表中的有效值。
 
 [独立调用示例](../README.md) · [文件和 C 流入口](binaural.md) · [回归测试](../tests/test_rosella_binaural.cpp)

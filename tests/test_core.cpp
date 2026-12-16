@@ -3028,7 +3028,43 @@ void test_master_task_config() {
 }
 
 // Reuse a single metadata + core PCM stream after draining its room tail.
+std::uint64_t pcm_tail_test_samples(const char* model, std::uint32_t flags, double seconds) {
+    dekophony_stream_config config{};
+    config.struct_size = sizeof(config);
+    config.struct_version = DEKOPHONY_ABI_VERSION;
+    config.input = DEKOPHONY_STREAM_IN_PCM_LAYOUT;
+    config.output = DEKOPHONY_STREAM_OUT_BINAURAL;
+    config.personalized_headphone_path = model;
+    config.reserved_binaural_flags = flags;
+    config.binaural_tail_seconds = seconds;
+    dekophony_stream* stream = nullptr;
+    CHECK(dekophony_stream_create(&config, &stream) == DEKOPHONY_OK);
+    if (!stream) { return 0; }
+    const float pair[] = {0.25f, 0.0f};
+    dekophony_stream_buffer in{};
+    in.struct_size = sizeof(in);
+    in.struct_version = DEKOPHONY_ABI_VERSION;
+    in.kind = config.input;
+    in.pcm = pair;
+    in.channels = 2;
+    in.sample_count = 1;
+    in.sample_rate = 48000;
+    CHECK(dekophony_stream_push(stream, &in, nullptr, nullptr) == DEKOPHONY_OK);
+    CHECK(dekophony_stream_flush(stream) == DEKOPHONY_OK);
+    dekophony_stream_status_info info{};
+    info.struct_size = sizeof(info);
+    CHECK(dekophony_stream_status(stream, &info) == DEKOPHONY_OK);
+    CHECK(dekophony_stream_destroy(stream) == DEKOPHONY_OK);
+    return info.buffered_samples;
+}
+
 void test_binaural_stream_reset(const char* model_path) {
+    // Rosella rounds the requested tail and filterbank delay to whole blocks.
+    const auto zero = pcm_tail_test_samples(model_path, DEKOPHONY_STREAM_F_EXPLICIT_TAIL, 0);
+    const auto defaults = pcm_tail_test_samples(model_path, 0, 0);
+    CHECK(zero >= DEKOPHONY_FRAME_SAMPLES && zero < DEKOPHONY_FRAME_SAMPLES + 2 * DEKOPHONY_BINAURAL_BLOCK_SAMPLES);
+    CHECK(defaults > zero && defaults == pcm_tail_test_samples(model_path, 0, 5));
+
     dekophony::stream::Config config;
     config.input = DEKOPHONY_STREAM_IN_EAC3;
     config.output = DEKOPHONY_STREAM_OUT_BINAURAL;

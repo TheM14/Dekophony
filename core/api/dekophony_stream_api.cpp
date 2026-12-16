@@ -34,7 +34,10 @@ dekophony::stream::Config to_config(const dekophony_stream_config& config) {
         out.metadata_offset = config.speaker_metadata_offset;
     }
     out.binaural_mode = config.binaural_mode != 0u ? config.binaural_mode : DEKOPHONY_BINAURAL_MID;
-    if (config.binaural_tail_seconds > 0.0) { out.tail_seconds = config.binaural_tail_seconds; }
+    if (config.binaural_tail_seconds > 0.0 ||
+        (config.reserved_binaural_flags & DEKOPHONY_STREAM_F_EXPLICIT_TAIL) != 0u) {
+        out.tail_seconds = config.binaural_tail_seconds;
+    }
     if (config.object_delay_samples != 0u) {
         out.object_delay_samples = config.object_delay_samples;
     }
