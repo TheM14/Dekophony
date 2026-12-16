@@ -1,10 +1,10 @@
 # E-AC-3 解码接口
 
-[模块入口](../README.md) · [公共声明](../include/joc/eac3_decoder.h) · [PCM 类型](../../../include/joc/core_pcm.h) · [重建接口](../../../docs/joc-rebuilder.md)
+[模块入口](../README.md) · [公共声明](../include/joc/eac3_decoder.h) · [PCM 类型](../../../include/joc/core_pcm.h) · [重建接口](../../joc_rebuilder/docs/joc-rebuilder.md)
 
 ## 数据从哪里来
 
-文件前端取得一条从开头开始的 E-AC-3 基本流。该流有两个用途。Decoder 负责还原作为载体的声音，Rebuilder 从同一条流中读取 JOC 和对象元数据。二者按同一音频帧号会合。输入含独立和依赖子流时，一个音频帧可以有多个同步帧，两个同步帧也可能只对应 1536 个采样。分组规则见[重建接口](../../../docs/joc-rebuilder.md)。
+文件前端取得一条从开头开始的 E-AC-3 基本流。该流有两个用途。Decoder 负责还原作为载体的声音，Rebuilder 从同一条流中读取 JOC 和对象元数据。二者按同一音频帧号会合。输入含独立和依赖子流时，一个音频帧可以有多个同步帧，两个同步帧也可能只对应 1536 个采样。分组规则见[重建接口](../../joc_rebuilder/docs/joc-rebuilder.md)。
 
 Decoder 内部的[同步帧读取器](../src/eac3_reader.cpp)从连续字节中切出 AC-3 和 E-AC-3 同步帧，解析帧长、子流标识和声道配置。读取器从 0 开始编号。在当前组内再次遇到相同的 `(codec, strmtyp, substreamid)` 时，新同步帧开始下一组，音频帧号加一。[文件读取](../src/file_input.h)、Trim 探测、元数据报告与 Rebuilder 共用这个帧号。读取器只跨输入块保存子流标识，调用方必须在下次追加字节前消费当前同步帧的借用数据。两者均可在 PCM 解码后端启动前完成这些工作。替换后端时只需遵循下述 PCM 契约，无需实现读取器的内部接口。
 

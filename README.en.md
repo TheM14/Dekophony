@@ -165,7 +165,7 @@ for successive blocks. Both export the same 15 full-range object slots.
 
 ## Library integration
 
-The [E-AC-3 Decoder](module/eac3_decoder/README.md) and [JOC Rebuilder](src/joc_rebuilder/README.md) can be built independently with C++20. The current decoder wraps the FFmpeg command line. The rebuilder accepts in-memory PCM and returns [object audio frames](docs/object-audio.md). The [reconstruction guide](docs/joc-rebuilder-math.md) explains the math in Chinese.
+The [E-AC-3 Decoder](module/eac3_decoder/README.md) and [JOC Rebuilder](module/joc_rebuilder/README.md) can be built independently with C++20. The current decoder wraps the FFmpeg command line. The rebuilder accepts in-memory PCM and returns [object audio frames](docs/object-audio.md). The [reconstruction guide](module/joc_rebuilder/docs/joc-rebuilder-math.md) explains the math in Chinese.
 
 The standalone [Rosella Binaural Renderer](src/rosella_binaural_renderer/README.md) accepts the same object frames and returns interleaved stereo. See the [interface](docs/rosella-binaural.md) and [mathematics](docs/rosella-binaural-math.md) in Chinese.
 
@@ -253,10 +253,10 @@ its target immediately. Later frames ramp from the previous target over the firs
 Each carrier and the LFE receive this gain sample by sample at the input, before any alignment
 delay or QMF analysis. The LFE path then delays the signal by 1217 samples. Normal output is
 clamped after synthesis or LFE delay, then scaled by the user gain. A varying gain cannot be
-moved past the filters. [Sections 3 and 9 of the reconstruction guide](docs/joc-rebuilder-math.md)
+moved past the filters. [Sections 3 and 9 of the reconstruction guide](module/joc_rebuilder/docs/joc-rebuilder-math.md)
 compare the implementation with the printed specification and trace a two-frame example.
 
-`object_delay_samples` defaults to **1473** for OAMD event alignment. This accounts for a 256-sample initial offset when retained in the core PCM, plus 1217 samples of reconstruction delay. See [section 11.2 of the reconstruction guide](docs/joc-rebuilder-math.md).
+`object_delay_samples` defaults to **1473** for OAMD event alignment. This accounts for a 256-sample initial offset when retained in the core PCM, plus 1217 samples of reconstruction delay. See [section 11.2 of the reconstruction guide](module/joc_rebuilder/docs/joc-rebuilder-math.md).
 
 ### `joc_dmx_config_idx` 0..4
 
@@ -323,7 +323,7 @@ Slots 0..7 carry LFE, L, R, C, Ls, Rs and the extra pair with a 1217-sample
 delay. Unused slots are silent. After reconstruction starts, missing metadata
 holds the previous frame-end matrices and applies them to new audio. A stream
 without any valid JOC cannot establish a layout. Truncated payloads are counted
-separately in `truncated_joc_frames`. See the [reconstruction guide](docs/joc-rebuilder-math.md).
+separately in `truncated_joc_frames`. See the [reconstruction guide](module/joc_rebuilder/docs/joc-rebuilder-math.md).
 
 ## License
 

@@ -1,6 +1,6 @@
 # Multichannel PCM Source
 
-把普通的 2.0、5.1 或 7.1 PCM 映射为一组固定位置的点对象。每个全频段声道独立保留，LFE 单独放在平面 0。输出与 [JOC Rebuilder](../joc_rebuilder/README.md) 共用 [`ObjectAudioFrame`](../../docs/object-audio.md)，可以交给扬声器或双耳渲染器。
+把普通的 2.0、5.1 或 7.1 PCM 映射为一组固定位置的点对象。每个全频段声道独立保留，LFE 单独放在平面 0。输出与 [JOC Rebuilder](../../module/joc_rebuilder/README.md) 共用 [`ObjectAudioFrame`](../../docs/object-audio.md)，可以交给扬声器或双耳渲染器。
 
 输入为 48 kHz、交错排列的 float32 PCM。模块按布局生成空间元数据，支持自定义位置和统一增益。它不做声源分离、上混或渲染。WAV 读写与重采样由调用方负责。
 

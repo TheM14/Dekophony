@@ -1,12 +1,12 @@
 # JOC Rebuilder 接口
 
-[模块入口](../src/joc_rebuilder/README.md) · [公共头文件](../include/joc/rebuilder.h) · [重建数学](joc-rebuilder-math.md) · [对象帧](object-audio.md) · [基础 PCM](../module/eac3_decoder/docs/eac3-decoder.md)
+[模块入口](../README.md) · [公共头文件](../include/joc/rebuilder.h) · [重建数学](joc-rebuilder-math.md) · [对象帧](../../../docs/object-audio.md) · [基础 PCM](../../eac3_decoder/docs/eac3-decoder.md)
 
 ## 输入和输出
 
 `joc::rebuild::Rebuilder` 有两路输入。按原顺序提供裸 E-AC-3 同步帧字节，保留独立与依赖子流，以及码流已有的 AC-3 核心。组件自行定位 EMDF 容器，配对 ID14（重建矩阵）和 ID11（对象位置、属性、节目声明与时间）。第二路是 `audio::CorePcmFrame`。音频可以由任何解码器或内存数据源提供，必须可追溯到同一时间段。这个接口接收**含元数据的完整同步帧**，不接收 MP4 封装、孤立的 ID14 字段或已经渲染好的扬声器音频。
 
-每次 `rebuild` 成功都会交付一个 [`audio::ObjectAudioFrame`](object-audio.md)。它和对应的 PCM 输入共用相同的首采样编号。内部滤波已经造成时延，调用方不要再移动波形。[EMDF 解析器](../module/emdf/README.md)提供容器目录和载荷字节。[JOC 容器选择](../src/joc_rebuilder/bitstream/joc_container.cpp)要求同一容器同时含有 ID11 和 ID14。整组没有这样的容器时 `metadata` 为空，找出多个候选但无法唯一选择时会报错。选定的 ID11 交给 [OAMD 解析器](../module/oamd/README.md)展开，须能成功解析。重建只计算对象波形，位置和对象增益交给使用方。固定 15 个全频段槽与 1 路 LFE 不取决于输出设备或导出轨道布局。
+每次 `rebuild` 成功都会交付一个 [`audio::ObjectAudioFrame`](../../../docs/object-audio.md)。它和对应的 PCM 输入共用相同的首采样编号。内部滤波已经造成时延，调用方不要再移动波形。[EMDF 解析器](../../emdf/README.md)提供容器目录和载荷字节。[JOC 容器选择](../src/bitstream/joc_container.cpp)要求同一容器同时含有 ID11 和 ID14。整组没有这样的容器时 `metadata` 为空，找出多个候选但无法唯一选择时会报错。选定的 ID11 交给 [OAMD 解析器](../../oamd/README.md)展开，须能成功解析。重建只计算对象波形，位置和对象增益交给使用方。固定 15 个全频段槽与 1 路 LFE 不取决于输出设备或导出轨道布局。
 
 ## 会话与顺序
 
@@ -73,10 +73,10 @@ bool run(const std::string& path, std::uint64_t frames, joc::decoder::Decoder& d
 
 ## 现有入口怎样接入
 
-[CLI](../src/cli/joc_cli.cpp) 选择后端，[文件任务](../src/task/task.cpp) 管理输入、线程和有界队列。重建线程传递整帧 `ObjectAudioFrame`，扬声器渲染、Rosella 和对象音频导出直接读取对象 PCM 与公共场景。固定声道按节目标签设置，目标扬声器选择逻辑留在下游。
+[CLI](../../../src/cli/joc_cli.cpp) 选择后端，[文件任务](../../../src/task/task.cpp) 管理输入、线程和有界队列。重建线程传递整帧 `ObjectAudioFrame`，扬声器渲染、Rosella 和对象音频导出直接读取对象 PCM 与公共场景。固定声道按节目标签设置，目标扬声器选择逻辑留在下游。
 
-[文件任务的只读接口](../src/joc_rebuilder/metadata.h)与重建会话独立。`inspect_metadata` 读取一个同步帧，报告载荷数、对象数、`clipgain` 和 OAMD 对象数。无配对载荷时返回空摘要，多个候选无法唯一选择时返回错误。为兼容现有诊断输出，`--metadata-only` 仍使用 ID11 单块、最多 16 槽的视图。`probe_trim` 和实际重建使用完整多块视图，前者在没有可用 Trim 时返回空值。`describe_bed` 根据节目声明报告布局名称和除 LFE 外的声道数。
+[文件任务的只读接口](../src/metadata.h)与重建会话独立。`inspect_metadata` 读取一个同步帧，报告载荷数、对象数、`clipgain` 和 OAMD 对象数。无配对载荷时返回空摘要，多个候选无法唯一选择时返回错误。为兼容现有诊断输出，`--metadata-only` 仍使用 ID11 单块、最多 16 槽的视图。`probe_trim` 和实际重建使用完整多块视图，前者在没有可用 Trim 时返回空值。`describe_bed` 根据节目声明报告布局名称和除 LFE 外的声道数。
 
-[C 流式入口](../include/joc_stream.h) 的 `JOC_STREAM_IN_EAC3` 接受裸流字节，`JOC_STREAM_IN_CORE_PCM` 接受同一顺序的交错 PCM。允许跨多次调用拼齐一帧，声道数 0 沿用六声道缺省，采样率 0 沿用 48 kHz 缺省。显式给错采样率或在结束时两路长度不等会报错。`JOC_STREAM_OUT_PCM_OBJECTS16` 仍只输出平面音频。需要完整场景时使用上面的 C++ 接口。多声道 PCM 则由[独立音源](multichannel-pcm.md)产生对象帧。
+[C 流式入口](../../../include/joc_stream.h) 的 `JOC_STREAM_IN_EAC3` 接受裸流字节，`JOC_STREAM_IN_CORE_PCM` 接受同一顺序的交错 PCM。允许跨多次调用拼齐一帧，声道数 0 沿用六声道缺省，采样率 0 沿用 48 kHz 缺省。显式给错采样率或在结束时两路长度不等会报错。`JOC_STREAM_OUT_PCM_OBJECTS16` 仍只输出平面音频。需要完整场景时使用上面的 C++ 接口。多声道 PCM 则由[独立音源](../../../docs/multichannel-pcm.md)产生对象帧。
 
-要更换重建器，在前端组装处改用能产生同一 `ObjectAudioFrame` 的实现。当前 JOC 重建器每帧输出 1536 点、15 个对象槽。其他音源可按[对象音频约定](object-audio.md)提供实际对象数。无需在渲染器内识别解码后端。
+要更换重建器，在前端组装处改用能产生同一 `ObjectAudioFrame` 的实现。当前 JOC 重建器每帧输出 1536 点、15 个对象槽。其他音源可按[对象音频约定](../../../docs/object-audio.md)提供实际对象数。无需在渲染器内识别解码后端。

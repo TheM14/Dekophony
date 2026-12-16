@@ -1,6 +1,6 @@
-#include "joc_rebuilder/bitstream/joc_parser.h"
+#include "bitstream/joc_parser.h"
 
-#include "joc_rebuilder/bitstream/bed_layout.h"
+#include "bitstream/bed_layout.h"
 
 #include <algorithm>
 #include <cmath>

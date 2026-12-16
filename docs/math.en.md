@@ -2,7 +2,7 @@
 
 [Rosella binaural signal model (Chinese)](rosella-binaural-math.md)
 
-See the [reconstruction guide in Chinese](joc-rebuilder-math.md) for the derivation and recovery states. Sections 7 and 8 assume 0 dB of user gain.
+See the [reconstruction guide in Chinese](../module/joc_rebuilder/docs/joc-rebuilder-math.md) for the derivation and recovery states. Sections 7 and 8 assume 0 dB of user gain.
 
 [中文](math.md) · [Back to README](../README.en.md)
 
@@ -146,7 +146,7 @@ The effective denominator is therefore 4096 in coarse mode and 8192 in fine mode
 
 ### 2.4 JOC clipgain
 
-The implementation uses the following frame target for fields $x$ and $y$. [Section 3 of the reconstruction guide](joc-rebuilder-math.md) compares this with the printed formula.
+The implementation uses the following frame target for fields $x$ and $y$. [Section 3 of the reconstruction guide](../module/joc_rebuilder/docs/joc-rebuilder-math.md) compares this with the printed formula.
 
 $$
 G_{\mathrm{clip}}=
@@ -189,7 +189,7 @@ $$
 \end{aligned}
 $$
 
-Thus $p(b)=k$ if and only if $b\in\mathcal B_k$. [Section 6.4 of the reconstruction guide](joc-rebuilder-math.md) lists all eight mappings and gives the corresponding frequency intervals.
+Thus $p(b)=k$ if and only if $b\in\mathcal B_k$. [Section 6.4 of the reconstruction guide](../module/joc_rebuilder/docs/joc-rebuilder-math.md) lists all eight mappings and gives the corresponding frequency intervals.
 
 ### 3.2 One-data-point interpolation
 
@@ -261,7 +261,7 @@ X_{c,b,t}=
 \right).
 $$
 
-[Section 4 of the reconstruction guide](joc-rebuilder-math.md) gives the element formulas for windowing, folding, modulation and subband reordering. This overview defines $X$ on the undelayed input. A negative $t-10$ refers to a slot in the preceding frame. In the implementation L, R, C and the optional pair are delayed by 640 samples before analysis. Section 5.1 of the guide proves the equivalence.
+[Section 4 of the reconstruction guide](../module/joc_rebuilder/docs/joc-rebuilder-math.md) gives the element formulas for windowing, folding, modulation and subband reordering. This overview defines $X$ on the undelayed input. A negative $t-10$ refers to a slot in the preceding frame. In the implementation L, R, C and the optional pair are delayed by 640 samples before analysis. Section 5.1 of the guide proves the equivalence.
 
 ## 5. QMF-domain processing of core channels
 
@@ -771,7 +771,7 @@ B\left\lfloor
 \right\rfloor.
 $$
 
-For frame-aligned updates, `align32(1473)=1472`. The default metadata offset covers a 256-sample initial offset when present in the decoded PCM and 1217 samples of reconstruction delay. See [section 11.2 of the reconstruction guide](joc-rebuilder-math.md).
+For frame-aligned updates, `align32(1473)=1472`. The default metadata offset covers a 256-sample initial offset when present in the decoded PCM and 1217 samples of reconstruction delay. See [section 11.2 of the reconstruction guide](../module/joc_rebuilder/docs/joc-rebuilder-math.md).
 
 For ramp duration $D$, the number of blocks is
 

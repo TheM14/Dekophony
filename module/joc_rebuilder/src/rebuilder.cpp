@@ -6,8 +6,8 @@
 
 #include "eac3_reader.h"
 #include "foundation/stages.h"
-#include "joc_rebuilder/bitstream/joc_parser.h"
-#include "joc_rebuilder/objects16.h"
+#include "bitstream/joc_parser.h"
+#include "objects16.h"
 
 namespace joc::rebuild {
 namespace {

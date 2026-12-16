@@ -139,7 +139,7 @@ PLIIx（同侧和对侧）或 Standard（Lo/Ro，仅同侧）下混。校准参�
 
 ## 库集成
 
-C++20 可单独构建 [E-AC-3 Decoder](module/eac3_decoder/README.md) 和 [JOC Rebuilder](src/joc_rebuilder/README.md)。前者目前封装 FFmpeg 命令行，后者通过内存接收基础 PCM，输出[对象音频帧](docs/object-audio.md)。[重建数学](docs/joc-rebuilder-math.md)给出帧和子带定义、逐项公式、频带分配表和从输入到输出的算例。
+C++20 可单独构建 [E-AC-3 Decoder](module/eac3_decoder/README.md) 和 [JOC Rebuilder](module/joc_rebuilder/README.md)。前者目前封装 FFmpeg 命令行，后者通过内存接收基础 PCM，输出[对象音频帧](docs/object-audio.md)。[重建数学](module/joc_rebuilder/docs/joc-rebuilder-math.md)给出帧和子带定义、逐项公式、频带分配表和从输入到输出的算例。
 
 独立的 [Rosella Binaural Renderer](src/rosella_binaural_renderer/README.md) 通过[双耳渲染接口](docs/rosella-binaural.md)接收对象帧，输出左右耳交错 PCM。详见[双耳数学模型](docs/rosella-binaural-math.md)。
 
@@ -211,9 +211,9 @@ ISF 压缩基系数与布局描述以查表方式提供：表数据写在生成�
 当前实现将 8 位字段拆成 3 位的 `x` 与 5 位的 `y`，计算帧目标 `g = 2^(x−4)·(1 + y/32)`，范围为 0.0625 至 15.75。
 复位后第一帧直接使用目标，此后每帧前 256 点从上一帧目标线性过渡。每个载体和 LFE 都在输入端逐点乘以这个增益。
 载体随后进入延迟与 QMF 处理，LFE 直接延迟 1217 点。正常输出在合成或延迟后钳位，再乘用户增益。
-时变增益不能移到合成后统一相乘。与规范印刷式的差异及数值示例见[重建数学第 3、9 节](docs/joc-rebuilder-math.md)。
+时变增益不能移到合成后统一相乘。与规范印刷式的差异及数值示例见[重建数学第 3、9 节](module/joc_rebuilder/docs/joc-rebuilder-math.md)。
 
-`object_delay_samples` 默认 **1473**，用于 OAMD 事件对齐。基础 PCM 保留一个音频块的起始偏移时，这一数值涵盖 256 点核心偏移与 1217 点重建延迟。测量条件见[重建数学第 11.2 节](docs/joc-rebuilder-math.md)。
+`object_delay_samples` 默认 **1473**，用于 OAMD 事件对齐。基础 PCM 保留一个音频块的起始偏移时，这一数值涵盖 256 点核心偏移与 1217 点重建延迟。测量条件见[重建数学第 11.2 节](module/joc_rebuilder/docs/joc-rebuilder-math.md)。
 
 ### `joc_dmx_config_idx` 0..4
 
@@ -262,7 +262,7 @@ OAMD 与 JOC 载荷 groupid 相同且 ID14 能完整解析的优先，其次只�
 首个有效帧之前缺少 JOC EMDF 时，槽 0..7 依次承载 LFE、L、R、C、Ls、Rs 和额外两路，
 各自延迟 1217 点，空槽补零。已开始重建后缺帧则沿用上一帧末矩阵处理新声音。
 整条输入都缺少有效 JOC 时无法确定布局。载荷内部截断单独计入 `truncated_joc_frames`。
-时序、增益和错误恢复见[重建数学](docs/joc-rebuilder-math.md)。
+时序、增益和错误恢复见[重建数学](module/joc_rebuilder/docs/joc-rebuilder-math.md)。
 
 ## 许可
 

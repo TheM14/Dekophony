@@ -1,4 +1,4 @@
-#include "joc_rebuilder/objects16.h"
+#include "objects16.h"
 
 #include <cstdint>
 #include <cstdio>

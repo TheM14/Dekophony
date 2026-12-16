@@ -79,7 +79,7 @@ set(JOC_BUILD_SHARED_KERNEL ON)
 add_subdirectory(module/eac3_decoder)
 add_subdirectory(module/emdf)
 add_subdirectory(module/oamd)
-add_subdirectory(src/joc_rebuilder)
+add_subdirectory(module/joc_rebuilder)
 add_subdirectory(src/multichannel_pcm)
 add_subdirectory(src/speaker)
 add_subdirectory(src/rosella_binaural_renderer)
@@ -130,6 +130,7 @@ target_include_directories(joc_core
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
+target_include_directories(joc_core PRIVATE module/joc_rebuilder/include)
 target_compile_definitions(joc_core PRIVATE JOC_BUILD_DLL)
 target_link_libraries(joc_core PRIVATE Threads::Threads eac3_decoder emdf_parser oamd_parser multichannel_pcm
     rosella_binaural_renderer atmos_master_exporter)
@@ -142,7 +143,7 @@ set_target_properties(joc_core PROPERTIES
 
 # File reports use these utilities independently of the chosen renderer.
 foreach(target IN ITEMS joc_core_impl joc_core)
-    target_include_directories(${target} PRIVATE module/eac3_decoder/src)
+    target_include_directories(${target} PRIVATE module/eac3_decoder/src module/joc_rebuilder/src)
     joc_use_utf8_paths(${target})
     joc_use_shared_object(${target} joc_mini_json src/foundation/mini_json.cpp)
     joc_use_shared_object(${target} joc_sha256 src/foundation/sha256.cpp)
@@ -180,6 +181,7 @@ if(JOC_BUILD_TESTS)
     target_link_libraries(joc_tests PRIVATE joc_core_impl joc_rebuilder speaker_renderer joc_core)
     target_include_directories(joc_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
         module/eac3_decoder/src
+        module/joc_rebuilder/src
         module/emdf/include module/oamd/include)
     add_test(NAME core COMMAND joc_tests)
     # The public headers must stay valid C and C++: these targets exist to prove it.

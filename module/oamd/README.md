@@ -28,4 +28,4 @@ joc::Status read_scene(const std::uint8_t* payload, std::size_t size,
 }
 ```
 
-旧入口 `parse_id11` 只接受能放入 16 槽、单位置块视图的载荷。只需要节目布局或 Trim 时，可调用 `parse_id11_bed_assignments` 或 `parse_trim`。ID11 内部时间、坐标和属性换算见[对象重建数学第 11 节](../../docs/joc-rebuilder-math.md)，解析样例见[接口说明](docs/oamd-parser.md)与[独立测试](tests/test_oamd_metadata.cpp)。
+旧入口 `parse_id11` 只接受能放入 16 槽、单位置块视图的载荷。只需要节目布局或 Trim 时，可调用 `parse_id11_bed_assignments` 或 `parse_trim`。ID11 内部时间、坐标和属性换算见[对象重建数学第 11 节](../joc_rebuilder/docs/joc-rebuilder-math.md)，解析样例见[接口说明](docs/oamd-parser.md)与[独立测试](tests/test_oamd_metadata.cpp)。

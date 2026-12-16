@@ -2,7 +2,7 @@
 
 [Rosella 双耳渲染数学模型](rosella-binaural-math.md)
 
-对象重建的详细推导和异常状态见[独立数学说明](joc-rebuilder-math.md)。本页第 7、8 节取用户增益为 0 dB。
+对象重建的详细推导和异常状态见[独立数学说明](../module/joc_rebuilder/docs/joc-rebuilder-math.md)。本页第 7、8 节取用户增益为 0 dB。
 
 [English](math.en.md) · [返回 README](../README.md)
 
@@ -146,7 +146,7 @@ $$
 
 ### 2.4 JOC clipgain
 
-当前实现将字段拆成 $x$ 和 $y$，按下式计算帧目标。与规范印刷式的差异见[重建数学第 3 节](joc-rebuilder-math.md)。
+当前实现将字段拆成 $x$ 和 $y$，按下式计算帧目标。与规范印刷式的差异见[重建数学第 3 节](../module/joc_rebuilder/docs/joc-rebuilder-math.md)。
 
 $$
 G_{\mathrm{clip}}=
@@ -187,7 +187,7 @@ $$
 \end{aligned}
 $$
 
-其中 $p(b)=k$ 当且仅当 $b\in\mathcal B_k$。[重建数学第 6.4 节](joc-rebuilder-math.md)列出了全部 8 种映射与频率区间的计算方法。
+其中 $p(b)=k$ 当且仅当 $b\in\mathcal B_k$。[重建数学第 6.4 节](../module/joc_rebuilder/docs/joc-rebuilder-math.md)列出了全部 8 种映射与频率区间的计算方法。
 
 ### 3.2 单数据点插值
 
@@ -256,7 +256,7 @@ X_{c,b,t}=
 \right).
 $$
 
-[重建数学第 4 节](joc-rebuilder-math.md)给出了窗乘、折叠、调制与子带重排的逐项公式。本概览的 $X$ 统一按未额外延迟的输入定义，$t-10$ 跨帧时引用上一帧。实际计算把 L、R、C 和附加声道提前在时域延迟 640 点，等价性见该文第 5.1 节。
+[重建数学第 4 节](../module/joc_rebuilder/docs/joc-rebuilder-math.md)给出了窗乘、折叠、调制与子带重排的逐项公式。本概览的 $X$ 统一按未额外延迟的输入定义，$t-10$ 跨帧时引用上一帧。实际计算把 L、R、C 和附加声道提前在时域延迟 640 点，等价性见该文第 5.1 节。
 
 ## 5. 核心声道的 QMF 域处理
 
@@ -736,7 +736,7 @@ B\left\lfloor
 \right\rfloor.
 $$
 
-因此，对 frame-aligned 更新有 `align32(1473)=1472`。1473 是默认元数据补偿，1472 是当前 32 点控制网格中的有效边界。基础 PCM 保留 256 点起始偏移时，波形偏移为 256 加上重建器的 1217 点，详见[重建数学第 11.2 节](joc-rebuilder-math.md)。
+因此，对 frame-aligned 更新有 `align32(1473)=1472`。1473 是默认元数据补偿，1472 是当前 32 点控制网格中的有效边界。基础 PCM 保留 256 点起始偏移时，波形偏移为 256 加上重建器的 1217 点，详见[重建数学第 11.2 节](../module/joc_rebuilder/docs/joc-rebuilder-math.md)。
 
 给定 ramp duration $D$，block 数为
 

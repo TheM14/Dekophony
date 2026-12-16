@@ -7,49 +7,49 @@ endif()
 include(../../cmake/JocNative.cmake)
 find_package(Threads REQUIRED)
 if(NOT TARGET emdf_parser)
-    add_subdirectory(../../module/emdf emdf)
+    add_subdirectory(../emdf emdf)
 endif()
 if(NOT TARGET oamd_parser)
-    add_subdirectory(../../module/oamd oamd)
+    add_subdirectory(../oamd oamd)
 endif()
 
 # These objects are the same for static users and for the legacy C ABI.
 add_library(joc_rebuilder_objects OBJECT
-    rebuilder.cpp
-    metadata.cpp
-    objects16.cpp
-    bitstream/bed_layout.cpp
-    bitstream/joc_container.cpp
-    bitstream/joc_parser.cpp
+    src/rebuilder.cpp
+    src/metadata.cpp
+    src/objects16.cpp
+    src/bitstream/bed_layout.cpp
+    src/bitstream/joc_container.cpp
+    src/bitstream/joc_parser.cpp
 )
-joc_component(joc_rebuilder_objects)
-target_include_directories(joc_rebuilder_objects PRIVATE ../../module/eac3_decoder/src)
+joc_module(joc_rebuilder_objects)
+target_include_directories(joc_rebuilder_objects PRIVATE ../eac3_decoder/src)
 target_link_libraries(joc_rebuilder_objects PRIVATE emdf_parser oamd_parser)
 target_compile_definitions(joc_rebuilder_objects PRIVATE EJOC_STATIC)
 
 # Only the kernel needs two compilations. The original shared ABI exports
 # ejoc_renderer_* while the standalone archive uses plain functions.
 if(MSVC)
-    set_source_files_properties(eac3joc_core.cpp PROPERTIES COMPILE_OPTIONS "/wd4324")
+    set_source_files_properties(src/eac3joc_core.cpp PROPERTIES COMPILE_OPTIONS "/wd4324")
 endif()
-add_library(joc_rebuilder STATIC eac3joc_core.cpp
+add_library(joc_rebuilder STATIC src/eac3joc_core.cpp
     $<TARGET_OBJECTS:joc_rebuilder_objects>
     $<TARGET_OBJECTS:emdf_parser_objects>
     $<TARGET_OBJECTS:oamd_parser_objects>
 )
-joc_component(joc_rebuilder)
+joc_module(joc_rebuilder)
 joc_use_eac3_reader(joc_rebuilder)
 target_compile_definitions(joc_rebuilder PRIVATE EJOC_STATIC)
 target_link_libraries(joc_rebuilder PUBLIC Threads::Threads)
 
 if(JOC_BUILD_SHARED_KERNEL)
-    add_library(joc_rebuilder_kernel OBJECT eac3joc_core.cpp)
-    joc_component(joc_rebuilder_kernel)
+    add_library(joc_rebuilder_kernel OBJECT src/eac3joc_core.cpp)
+    joc_module(joc_rebuilder_kernel)
     target_link_libraries(joc_rebuilder_kernel PRIVATE Threads::Threads)
 endif()
 
 if(JOC_BUILD_TESTS)
-    add_executable(joc_rebuilder_tests ../../tests/test_rebuilder.cpp)
+    add_executable(joc_rebuilder_tests tests/test_rebuilder.cpp)
     joc_native_settings(joc_rebuilder_tests)
     target_link_libraries(joc_rebuilder_tests PRIVATE joc_rebuilder)
     add_test(NAME rebuilder COMMAND joc_rebuilder_tests)

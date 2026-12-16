@@ -1,6 +1,6 @@
 # EMDF Parser
 
-`emdf_parser` 从一段内存中定位 EMDF 容器，解析目录并提取载荷。它保留每个载荷的 ID、起始位、字节数、采样偏移和可选组号。解析器不解释载荷内容。将 ID11 和 ID14 配对、检查嵌套和处理多个候选容器的规则由 [JOC Rebuilder](../../src/joc_rebuilder/bitstream/joc_container.cpp) 维护。
+`emdf_parser` 从一段内存中定位 EMDF 容器，解析目录并提取载荷。它保留每个载荷的 ID、起始位、字节数、采样偏移和可选组号。解析器不解释载荷内容。将 ID11 和 ID14 配对、检查嵌套和处理多个候选容器的规则由 [JOC Rebuilder](../joc_rebuilder/src/bitstream/joc_container.cpp) 维护。
 
 ## 独立构建
 
