@@ -1,4 +1,5 @@
 #include "joc/eac3_decoder.h"
+#include "joc/eac3_file_input.h"
 
 #include <algorithm>
 #include <cmath>
@@ -14,6 +15,16 @@ int main(int argc, char** argv) {
     bool eof = false;
     if (argc == 2) {
         // The optional CTest fixture encodes a 5.1 sine with energy only in FL.
+        joc::decoder::ElementaryFile input(argv[1], nullptr, nullptr);
+        CHECK(!input.needs_demux() && input.prepare().ok());
+        CHECK(joc::decoder::count_audio_frames(input.path()) == 4);
+        joc::decoder::SyncframeFile syncframes(input.path());
+        joc::eac3::Frame frame;
+        for (unsigned f = 0; f < 4; ++f) {
+            CHECK(syncframes.next(frame) && frame.audio_frame_index == f);
+        }
+        CHECK(!syncframes.next(frame) && syncframes.status().ok());
+
         auto decoder = joc::decoder::make_default_decoder();
         CHECK(decoder->check().ok());
         CHECK(decoder->open({argv[1], CoreLayout::Surround51, 4}).ok());

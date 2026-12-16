@@ -143,7 +143,7 @@ set_target_properties(joc_core PROPERTIES
 
 # File reports use these utilities independently of the chosen renderer.
 foreach(target IN ITEMS joc_core_impl joc_core)
-    target_include_directories(${target} PRIVATE module/eac3_decoder/src module/joc_rebuilder/src)
+    target_include_directories(${target} PRIVATE module/joc_rebuilder/src)
     joc_use_utf8_paths(${target})
     joc_use_shared_object(${target} joc_mini_json core/foundation/mini_json.cpp)
     joc_use_shared_object(${target} joc_sha256 core/foundation/sha256.cpp)
@@ -151,7 +151,7 @@ endforeach()
 
 add_executable(joc_cli core/cli/joc_cli.cpp)
 target_link_libraries(joc_cli PRIVATE joc_core_impl joc_rebuilder speaker_renderer joc_core)
-target_include_directories(joc_cli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core" module/eac3_decoder/src)
+target_include_directories(joc_cli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
 
 # The install tree keeps the CLI in bin/ with the shared library next to it in
 # lib/, while the packaged archive puts the CLI at its root with the same lib/
