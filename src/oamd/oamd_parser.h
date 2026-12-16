@@ -125,7 +125,7 @@ inline std::vector<std::uint32_t> non_lfe_oamd_indices(const FrameState& frame) 
     return indices;
 }
 
-// Adapter for the existing speaker and binaural entry points.
+// Populate the legacy slot view while retaining the full scene.
 OamdUpdate make_update(FrameState state);
 
 // q_of(k, n) = min(32767, floor(32768 k / n + 0.5)), the reference's quantiser.

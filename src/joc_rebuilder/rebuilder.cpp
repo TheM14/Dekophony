@@ -46,11 +46,11 @@ struct Group {
         bool present = false, extra = false;
         emdf::Container container;
         Status status = joc::find_joc_emdf(frame.data, frame.size, &container, &present, &extra);
-        if (!status.ok() || !present || !container.find(joc::kIdJoc)) { return status; }
+        if (!status.ok() || !present) { return status; }
         if (extra) { ++stats.extra_container_frames; }
 
         params = std::make_unique<joc_frame_params>();
-        status = joc::parse_eac3_frame(frame.data, frame.size, params.get(), &container, nullptr);
+        status = joc::parse_joc_container(frame.data, frame.size, container, params.get(), nullptr);
         if (!status.ok()) { return status; }
         scene.reset();
         assignments.clear();

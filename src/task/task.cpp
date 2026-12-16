@@ -29,15 +29,12 @@
 #include "joc/atmos_master_exporter.h"
 #include "eac3_decoder/eac3_reader.h"
 #include "eac3_decoder/file_input.h"
-#include "emdf/emdf_parser.h"
 #include "foundation/mini_json.h"
 #include "foundation/sha256.h"
 #include "joc/rosella_binaural.h"
 #include "io/wav_writer.h"
-#include "joc_rebuilder/bitstream/joc_parser.h"
-#include "joc_rebuilder/bitstream/bed_layout.h"
+#include "joc_rebuilder/metadata.h"
 #include "joc/rebuilder.h"
-#include "oamd/oamd_parser.h"
 #include "joc/speaker_renderer.h"
 #include "telemetry/event_bus.h"
 
@@ -169,27 +166,7 @@ std::optional<audio::ProgramTrim> probe_atmos_trim(const std::string& path, std:
     decoder::SyncframeFile input(path);
     eac3::Frame frame;
     while (input.next(frame) && frame.audio_frame_index < max_frames) {
-        bool has_joc = false;
-        ::joc::emdf::Container container;
-        if (!joc::find_joc_emdf(frame.data, frame.size, &container, &has_joc).ok() ||
-            !has_joc) {
-            continue;
-        }
-        const ::joc::emdf::Payload* payload = container.find(joc::kIdOamd);
-        if (payload == nullptr) {
-            continue;
-        }
-        std::vector<std::uint8_t> bytes;
-        if (!::joc::emdf::extract_payload_bytes(frame.data, frame.size, *payload, &bytes)
-                 .ok()) {
-            continue;
-        }
-        oamd::OamdUpdate update;
-        if (!oamd::parse_id11_state(bytes.data(), bytes.size(), &update).ok() ||
-            !update.has_trim) {
-            continue;
-        }
-        return update.trim;
+        if (auto trim = rebuild::probe_trim({frame.data, frame.size})) { return trim; }
     }
     return std::nullopt;
 }
@@ -416,59 +393,27 @@ Status report_metadata(const Settings& cfg, telemetry::EventBus* bus, const std:
     eac3::Frame frame;
     while (input.next(frame) && frame.audio_frame_index < total_frames) {
         frames = frame.audio_frame_index + 1;
-        bool present = false;
-        ::joc::emdf::Container container;
-        const Status found = joc::find_joc_emdf(frame.data, frame.size, &container, &present);
-        if (!found.ok()) {
-            return Status::fail(found.code(), found.stage(), found.message());
-        }
-        if (!present || container.find(joc::kIdJoc) == nullptr) {
-            continue;
-        }
-        joc_frame_params params{};
-        const Status parsed = ::joc::joc::parse_eac3_frame(frame.data, frame.size, &params,
-                                                          &container, nullptr);
-        if (!parsed.ok()) {
-            return Status::fail(parsed.code(), parsed.stage(),
-                                "frame " + std::to_string(frame.audio_frame_index) + ": " + parsed.message());
-        }
-        std::uint32_t oamd_objects = 0;
-        std::uint32_t oamd_updates = 0;
-        if (const ::joc::emdf::Payload* payload = container.find(joc::kIdOamd)) {
-            std::vector<std::uint8_t> bytes;
-            const Status extracted =
-                ::joc::emdf::extract_payload_bytes(frame.data, frame.size, *payload, &bytes);
-            if (!extracted.ok()) {
-                return Status::fail(extracted.code(), extracted.stage(), extracted.message());
-            }
-            ::joc::oamd::OamdUpdate update;
-            const Status oamd = ::joc::oamd::parse_id11(bytes.data(), bytes.size(), &update);
-            if (!oamd.ok()) {
-                return Status::fail(oamd.code(), oamd.stage(),
-                                    "frame " + std::to_string(frame.audio_frame_index) + ": " + oamd.message());
-            }
-            ++oamd_payloads;
-            oamd_updates = update.object_count;
-            oamd_objects = update.object_count;
-        }
-        objects_total += params.n_objects;
-        objects_min = std::min(objects_min, static_cast<std::uint32_t>(params.n_objects));
-        objects_max = std::max(objects_max, static_cast<std::uint32_t>(params.n_objects));
+        std::optional<rebuild::MetadataSummary> summary;
+        const auto status = rebuild::inspect_metadata({frame.data, frame.size}, frame.audio_frame_index, summary);
+        if (!status.ok()) { return status; }
+        if (!summary) { continue; }
+        ++oamd_payloads;
+        objects_total += summary->object_count;
+        objects_min = std::min(objects_min, summary->object_count);
+        objects_max = std::max(objects_max, summary->object_count);
         if (oamd_payloads == 1u) {
-            clipgain_min = params.clipgain;
-            clipgain_max = params.clipgain;
+            clipgain_min = clipgain_max = summary->clipgain;
         } else {
-            clipgain_min = std::min(clipgain_min, params.clipgain);
-            clipgain_max = std::max(clipgain_max, params.clipgain);
+            clipgain_min = std::min(clipgain_min, summary->clipgain);
+            clipgain_max = std::max(clipgain_max, summary->clipgain);
         }
         if (cfg.print_metadata >= 2u) {
             rows.push_back(fmt("frame %6llu: bytes=%5u containers=%u objects=%u clipgain=%.9g "
                                "oamd=%s(%u updates)",
                                static_cast<unsigned long long>(frame.audio_frame_index),
-                               static_cast<unsigned>(frame.size),
-                               static_cast<unsigned>(container.payload_count),
-                               static_cast<unsigned>(params.n_objects), params.clipgain,
-                               oamd_objects != 0u ? "yes" : "no", oamd_updates));
+                               static_cast<unsigned>(frame.size), summary->payload_count,
+                               summary->object_count, summary->clipgain,
+                               summary->oamd_object_count ? "yes" : "no", summary->oamd_object_count));
         }
     }
     if (!input.status().ok()) { return input.status(); }
@@ -1280,13 +1225,11 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
 
         auto& audio = frame.audio;
         if (audio.metadata && !bed_positions_ready) {
-            const auto bed = joc::scene_bed_layout(audio.metadata->program);
-            if (bed.present) {
+            if (const auto bed = rebuild::describe_bed(audio.metadata->program)) {
                 bed_positions_ready = true;
                 bus.emit(JOC_EV_RENDERER_INITIALIZED, JOC_STAGE_RENDER, JOC_LOG_INFO,
                          fmt("bed layout: %s (%u bed channels)",
-                             *bed.name ? bed.name : "custom",
-                             static_cast<unsigned>(bed.channels.size())));
+                             bed->name, bed->channels));
             }
         }
 

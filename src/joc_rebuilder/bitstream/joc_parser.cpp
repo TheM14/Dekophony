@@ -483,7 +483,13 @@ Status parse_eac3_frame(const std::uint8_t* frame, std::size_t frame_size, joc_f
     if (container != nullptr) {
         *container = local;
     }
-    const emdf::Payload* payload = local.find(kIdJoc);
+    return parse_joc_container(frame, frame_size, local, out, symbols);
+}
+
+Status parse_joc_container(const std::uint8_t* frame, std::size_t frame_size,
+                           const emdf::Container& container, joc_frame_params* out,
+                           FrameSymbols* symbols) {
+    const emdf::Payload* payload = container.find(kIdJoc);
     if (payload == nullptr) {
         return Status::fail(JOC_ERR_EMDF_TRANSPORT, stage::kEmdf,
                             "EMDF container has no ID14 (JOC) payload");

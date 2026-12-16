@@ -38,6 +38,11 @@ Status parse_id14(const std::uint8_t* payload, std::size_t payload_size, joc_fra
 Status parse_eac3_frame(const std::uint8_t* frame, std::size_t frame_size, joc_frame_params* out,
                         emdf::Container* container, FrameSymbols* symbols);
 
+// Parse ID14 from a container already selected for this syncframe.
+Status parse_joc_container(const std::uint8_t* frame, std::size_t frame_size,
+                           const emdf::Container& container, joc_frame_params* out,
+                           FrameSymbols* symbols);
+
 Status check_id14_padding(const std::uint8_t* payload, std::size_t payload_size,
                           std::uint32_t* out_trailing_bits);
 
