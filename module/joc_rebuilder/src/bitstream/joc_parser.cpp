@@ -229,12 +229,8 @@ void tail_info(joc_frame_params* out, const bits::BitReader& reader, const std::
     }
 }
 
-// A payload that runs out of bits after the joc_header is a damaged but
-// identifiable JOC frame: the header, clipgain, sequence counter and object
-// parameters are intact, so the frame keeps its identity and the renderer can
-// hold the previous matrices instead of stopping the stream.  A payload that
-// ends before the header cannot be classified and stays a transport error; a
-// Huffman walk that leaves the tree is a syntax error, never a truncation.
+// The 30 fixed bits identify the frame even if the object parameters or
+// matrix data end early. A Huffman walk outside its tree is a syntax error.
 Status truncated_frame(const bits::BitReader& reader, joc_frame_params* out,
                        const std::uint8_t* payload, std::size_t payload_size) {
     if (reader.error() != JOC_ERR_BITSTREAM_TRUNCATED) {

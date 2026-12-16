@@ -164,9 +164,8 @@ enum {
     JOC_FRAME_STATUS_BAD_OFFSET_TS = 5,      /* offset_ts outside 0..23 or not   */
                                              /* strictly increasing              */
     JOC_FRAME_STATUS_TRAILING_DATA = 6,      /* bytes after joc_data alignment   */
-    /* The ID14 payload ends before its joc_data is complete.  The header,
-     * clipgain, sequence counter and object parameters are intact, so the frame
-     * stays classified and is concealed by holding the previous matrices. */
+    /* The 30 fixed bits are present, but the object parameters or matrix
+     * data are incomplete. The frame cannot supply a new matrix. */
     JOC_FRAME_STATUS_TRUNCATED = 7
 };
 
@@ -192,11 +191,10 @@ typedef struct joc_frame_params {
     joc_object_params objects[JOC_MAX_OBJECTS];
 } joc_frame_params;
 
-/* Parse an EMDF ID14 (JOC) payload.  A payload that ends inside joc_data is a
- * damaged frame rather than a transport error: the call succeeds, the header and
- * object parameters are filled in, and out_params->status is
- * JOC_FRAME_STATUS_TRUNCATED.  A payload too short for the 12-bit joc_header is
- * unclassifiable and stays JOC_ERR_BITSTREAM_TRUNCATED. */
+/* Parse an EMDF ID14 (JOC) payload. The 12-bit joc_header, 8-bit clipgain
+ * and 10-bit sequence count must fit, or the call returns
+ * JOC_ERR_BITSTREAM_TRUNCATED. A later short read can return JOC_OK with
+ * JOC_FRAME_STATUS_TRUNCATED. Check status before using object data. */
 JOC_API joc_error JOC_CALL joc_parse_id14(const uint8_t* payload, size_t payload_size,
                                           joc_frame_params* out_params);
 
