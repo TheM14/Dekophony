@@ -501,7 +501,7 @@ Status read_metadata(std::ifstream& input, rebuild::Rebuilder& rebuilder) {
 // the failure of the lowest frame index wins, ties broken by stage order.
 // ---------------------------------------------------------------------------
 
-// Frames in flight in the bitstream ring.  The DSP does not consume at a
+// Rebuilt object frames in flight.  The DSP does not consume at a
 // constant rate: the Rosella runtime renders in 64-frame chunks, so one frame in
 // 64 costs ~115 ms while the other 63 are nearly free.  A ring smaller than a
 // chunk starves the DSP during the cheap frames -- measured: with 3 slots the
@@ -510,17 +510,17 @@ Status read_metadata(std::ifstream& input, rebuild::Rebuilder& rebuilder) {
 // lets the bitstream stage do its work inside the render burst instead.  This is
 // the only unbounded-looking number here: 64 x 98 KB ~ 6.3 MB, independent of
 // the length of the file.
-constexpr std::size_t kBitstreamRingDepth = 64;
+constexpr std::size_t kObjectRingDepth = 64;
 
 // The output stage is neither bursty nor slow (it is a buffered write per
 // frame), so its ring only has to cover the writer's scheduling latency.
 constexpr std::size_t kOutputRingDepth = 4;
 
-// One frame on its way from the bitstream stage to the DSP.
-struct JocJob {
+// The first queue carries reconstructed object audio and per-frame trace fields.
+struct RebuiltFrame {
     std::uint64_t index = 0;
     audio::ObjectAudioFrame audio;
-    unsigned objects = 0;  // for the per-frame trace event
+    unsigned trace_object_count = 0;  // for the per-frame trace event
     double clipgain = 0.0;
 };
 
@@ -528,8 +528,8 @@ struct JocJob {
 // so the DSP thread can move on while the writer is still on this frame.
 struct OutputJob {
     std::uint64_t index = 0;
-    std::vector<double> dsp;  // interleaved render, the spool payload
-    std::size_t dsp_frames = 0;
+    std::vector<double> rendered_pcm;  // interleaved render, the spool payload
+    std::size_t rendered_frames = 0;  // PCM sample frames, one sample per channel
     audio::ObjectAudioFrame audio;  // master export or --keep-raw
 };
 
@@ -720,9 +720,9 @@ private:
 // destroy a joinable std::thread and terminate.
 class StageJoiner {
 public:
-    StageJoiner(FrameRing<JocJob>* joc_ring, FrameRing<OutputJob>* output_ring, StopFlag* stop,
+    StageJoiner(FrameRing<RebuiltFrame>* object_ring, FrameRing<OutputJob>* output_ring, StopFlag* stop,
                 std::thread* producer, std::thread* writer)
-        : joc_ring_(joc_ring), output_ring_(output_ring), stop_(stop), producer_(producer),
+        : object_ring_(object_ring), output_ring_(output_ring), stop_(stop), producer_(producer),
           writer_(writer) {}
 
     ~StageJoiner() { shutdown(true); }
@@ -735,10 +735,10 @@ public:
     void shutdown(bool discard) {
         stop_->request();
         if (discard) {
-            joc_ring_->abort();
+            object_ring_->abort();
             output_ring_->abort();
         } else {
-            joc_ring_->close();
+            object_ring_->close();
             output_ring_->close();
         }
         if (producer_->joinable()) {
@@ -750,7 +750,7 @@ public:
     }
 
 private:
-    FrameRing<JocJob>* joc_ring_;
+    FrameRing<RebuiltFrame>* object_ring_;
     FrameRing<OutputJob>* output_ring_;
     StopFlag* stop_;
     std::thread* producer_;
@@ -1075,19 +1075,19 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
     std::uint64_t over_unity_frames = 0;
     std::uint64_t processed = 0;
 
-    FrameRing<JocJob> joc_ring(kBitstreamRingDepth);
+    FrameRing<RebuiltFrame> object_ring(kObjectRingDepth);
     FrameRing<OutputJob> output_ring(kOutputRingDepth);
     StopFlag stop;
     FailureBoard failures;
     WriteProgress write_progress;
     std::thread producer;
     std::thread writer;
-    StageJoiner joiner(&joc_ring, &output_ring, &stop, &producer, &writer);
+    StageJoiner joiner(&object_ring, &output_ring, &stop, &producer, &writer);
     // ---- stage 1: read aligned PCM and metadata, then rebuild objects ---- //
     producer = std::thread([&]() {
         std::uint64_t produced = 0;
         double seconds = 0.0;
-        JocJob job;
+        RebuiltFrame job;
         audio::CorePcmFrame pcm;
         try {
             while (produced < total_frames && !stop.requested()) {
@@ -1105,10 +1105,10 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
                     break;
                 }
                 job.index = job.audio.pts_samples / job.audio.frame_samples;
-                job.objects = rebuilder.stats().last_object_count;
+                job.trace_object_count = rebuilder.stats().last_object_count;
                 job.clipgain = rebuilder.stats().last_clipgain;
                 seconds += std::chrono::duration<double>(Clock::now() - stage_started).count();
-                if (!joc_ring.push(&job)) { break; }
+                if (!object_ring.push(&job)) { break; }
                 ++produced;
             }
         } catch (...) {
@@ -1119,7 +1119,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
                                 std::to_string(produced));
         }
         joc_seconds = seconds;
-        joc_ring.close();
+        object_ring.close();
     });
 
     // ---- stage 3: the output, on its own thread --------------------------- //
@@ -1133,7 +1133,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
                 const auto write_started = Clock::now();
                 Status status = Status::success();
                 if (raw_objects.is_open() && !job.audio.pcm_planar.empty()) {
-                    // 16 objects, interleaved per sample, exactly like the reference
+                    // 16 planes including LFE, interleaved per sample as in the reference
                     // intermediate (frame_count, 1536, 16) float32.
                     interleaved.resize(static_cast<std::size_t>(JOC_OUTPUT_CHANNELS) *
                                        JOC_FRAME_SAMPLES);
@@ -1149,18 +1149,18 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
                 }
                 if (master) {
                     status = exporter.write(job.audio);
-                } else if (speaker_enabled && !job.dsp.empty()) {
-                    interleaved.resize(job.dsp.size());
-                    for (std::size_t index = 0; index < job.dsp.size(); ++index) {
-                        interleaved[index] = static_cast<float>(job.dsp[index]);
+                } else if (speaker_enabled && !job.rendered_pcm.empty()) {
+                    interleaved.resize(job.rendered_pcm.size());
+                    for (std::size_t index = 0; index < job.rendered_pcm.size(); ++index) {
+                        interleaved[index] = static_cast<float>(job.rendered_pcm[index]);
                     }
                     status = spool.write(interleaved.data(), JOC_FRAME_SAMPLES);
-                } else if (binaural_enabled && !job.dsp.empty()) {
-                    interleaved.resize(job.dsp.size());
-                    for (std::size_t index = 0; index < job.dsp.size(); ++index) {
-                        interleaved[index] = static_cast<float>(job.dsp[index]);
+                } else if (binaural_enabled && !job.rendered_pcm.empty()) {
+                    interleaved.resize(job.rendered_pcm.size());
+                    for (std::size_t index = 0; index < job.rendered_pcm.size(); ++index) {
+                        interleaved[index] = static_cast<float>(job.rendered_pcm[index]);
                     }
-                    status = spool.write(interleaved.data(), job.dsp.size() / 2u);
+                    status = spool.write(interleaved.data(), job.rendered_pcm.size() / 2u);
                 }
                 seconds += std::chrono::duration<double>(Clock::now() - write_started).count();
                 if (!status.ok()) {
@@ -1183,12 +1183,12 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
     });
 
     // ---- stage 2: the DSP, on the calling thread -------------------------- //
-    JocJob frame;
+    RebuiltFrame frame;
     OutputJob pending;
     StageFailure pending_failure;
     bool failed = false;
     for (;;) {
-        if (!joc_ring.pop(&frame)) {
+        if (!object_ring.pop(&frame)) {
             // The producer finished the stream -- or failed, which the shutdown
             // below and the failure board decide.
             break;
@@ -1221,7 +1221,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         bus.emit(JOC_EV_JOC_FRAME_STATS, JOC_STAGE_JOC, JOC_LOG_TRACE,
                  fmt("frame %llu objects=%u clipgain=%.6f",
                      static_cast<unsigned long long>(frame.index),
-                     static_cast<unsigned>(frame.objects), frame.clipgain));
+                     static_cast<unsigned>(frame.trace_object_count), frame.clipgain));
 
         auto& audio = frame.audio;
         if (audio.metadata && !bed_positions_ready) {
@@ -1269,8 +1269,8 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         pending.index = frame.index;
         pending.audio.pcm_planar.clear();
         pending.audio.metadata.reset();
-        pending.dsp.clear();
-        pending.dsp_frames = 0;
+        pending.rendered_pcm.clear();
+        pending.rendered_frames = 0;
         if (master) {
             std::swap(pending.audio, audio);
         } else {
@@ -1279,17 +1279,17 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
                 pending.audio.pcm_planar.swap(audio.pcm_planar);
             }
             if (speaker_enabled) {
-                pending.dsp.swap(speaker_output);
-                pending.dsp_frames = audio.frame_samples;
+                pending.rendered_pcm.swap(speaker_output);
+                pending.rendered_frames = audio.frame_samples;
             } else {
-                pending.dsp.swap(stereo);
-                pending.dsp_frames = pending.dsp.size() / 2u;
+                pending.rendered_pcm.swap(stereo);
+                pending.rendered_frames = pending.rendered_pcm.size() / 2u;
             }
         }
         // The spool accounting is known as soon as the frame is rendered, so the
         // progress line reports exactly what the serial loop reported without
         // waiting for the write itself.
-        const std::uint64_t frame_samples = master ? JOC_FRAME_SAMPLES : pending.dsp_frames;
+        const std::uint64_t frame_samples = master ? JOC_FRAME_SAMPLES : pending.rendered_frames;
         write_setup_seconds +=
             std::chrono::duration<double>(Clock::now() - write_started).count();
         if (!output_ring.push(&pending)) {
