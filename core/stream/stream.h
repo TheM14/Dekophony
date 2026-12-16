@@ -9,12 +9,12 @@
 
 #include "dekophony_multichannel_pcm.h"
 #include "dekophony/object_audio_abi.h"
-#include "dekophony/rebuilder.h"
+#include "joc_backend.h"
 #include "foundation/status.h"
 #include "binaural_backend.h"
 #include "dekophony_core.h"
 #include "dekophony_stream.h"
-#include "dekophony/speaker_renderer.h"
+#include "speaker_backend.h"
 
 namespace dekophony::stream {
 
@@ -109,8 +109,8 @@ private:
     Config config_;
     bool sink_failed_ = false;
     Info info_;
-    std::unique_ptr<rebuild::Rebuilder> rebuilder_;
-    audio::CorePcmFrame core_pcm_;
+    std::unique_ptr<joc_backend::Rebuilder> rebuilder_;
+    joc_backend::Output joc_frame_;
     audio::ObjectAudioFrame object_frame_;
     std::uint32_t core_input_channels_ = 0;
     std::vector<float> pending_core_pcm_;
@@ -118,7 +118,7 @@ private:
     std::unique_ptr<dekophony_pcm_source, decltype(&dekophony_multichannel_pcm_destroy)>
         pcm_input_{nullptr, dekophony_multichannel_pcm_destroy};
     std::uint32_t pcm_channels_ = 0;
-    audio::abi::FrameReader pcm_reader_;
+    audio::abi::FrameReader frame_reader_;
     std::vector<float> pending_objects16_;
     std::size_t objects16_read_offset_ = 0;
     std::vector<float> padded_planes_;  // Scratch for short frames and fixed-width output.
@@ -126,7 +126,7 @@ private:
     std::size_t read_offset_ = 0;
     std::uint32_t output_channels_ = 0;
 
-    std::unique_ptr<speaker::Renderer> speaker_;
+    std::unique_ptr<speaker_backend::Renderer> speaker_;
     std::unique_ptr<binaural_backend::Renderer> headphones_;
     binaural_backend::Output stereo_;
     std::vector<double> binaural_pending_;

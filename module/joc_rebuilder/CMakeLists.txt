@@ -27,8 +27,7 @@ dekophony_module(joc_rebuilder_objects)
 target_link_libraries(joc_rebuilder_objects PRIVATE dekophony_eac3_reader emdf_parser oamd_parser)
 target_compile_definitions(joc_rebuilder_objects PRIVATE EJOC_STATIC)
 
-# Only the kernel needs two compilations. The original shared ABI exports
-# ejoc_renderer_* while the standalone archive uses plain functions.
+# Both ABIs use the same compiled reconstruction kernel.
 if(MSVC)
     set_source_files_properties(src/reconstruction_kernel.cpp PROPERTIES COMPILE_OPTIONS "/wd4324")
 endif()
@@ -42,11 +41,9 @@ dekophony_module(joc_rebuilder)
 target_compile_definitions(joc_rebuilder PRIVATE EJOC_STATIC)
 target_link_libraries(joc_rebuilder PUBLIC Threads::Threads)
 
-if(DEKOPHONY_BUILD_SHARED_KERNEL)
-    add_library(joc_rebuilder_kernel OBJECT src/reconstruction_kernel.cpp)
-    dekophony_module(joc_rebuilder_kernel)
-    target_link_libraries(joc_rebuilder_kernel PRIVATE Threads::Threads)
-endif()
+dekophony_shared_module(dekophony_joc joc_rebuilder src/joc_api.cpp)
+target_compile_definitions(dekophony_joc PRIVATE EJOC_STATIC)
+target_link_libraries(dekophony_joc PRIVATE emdf_parser)
 
 if(DEKOPHONY_BUILD_TESTS)
     add_executable(joc_rebuilder_tests tests/test_rebuilder.cpp)

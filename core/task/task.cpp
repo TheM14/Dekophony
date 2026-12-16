@@ -26,8 +26,7 @@
 #include "foundation/sha256.h"
 #include "binaural_backend.h"
 #include "wav_writer.h"
-#include "dekophony/metadata_inspection.h"
-#include "dekophony/rebuilder.h"
+#include "joc_backend.h"
 #include "speaker_backend.h"
 #include "dekophony/speaker_renderer.h"
 #include "event_bus.h"
@@ -152,7 +151,7 @@ std::optional<audio::ProgramTrim> probe_atmos_trim(const std::string& path, std:
     eac3_backend::SyncframeFile input(path);
     eac3_backend::Syncframe frame;
     while (input.next(frame) && frame.audio_frame_index < max_frames) {
-        if (auto trim = rebuild::probe_trim({frame.data, frame.size})) { return trim; }
+        if (auto trim = joc_backend::probe_trim({frame.data, frame.size})) { return trim; }
     }
     return std::nullopt;
 }
@@ -305,8 +304,8 @@ Status report_metadata(const Settings& cfg, telemetry::EventBus* bus, const std:
     eac3_backend::Syncframe frame;
     while (input.next(frame) && frame.audio_frame_index < total_frames) {
         frames = frame.audio_frame_index + 1;
-        std::optional<rebuild::MetadataSummary> summary;
-        const auto status = rebuild::inspect_metadata({frame.data, frame.size}, frame.audio_frame_index, summary);
+        std::optional<dekophony_joc_summary> summary;
+        const auto status = joc_backend::inspect_metadata({frame.data, frame.size}, frame.audio_frame_index, summary);
         if (!status.ok()) { return status; }
         if (!summary) { continue; }
         ++oamd_payloads;
@@ -373,7 +372,7 @@ Status report_metadata(const Settings& cfg, telemetry::EventBus* bus, const std:
 
 // Feed only a bounded byte chunk at a time. The same Rebuilder groups
 // independent and dependent substreams for file tasks and streaming clients.
-Status read_metadata(std::ifstream& input, rebuild::Rebuilder& rebuilder) {
+Status read_metadata(std::ifstream& input, joc_backend::Rebuilder& rebuilder) {
     std::uint8_t chunk[16384];
     while (!rebuilder.ready()) {
         input.read(reinterpret_cast<char*>(chunk), sizeof(chunk));
@@ -431,7 +430,7 @@ constexpr std::size_t kOutputRingDepth = 4;
 // The first queue carries reconstructed object audio and per-frame trace fields.
 struct RebuiltFrame {
     std::uint64_t index = 0;
-    audio::ObjectAudioFrame audio;
+    joc_backend::Output audio;
     unsigned trace_object_count = 0;  // for the per-frame trace event
     double clipgain = 0.0;
 };
@@ -443,7 +442,7 @@ struct OutputJob {
     std::vector<double> rendered_pcm;  // interleaved speaker output
     binaural_backend::Output stereo;   // renderer-owned batch, moved with this job
     std::size_t rendered_frames = 0;  // PCM sample frames, one sample per channel
-    audio::ObjectAudioFrame audio;  // master export or --keep-raw
+    joc_backend::Output audio;  // master export or --keep-raw
 };
 
 // One producer, one consumer, fixed capacity.  Payloads are handed over by
@@ -864,7 +863,7 @@ Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, d
         return Status::success();
     }
 
-    rebuild::Rebuilder rebuilder;
+    joc_backend::Rebuilder rebuilder;
     auto setup = rebuilder.open({cfg.gain_db, cfg.native_threads, cfg.object_delay_samples,
                                  cfg.duration_frames, /*lock_initial_phase=*/true});
     std::ifstream input = fs_utf8::open_input(eac3_path);
@@ -889,7 +888,7 @@ Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, d
     }
     const double t_decode = std::chrono::duration<double>(Clock::now() - decode_started).count();
 
-    std::unique_ptr<speaker::Renderer> speaker_session;
+    std::unique_ptr<speaker_backend::Renderer> speaker_session;
     std::vector<double> speaker_output;
     bool bed_positions_ready = false;
     const bool speaker_enabled = cfg.operation == DEKOPHONY_OP_SPEAKER;
@@ -1013,9 +1012,11 @@ Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, d
                                     "frame " + std::to_string(produced) + ": " + status.message());
                     break;
                 }
-                job.index = job.audio.pts_samples / job.audio.frame_samples;
-                job.trace_object_count = rebuilder.stats().last_object_count;
-                job.clipgain = rebuilder.stats().last_clipgain;
+                const auto& frame = *job.audio.frame();
+                const auto stats = rebuilder.stats();
+                job.index = frame.pts_samples / frame.frame_samples;
+                job.trace_object_count = stats.last_object_count;
+                job.clipgain = stats.last_clipgain;
                 seconds += std::chrono::duration<double>(Clock::now() - stage_started).count();
                 if (!object_ring.push(&job)) { break; }
                 ++produced;
@@ -1041,7 +1042,8 @@ Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, d
             while (output_ring.pop(&job)) {
                 const auto write_started = Clock::now();
                 Status status = Status::success();
-                if (raw_objects.is_open() && !job.audio.pcm_planar.empty()) {
+                if (raw_objects.is_open() && job.audio.frame()) {
+                    const auto* planes = job.audio.frame()->pcm_planar;
                     // 16 planes including LFE, interleaved per sample as in the reference
                     // intermediate (frame_count, 1536, 16) float32.
                     interleaved.resize(static_cast<std::size_t>(DEKOPHONY_OUTPUT_CHANNELS) *
@@ -1049,7 +1051,7 @@ Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, d
                     for (std::size_t sample = 0; sample < DEKOPHONY_FRAME_SAMPLES; ++sample) {
                         for (std::size_t channel = 0; channel < DEKOPHONY_OUTPUT_CHANNELS; ++channel) {
                             interleaved[sample * DEKOPHONY_OUTPUT_CHANNELS + channel] =
-                                job.audio.pcm_planar[channel * DEKOPHONY_FRAME_SAMPLES + sample];
+                                planes[channel * DEKOPHONY_FRAME_SAMPLES + sample];
                         }
                     }
                     raw_objects.write(reinterpret_cast<const char*>(interleaved.data()),
@@ -1057,7 +1059,7 @@ Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, d
                                                                    sizeof(float)));
                 }
                 if (master) {
-                    status = exporter.write(job.audio);
+                    status = exporter.write(*job.audio.frame());
                 } else if (job.rendered_frames) {
                     const auto pcm = speaker_enabled ? std::span<const double>(job.rendered_pcm)
                                                      : job.stereo.samples();
@@ -1128,9 +1130,9 @@ Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, d
                      static_cast<unsigned long long>(frame.index),
                      static_cast<unsigned>(frame.trace_object_count), frame.clipgain));
 
-        auto& audio = frame.audio;
+        const auto& audio = *frame.audio.frame();
         if (audio.metadata && !bed_positions_ready) {
-            if (const auto bed = rebuild::describe_bed(audio.metadata->program)) {
+            if (const auto bed = frame.audio.describe_bed()) {
                 bed_positions_ready = true;
                 bus.emit(DEKOPHONY_EV_RENDERER_INITIALIZED, DEKOPHONY_STAGE_RENDER, DEKOPHONY_LOG_INFO,
                          fmt("bed layout: %s (%u bed channels)",
@@ -1145,14 +1147,14 @@ Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, d
             // Master files carry the original planes and have no rendering stage.
             const auto dsp_started = Clock::now();
             if (speaker_enabled) {
-                const Status stepped = speaker_session->render(audio, speaker_output);
+                const Status stepped = speaker_session->render_frame(audio, speaker_output);
                 if (!stepped.ok()) {
                     failures.record(frame.index, StageRank::kDsp, stepped.code(), "render",
                                     "frame " + std::to_string(frame.index) + ": " + stepped.message());
                     failed = true;
                 }
             } else {
-                const Status submitted = headphones->render(audio.view(), pending.stereo);
+                const Status submitted = headphones->render_frame(audio, pending.stereo);
                 if (!submitted.ok()) {
                     failures.record(frame.index, StageRank::kDsp, submitted.code(), "render",
                                     "frame " + std::to_string(frame.index) + ": " +
@@ -1172,17 +1174,13 @@ Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, d
         // bounded ring is what limits how far ahead that can run.
         const auto write_started = Clock::now();
         pending.index = frame.index;
-        pending.audio.pcm_planar.clear();
-        pending.audio.metadata.reset();
         pending.rendered_pcm.clear();
         pending.rendered_frames = 0;
-        if (master) {
-            std::swap(pending.audio, audio);
-        } else {
-            if (raw_objects.is_open()) {
-                // --keep-raw interleaves objects16 for every operation.
-                pending.audio.pcm_planar.swap(audio.pcm_planar);
-            }
+        if (master || raw_objects.is_open()) {
+            // Transfer both the planes and their nested metadata to the writer.
+            std::swap(pending.audio, frame.audio);
+        }
+        if (!master) {
             if (speaker_enabled) {
                 pending.rendered_pcm.swap(speaker_output);
                 pending.rendered_frames = audio.frame_samples;

@@ -32,3 +32,7 @@ bool rebuild_one(std::span<const std::uint8_t> bytes,
 - [English mathematical notes](docs/joc-rebuilder-math.en.md) cover the signal flow and the frame equations.
 - [接口与连续调用](docs/joc-rebuilder.md)说明如何分块喂入、对齐帧和处理错误。文件前端通过[只读元数据接口](include/dekophony/metadata_inspection.h)获取诊断摘要、节目 Trim 和 Bed 描述，无需先解码 PCM。
 - [独立测试](tests/test_rebuilder.cpp)自行构造输入。自编上游只需提供[相同格式的 PCM](../eac3_decoder/docs/eac3-decoder.md) 和对应码流。自编重建器可直接产生 `ObjectAudioFrame`，在组装层替换本组件。
+
+## 动态库
+
+独立构建还会生成 `dekophony_joc` 动态库。它接收同步帧字节和交错基础 PCM，直接交付[对象帧](../../include/dekophony_object_audio.h)。内含同步帧读取、EMDF、OAMD 与重建内核，可单独加载，无需 FFmpeg、核心库或渲染器。参见 [C 头文件](include/dekophony_joc.h)与[缓冲区示例](docs/joc-rebuilder.md#动态库与输出缓冲区)。

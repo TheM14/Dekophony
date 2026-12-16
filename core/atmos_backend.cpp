@@ -54,11 +54,8 @@ Status Exporter::open(const std::string& path, const atmos::Options& options) {
     return update_stats();
 }
 
-Status Exporter::write(const audio::ObjectAudioFrame& frame) {
-    dekophony_object_frame input{};
-    const auto code = writer_.write(frame.view(), input);
-    if (code != DEKOPHONY_OK) { return Status::fail(code, "output", "invalid master input"); }
-    return result(dekophony_atmos_master_write(master_.get(), &input));
+Status Exporter::write(const dekophony_object_frame& frame) {
+    return result(dekophony_atmos_master_write(master_.get(), &frame));
 }
 
 Status Exporter::finalize() {

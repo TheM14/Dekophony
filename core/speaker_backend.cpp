@@ -11,7 +11,7 @@ Status result(std::int32_t code) {
     return module_status(code, dekophony_equal_power_last_error);
 }
 
-class Session final : public speaker::Renderer {
+class Session final : public Renderer {
 public:
     Status open(const speaker::Options& options) override {
         if (dekophony_equal_power_abi_version() != DEKOPHONY_EQUAL_POWER_ABI_VERSION) {
@@ -45,11 +45,14 @@ public:
         dekophony_object_frame input{};
         const auto code = writer_.write(frame, input);
         if (code != DEKOPHONY_OK) { return Status::fail(code, "render", "invalid object frame"); }
+        return render_frame(input, out);
+    }
+    Status render_frame(const dekophony_object_frame& frame, std::vector<double>& out) override {
         if (!output_channels() || frame.frame_samples > out.max_size() / output_channels()) {
             return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, "render", "invalid speaker output size");
         }
         out.resize(static_cast<std::size_t>(frame.frame_samples) * output_channels());
-        return result(dekophony_equal_power_render(renderer_.get(), &input, out.data(), out.size()));
+        return result(dekophony_equal_power_render(renderer_.get(), &frame, out.data(), out.size()));
     }
 
 private:
@@ -66,7 +69,7 @@ bool supports_layout(std::string_view name) {
     return dekophony_equal_power_layout(std::string(name).c_str(), nullptr) != 0;
 }
 
-Status create(const speaker::Options& options, std::unique_ptr<speaker::Renderer>& session) {
+Status create(const speaker::Options& options, std::unique_ptr<Renderer>& session) {
     auto candidate = std::make_unique<Session>();
     auto status = candidate->open(options);
     if (status.ok()) { session = std::move(candidate); }

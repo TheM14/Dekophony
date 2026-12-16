@@ -6,7 +6,6 @@
 
 #include "foundation/status.h"
 #include "foundation/module_client.h"
-#include "speaker_backend.h"
 
 namespace dekophony::stream {
 
@@ -74,7 +73,7 @@ Status Stream::create(const Config& config) {
     }
 
     if (config_.input == DEKOPHONY_STREAM_IN_EAC3) {
-        rebuilder_ = std::make_unique<rebuild::Rebuilder>();
+        rebuilder_ = std::make_unique<joc_backend::Rebuilder>();
         const auto status = rebuilder_->open({config_.gain_db, config_.native_threads,
                                                config_.object_delay_samples});
         if (!status.ok()) { return status; }
@@ -253,7 +252,7 @@ Status Stream::process_pcm_layout_frames(bool drain_all) {
                                           dekophony_multichannel_pcm_last_error);
         if (!status.ok()) { return status; }
         audio::ObjectAudioFrameView frame;
-        const auto code = pcm_reader_.read(&input, frame);
+        const auto code = frame_reader_.read(&input, frame);
         if (code != DEKOPHONY_OK) { return Status::fail(code, stage::kMultichannelPcm, "invalid PCM frame"); }
         const auto input_samples = frame.frame_samples;
         // Padding belongs to legacy stream output. Never modify the borrowed source.
@@ -327,16 +326,17 @@ Status Stream::process_ready_frames(bool drain_all) {
     const auto values = kFrameSamples * channels;
     while (rebuilder_->ready() && pending_core_pcm_.size() - core_read_offset_ >= values) {
         if (!drain_all && buffered_samples() >= kMaxRenderAheadSamples) { break; }
-        core_pcm_.layout = rebuilder_->layout();
-        core_pcm_.pts_samples = info_.samples_in;
         const float* first = pending_core_pcm_.data() + core_read_offset_;
-        core_pcm_.interleaved.assign(first, first + values);
-        const auto status = rebuilder_->rebuild(core_pcm_, object_frame_);
+        const audio::CorePcmView pcm{rebuilder_->layout(), audio::kSampleRate, info_.samples_in, {first, values}};
+        const auto status = rebuilder_->rebuild_view(pcm, joc_frame_);
         if (!status.ok()) { return status; }
         core_read_offset_ += values;
         compact_core_pcm();
 
-        const auto rendered = render_object_frame(object_frame_.view());
+        audio::ObjectAudioFrameView frame;
+        const auto code = frame_reader_.read(joc_frame_.frame(), frame);
+        if (code != DEKOPHONY_OK) { return Status::fail(code, "joc", "invalid object frame"); }
+        const auto rendered = render_object_frame(frame);
         if (!rendered.ok()) { return rendered; }
         ++info_.frames_in;
         info_.samples_in += kFrameSamples;

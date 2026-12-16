@@ -30,6 +30,7 @@ public:
     Status open(const std::string& model_path, std::uint32_t profile, std::uint32_t filterbank,
                 double tail_seconds, std::string* summary = nullptr);
     Status render(const audio::ObjectAudioFrameView& frame, Output& output);
+    Status render_frame(const dekophony_object_frame& frame, Output& output);
     Status finish(Output& output);
     Status reset();
     binaural::Stats stats() const;

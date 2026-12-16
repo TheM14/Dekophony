@@ -12,7 +12,7 @@ std::vector<Status> validation_errors(const atmos::Options& options);
 class Exporter {
 public:
     Status open(const std::string& path, const atmos::Options& options);
-    Status write(const audio::ObjectAudioFrame& frame);
+    Status write(const dekophony_object_frame& frame);
     Status finalize();
     void abort() { master_.reset(); }
     const atmos::Statistics& stats() const { return stats_; }
@@ -21,7 +21,6 @@ private:
     Status update_stats();
     std::unique_ptr<dekophony_atmos_master, decltype(&dekophony_atmos_master_destroy)>
         master_{nullptr, dekophony_atmos_master_destroy};
-    audio::abi::FrameWriter writer_;
     atmos::Statistics stats_;
 };
 

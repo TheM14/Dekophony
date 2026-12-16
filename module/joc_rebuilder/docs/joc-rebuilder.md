@@ -108,3 +108,28 @@ bool run(const std::string& path, std::uint64_t frames, dekophony::decoder::Deco
 要更换重建器，在前端组装处改用能产生同一 `ObjectAudioFrame` 的实现。当前 JOC 重建器每帧输出 1536 点、15 个对象槽。其他音源可按[对象音频约定](../../../docs/object-audio.md)提供实际对象数。无需在渲染器内识别解码后端。
 
 `rebuild_view` 接受[基础 PCM 只读视图](../../eac3_decoder/docs/eac3-decoder.md#共享的基础-pcm-视图)。调用期间借用输入，与 `rebuild` 共用帧校验、声道映射和重建计算。
+
+## 动态库与输出缓冲区
+
+[动态库头文件](../include/dekophony_joc.h)定义 JOC ABI v1。先比较 `dekophony_joc_abi_version()` 与头文件常量。调用方为每条连续的码流创建一个重建会话，另为每个仍在使用的输出帧创建一个缓冲区。单线程同步消费只需一个缓冲区。
+
+1. 用 `dekophony_joc_create(0.0, 0, 1473, 0, 0, &session)` 创建默认会话。这五个值依次为增益 dB、自动线程数、对象延迟样本数、不限帧数和按帧使用相位标志。兼容旧文件任务时把最后一个标志设为 1。
+2. 用 `dekophony_joc_push_metadata` 按字节顺序输入原始基本流，包含依赖子流。输入结束时调用 `dekophony_joc_finish_metadata`。`dekophony_joc_layout` 返回 0 时布局尚未确定。每当 `dekophony_joc_ready` 为真，重建器就能消费一帧对应的[基础 PCM](../../../include/dekophony_core_pcm.h)。
+3. 先调用 `dekophony_joc_output_create(&buffer)`。下面的函数处理一个就绪帧，`consume` 返回前必须完成同步读取。输入 PCM 可以来自 `dekophony_eac3_read` 或其他符合基础 PCM 契约的上游。
+
+```c
+#include "dekophony_joc.h"
+
+int32_t rebuild_one(dekophony_joc_rebuilder* session, const dekophony_core_pcm_frame* pcm,
+                    dekophony_joc_output* buffer, dekophony_object_frame_callback consume,
+                    void* context) {
+    int32_t code = dekophony_joc_rebuild(session, pcm, buffer);
+    if (code != DEKOPHONY_OK) return code;
+    return consume(context, dekophony_joc_output_frame(buffer));
+}
+```
+
+4. `dekophony_joc_output_frame` 借出帧及其所有嵌套数据。LFE 在第 0 平面，随后是 15 个全频对象槽。异步处理时将缓冲区所有权随任务转交消费者，直到处理完成才可回收。用另一个缓冲区重建下一帧不会改写已交付的帧。同一缓冲区再次参与重建或被销毁时，旧指针失效。
+5. `dekophony_joc_get_stats` 提供会话计数与最后一帧的对象数和 `clipgain`。结束后分别用 `dekophony_joc_output_destroy` 和 `dekophony_joc_destroy` 释放缓冲区及会话。状态码非零时立即在当前线程读取 `dekophony_joc_last_error(&stage)`，保留信息需要自行复制。
+
+`inspect`、`probe_trim` 和 `describe_bed` 用于文件诊断。前两者按同步帧读取摘要或节目 Trim，后者从已重建的输出获取 Bed 名称和声道数。头文件引用 `dekophony_core.h` 中的诊断数据结构，直接调用 JOC 动态库无需链接核心库。兼容入口 `ejoc_renderer_*` 仍由 `dekophony_core` 对外提供。
