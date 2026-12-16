@@ -22,6 +22,8 @@
 | `Payload::sample_offset` | 外层时间偏移，单位为采样，缺省为 0 |
 | `Payload::has_group_id`、`group_id` | 只有声明了组号时才可用它判断载荷之间的关联 |
 
+`bit_offset` 用于从字节中取出载荷，`sample_offset` 用于在波形上定位事件。提取[ID11 场景](../../oamd/docs/oamd-parser.md)时请保留原目录项的 `sample_offset`，提取出的载荷字节本身不含这个外层字段。
+
 例如起始位为 3、载荷位偏移为 59 时，载荷从原始缓冲区第 7 号字节内的第 3 位开始。直接从第 7 号字节复制会多读前 3 位。独立测试逐一检查了 8 种起始对齐。
 
 当前限定版本和密钥编号均为 0。单个容器最多容纳 [16 个载荷](../../../include/joc_core.h)。重复 ID、越界长度或缺少终止符会使解析失败。错误码、阶段和消息由 [`Status`](../../../include/joc/status.h) 提供。ID11 与 ID14 的配对和多个容器候选的选择属于 [JOC Rebuilder](../../joc_rebuilder/README.md)。

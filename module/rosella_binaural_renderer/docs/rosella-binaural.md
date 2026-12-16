@@ -23,7 +23,7 @@
 - `pts_samples` 从零开始，每帧增加上一帧的实际 $N$。输入可分成不同长度，末帧直接给实际长度。`valid()` 检查形状，调用者负责提供有限 PCM 与合法坐标。
 - `metadata` 为空时沿用历史。提供场景时按 `audio::object_indices` 配对声明与平面，跳过 LFE/LFE2。每个对象的块数应等于 `block_count`。全动态列表可直接从第一个全频对象开始。纯 Bed 用 `program.bed_labels` 取固定坐标，多出的声明不产生 PCM。
 - 动态对象更新使用 `qx/qy/qz`、`enable_elevation` 和 `not_active`。省略位置时，默认构造的有效 `ObjectRenderState` 位于正前方。非活跃块保持上一位置。没有场景的节目按原点渲染。对象增益、大小、区域、扬声器 trim 等不在该路径应用，具体见[数学说明第 2 节](rosella-binaural-math.md)。
-- 每个块的事件为 `pts_samples + outer_offset + block_offset_samples`。元素偏移已计入块偏移。首个场景的首块在处理开始前回填到 0。后续事件加 `object_delay_samples` 后对齐到 32 点网格，再应用 `ramp_duration_samples`。上游负责给出对象对齐延迟，Rosella 不再叠加 JOC 专用常数。
+- 有场景时 `outer_offset` 必须非负。每个块的事件为 `pts_samples + outer_offset + block_offset_samples`。元素偏移已计入块偏移。首个场景的首块在处理开始前回填到 0。后续事件加 `object_delay_samples` 后按[公共时间算例](../../../docs/object-audio.md)对齐到最近的 32 点边界，等距取早，再应用 `ramp_duration_samples`。上游负责给出对象对齐延迟，Rosella 不再叠加 JOC 专用常数。
 
 ## 3　创建 Rosella
 
