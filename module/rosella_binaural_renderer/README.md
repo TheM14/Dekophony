@@ -14,6 +14,8 @@ ctest --test-dir build/rosella -C Release --output-on-failure
 
 实际渲染需要自行提供受支持的 48 kHz 模型。配置时追加 `-DDEKOPHONY_TEST_ROSELLA_MODEL:FILEPATH="/path/to/binaural.personalized_headphone"` 可启用双滤波器组的端到端测试。项目不附带听者的个性化文件。
 
+默认构建提供两个目标。`rosella_binaural_renderer` 是原有 C++ 静态库。`dekophony_rosella` 是独立共享库，通过[对象帧 C ABI](../../docs/object-audio-abi.md)接收 PCM 和场景，提供独立的双精度输出缓冲区。只需要共享库时可执行 `cmake --build build/rosella --config Release --target dekophony_rosella`。直接使用共享库的 C 调用示例见[Rosella C 接口](docs/rosella-abi.md)。
+
 ## 最小调用
 
 使用 CMake 的 `add_subdirectory` 加入本目录，链接静态目标 `rosella_binaural_renderer`。下例将一个对象帧渲染到 `output`。完整节目循环调用 `render`，依次收集每次输出，最后只调用一次 `finish`。
