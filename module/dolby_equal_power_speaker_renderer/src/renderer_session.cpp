@@ -63,13 +63,22 @@ Status Renderer::render(const audio::ObjectAudioFrame& frame, std::vector<double
 }
 
 Status Renderer::render_view(const audio::ObjectAudioFrameView& frame, std::vector<double>& output) {
+    return process(frame, &output, {});
+}
+
+Status Renderer::render_into(const audio::ObjectAudioFrameView& frame, std::span<double> output) {
+    return process(frame, nullptr, output);
+}
+
+Status Renderer::process(const audio::ObjectAudioFrameView& frame, std::vector<double>* owned,
+                         std::span<double> output) {
     if (!impl_) {
         return Status::fail(DEKOPHONY_ERR_STATE, stage::kRender, "speaker renderer is not open");
     }
     auto& state = *impl_;
     if (!frame.valid() || frame.pts_samples != state.next_sample ||
         frame.pts_samples > std::numeric_limits<std::uint64_t>::max() - frame.frame_samples ||
-        frame.frame_samples > output.max_size() / output_channels()) {
+        frame.frame_samples > (owned ? owned->max_size() : output.size()) / output_channels()) {
         return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kRender,
                             "invalid speaker frame or discontinuous sample position");
     }
@@ -98,7 +107,10 @@ Status Renderer::render_view(const audio::ObjectAudioFrameView& frame, std::vect
             if (!status.ok()) { return status; }
         }
     }
-    output.resize(static_cast<std::size_t>(frame.frame_samples) * output_channels());
+    if (owned) {
+        owned->resize(static_cast<std::size_t>(frame.frame_samples) * output_channels());
+        output = *owned;
+    }
     const auto status = state.scene_renderer.process_frame(
         frame, offset, state.controls, state.trim ? &*state.trim : nullptr, 0, output.data());
     if (status.ok()) { state.next_sample += frame.frame_samples; }

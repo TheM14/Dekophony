@@ -26,7 +26,11 @@ public:
     Status render(const audio::ObjectAudioFrame& frame, std::vector<double>& output) override;
     Status render_view(const audio::ObjectAudioFrameView& frame, std::vector<double>& output) override;
 
+    Status render_into(const audio::ObjectAudioFrameView& frame, std::span<double> interleaved);
+
 private:
+    Status process(const audio::ObjectAudioFrameView& frame, std::vector<double>* owned,
+                   std::span<double> output);
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

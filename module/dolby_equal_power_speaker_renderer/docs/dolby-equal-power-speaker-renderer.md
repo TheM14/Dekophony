@@ -93,4 +93,10 @@ L/R 为左右，C 为中置，s 为环绕，rs 为后环绕，w 为前宽，tf�
 
 原来直接构造 `dekophony::speaker::Renderer` 的调用方，改为包含 `dekophony/dolby_equal_power_speaker.h` 并构造 `dekophony::dolby_equal_power::Renderer`。CMake 链接目标从 `speaker_renderer` 改为 `dolby_equal_power_speaker_renderer`。原有 `Options`、`Layout` 以及帧处理方法仍按原方式使用。CLI 的布局参数不变。C 接口的链接要求见[应用集成指南](../../../docs/integration.md)。
 
-自定义类可用任意名称实现 `dekophony::speaker::Renderer`。上层通过接口调用 `open`、`layout`、`output_channels`、`render` 和 `reset`。各实现自行选择布局、声像定位和元数据处理方式。`layouts` 与 `find_layout` 属于当前实现的辅助函数，其他实现可用自己的方法查询布局。[上层组装](../../../core/speaker_backend.h)集中处理文件任务和流的实例创建及文件任务的布局校验。接入其他实现时在这里选择具体类型和布局检查方式，并将其 CMake 目标链接到 `dekophony_core`。启用内部测试或开发工具时，`dekophony_core_impl` 也需要链接该目标。主 CLI 通过共享库调用渲染器。导出旧 C 函数的 DLL 还需保留兼容实现。
+自定义类可用任意名称实现 `dekophony::speaker::Renderer`。上层通过接口调用 `open`、`layout`、`output_channels`、`render` 和 `reset`。各实现自行选择布局、声像定位和元数据处理方式。`layouts` 与 `find_layout` 属于当前实现的辅助函数，其他实现可用自己的方法查询布局。[上层组装](../../../core/speaker_backend.cpp)集中处理文件任务和流的实例创建及文件任务的布局校验。接入其他实现时在这里选择具体类型和布局检查方式，并将其 CMake 目标链接到 `dekophony_core`。启用内部测试或开发工具时，`dekophony_core_impl` 也需要链接该目标。主 CLI 通过共享库调用渲染器。核心通过[转发函数](../../../core/api/speaker_legacy.cpp)保留低层 ABI 6，现有 `ejoc_speaker_*` 调用由同一扬声器库执行。
+
+## 共享库 C ABI v1
+
+调用 `dekophony_equal_power_abi_version()` 核对版本。`dekophony_equal_power_layout(name, &channels)` 返回声道数，0 表示不支持。声道名指针在库卸载前有效。调用 `dekophony_equal_power_create(name, offset, trim, &session)` 建立会话，可选偏移和初始 Trim 均可传空。空偏移按帧取值，指向 0 的偏移会显式覆盖帧内值。
+
+为每帧分配或复用至少 `frame_samples × 声道数` 个 double。`dekophony_equal_power_render(session, &frame, pcm, capacity)` 用元素数表示容量，输出按采样交错。输入和输出仅在调用时借用。复用前调用 `dekophony_equal_power_reset`，最后用 `dekophony_equal_power_destroy` 释放。失败时在同一线程下一次状态调用前读取 `dekophony_equal_power_last_error(&stage)`。

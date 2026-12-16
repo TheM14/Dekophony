@@ -53,3 +53,7 @@ int main() {
 - [English mathematical notes](docs/dolby-equal-power-speaker-renderer-math.en.md) cover point panning, trim, downmix and gain ramps.
 - [数学说明](docs/dolby-equal-power-speaker-renderer-math.md)推导从位置到目标矩阵、增益斜坡和逐采样混音的过程。
 - [杜比等功率实现头文件](include/dekophony/dolby_equal_power_speaker.h)与[独立测试](tests/test_speaker_renderer.cpp)给出完整调用方式。[ISF 表测试](tests/test_speaker_isf.cpp)单独检查布局、行列索引与系数。
+
+## 独立共享库
+
+构建目标 `dekophony_equal_power` 提供[纯 C 入口](include/dekophony_equal_power.h)。它借用[完整对象帧](../../docs/object-audio-abi.md)，把双精度 PCM 直接写到调用者提供的内存。静态 C++ 目标仍为 `dolby_equal_power_speaker_renderer`。布局、时钟和属性限制见[接口说明](docs/dolby-equal-power-speaker-renderer.md)。

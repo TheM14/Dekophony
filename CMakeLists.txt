@@ -89,6 +89,7 @@ add_subdirectory(module/atmos_master_exporter)
 
 set(DEKOPHONY_INTERNAL_SOURCES
     core/binaural_backend.cpp
+    core/speaker_backend.cpp
     core/foundation/status.cpp
     core/stream/stream.cpp
     core/task/task.cpp
@@ -103,7 +104,7 @@ if(DEKOPHONY_BUILD_TESTS OR DEKOPHONY_BUILD_DEVTOOLS)
     add_library(dekophony_core_impl STATIC ${DEKOPHONY_INTERNAL_SOURCES})
     target_include_directories(dekophony_core_impl PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
     target_link_libraries(dekophony_core_impl PUBLIC joc_rebuilder eac3_decoder multichannel_pcm
-        dolby_equal_power_speaker_renderer dekophony_rosella atmos_master_exporter Threads::Threads)
+        dekophony_equal_power dekophony_rosella atmos_master_exporter Threads::Threads)
     target_compile_definitions(dekophony_core_impl PUBLIC EJOC_STATIC)
     list(APPEND DEKOPHONY_CORE_TARGETS dekophony_core_impl)
 endif()
@@ -115,8 +116,7 @@ add_library(dekophony_core SHARED
     core/api/dekophony_task_api.cpp
     $<TARGET_OBJECTS:joc_rebuilder_objects>
     $<TARGET_OBJECTS:joc_rebuilder_kernel>
-    $<TARGET_OBJECTS:dolby_equal_power_objects>
-    $<TARGET_OBJECTS:dolby_equal_power_kernel>
+    core/api/speaker_legacy.cpp
     ${DEKOPHONY_INTERNAL_SOURCES}
 )
 target_include_directories(dekophony_core
@@ -124,11 +124,10 @@ target_include_directories(dekophony_core
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core"
 )
 target_include_directories(dekophony_core PRIVATE
-    module/joc_rebuilder/include
-    module/dolby_equal_power_speaker_renderer/include)
+    module/joc_rebuilder/include)
 target_compile_definitions(dekophony_core PRIVATE DEKOPHONY_BUILD_DLL)
 target_link_libraries(dekophony_core PRIVATE Threads::Threads eac3_decoder emdf_parser oamd_parser multichannel_pcm
-    dekophony_rosella atmos_master_exporter)
+    dekophony_equal_power dekophony_rosella atmos_master_exporter)
 set_target_properties(dekophony_core PROPERTIES
     OUTPUT_NAME "dekophony_core"
     CXX_VISIBILITY_PRESET hidden
