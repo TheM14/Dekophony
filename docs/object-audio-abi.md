@@ -46,3 +46,5 @@ int32_t send_frame(dekophony::audio::abi::FrameWriter& writer,
 ```
 
 接收端在回调内声明 `dekophony::audio::ObjectAudioFrameView view`，检查 `reader.read(frame, view)` 的返回值再读取 `view.plane(p)` 和 `view.metadata`。按实例复用适配器可重复使用元数据数组容量。同一实例的下次转换或析构会让先前借用的记录失效。每个并发处理的节目应各用一个实例。
+
+两种内置渲染器都提供 `render_view(view, output)`，与 `render(frame, output)` 进入同一条计算路径。第三方 C++ 实现若只覆盖 `render`，基类会先用 `audio::copy_frame` 建立拥有数据的副本。覆盖 `render_view` 即可避免这次复制。新增虚函数后请重新编译使用这些 C++ 类的程序。跨共享库时只传 C 结构。

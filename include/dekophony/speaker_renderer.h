@@ -43,6 +43,12 @@ public:
     // PTS starts at zero and advances by frame_samples. On success replace
     // output with frame_samples x output_channels() interleaved float64 PCM.
     virtual Status render(const audio::ObjectAudioFrame& frame, std::vector<double>& output) = 0;
+
+    // Existing third-party implementations can continue to override render().
+    // Override this as well to consume borrowed PCM directly.
+    virtual Status render_view(const audio::ObjectAudioFrameView& frame, std::vector<double>& output) {
+        return render(audio::copy_frame(frame), output);
+    }
 };
 
 }  // namespace dekophony::speaker

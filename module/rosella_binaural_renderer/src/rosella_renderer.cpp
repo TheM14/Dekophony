@@ -1206,6 +1206,10 @@ public:
     }
 
     Status render(const audio::ObjectAudioFrame& frame, std::vector<double>& stereo) override {
+        return render_view(frame.view(), stereo);
+    }
+
+    Status render_view(const audio::ObjectAudioFrameView& frame, std::vector<double>& stereo) override {
         stereo.clear();
         if (finished || failed) {
             return render_fail(DEKOPHONY_ERR_STATE, "reset Rosella before starting a new programme");

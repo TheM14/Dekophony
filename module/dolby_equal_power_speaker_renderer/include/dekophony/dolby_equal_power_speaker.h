@@ -24,6 +24,7 @@ public:
     std::uint32_t output_channels() const override;
     Status reset() override;
     Status render(const audio::ObjectAudioFrame& frame, std::vector<double>& output) override;
+    Status render_view(const audio::ObjectAudioFrameView& frame, std::vector<double>& output) override;
 
 private:
     struct Impl;

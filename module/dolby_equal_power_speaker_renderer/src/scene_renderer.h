@@ -60,7 +60,7 @@ public:
 
     const char* last_error() const;
 
-    Status process_frame(const audio::ObjectAudioFrame& frame, std::uint32_t metadata_offset,
+    Status process_frame(const audio::ObjectAudioFrameView& frame, std::uint32_t metadata_offset,
                          const ejoc_speaker_controls& controls, const audio::ProgramTrim* trim,
                          std::uint32_t size_budget, double* output_interleaved);
 

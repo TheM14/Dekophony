@@ -59,6 +59,10 @@ Status Renderer::reset() {
 }
 
 Status Renderer::render(const audio::ObjectAudioFrame& frame, std::vector<double>& output) {
+    return render_view(frame.view(), output);
+}
+
+Status Renderer::render_view(const audio::ObjectAudioFrameView& frame, std::vector<double>& output) {
     if (!impl_) {
         return Status::fail(DEKOPHONY_ERR_STATE, stage::kRender, "speaker renderer is not open");
     }

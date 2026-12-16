@@ -4,11 +4,12 @@
 
 ## 1　可替换的边界
 
-[`dekophony::binaural::Renderer`](../../../include/dekophony/binaural_renderer.h) 是 C++20 接口。一个实例按时间顺序处理一个节目。上层持有 `std::unique_ptr<Renderer>`。对象提供者和双耳消费者只共享 `audio::ObjectAudioFrame`，不需要转成 E-AC-3、元数据字节串、固定 16 路文件或扬声器输出。
+[`dekophony::binaural::Renderer`](../../../include/dekophony/binaural_renderer.h) 是 C++20 接口。一个实例按时间顺序处理一个节目。上层持有 `std::unique_ptr<Renderer>`。对象提供者和双耳消费者共享 `audio::ObjectAudioFrame` 或其只读视图，不需要转成 E-AC-3、元数据字节串、固定 16 路文件或扬声器输出。
 
 | 调用 | 成功后的约定 |
 | --- | --- |
 | `render(frame, stereo)` | 读取整帧，调用期间借用输入。将当前可交付的数据写入 `stereo`，覆盖原内容。允许暂时为空。 |
+| `render_view(view, stereo)` | 从[对象帧 C ABI](../../../docs/object-audio-abi.md)恢复的 `audio::ObjectAudioFrameView` 可直接交给此入口。与 `render` 共用缓冲和时间轴。 |
 | `finish(stereo)` | 交付尚未返回的节目和尾声，覆盖原内容。空节目和重复结束都返回空。结束后再次 `render` 需先复位。 |
 | `reset()` | 保留资源和设置，清除采样时钟、元数据、滤波历史、待交付音频和结束状态。下次从 PTS 0 开始。 |
 | `stats()` | 返回按单声道计的已接收采样数、已调度的场景数、变化的对象目标计数及已补偿的滤波器延迟。首次回填不计入位置变化。 |

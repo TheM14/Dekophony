@@ -241,4 +241,12 @@ struct ObjectAudioFrame {
     bool valid() const { return view().valid(); }
 };
 
+// Explicit ownership transfer by copy for consumers that need to retain data.
+inline ObjectAudioFrame copy_frame(const ObjectAudioFrameView& view) {
+    return {view.sample_rate, view.pts_samples, view.frame_samples, view.object_count,
+            view.outer_offset, view.object_delay_samples,
+            {view.pcm_planar.begin(), view.pcm_planar.end()},
+            view.metadata ? std::optional<Scene>(*view.metadata) : std::nullopt};
+}
+
 }  // namespace dekophony::audio

@@ -25,6 +25,12 @@ public:
     virtual Status finish(std::vector<double>& stereo) = 0;
     virtual Status reset() = 0;
     virtual Stats stats() const = 0;
+
+    // Existing third-party implementations can continue to override render().
+    // Override this as well to consume borrowed PCM directly.
+    virtual Status render_view(const audio::ObjectAudioFrameView& frame, std::vector<double>& output) {
+        return render(audio::copy_frame(frame), output);
+    }
 };
 
 }  // namespace dekophony::binaural

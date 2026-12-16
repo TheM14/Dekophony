@@ -15,6 +15,7 @@
 | `open(options)` | 必填 `options.layout`。成功后从采样 0 开始，清空原节目状态。创建失败保留先前实例状态。 |
 | `layout()`、`output_channels()` | 取得当前描述和声道数。打开前分别为 `nullptr` 和 0。 |
 | `render(frame, pcm)` | 只读借用 `const audio::ObjectAudioFrame&`。成功时覆盖调用方的 `std::vector<double>&`，不保留输入帧或输出缓冲区的引用。 |
+| `render_view(view, pcm)` | 直接读取 `audio::ObjectAudioFrameView`，供[跨共享库的输入](../../../docs/object-audio-abi.md)使用。与 `render` 共用渲染路径和时间轴。 |
 | `reset()` | 保留布局、偏移设置，恢复初始 trim，清空目标矩阵、斜坡、缓存的 ISF 基和采样计数。 |
 
 ## 输入与状态

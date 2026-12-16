@@ -1007,7 +1007,7 @@ struct SceneRenderer::Impl {
     void fold_vector(const std::vector<double>& input, const std::uint32_t warp_mode,
                      std::vector<double>& output) const;
     void apply_targets(const std::vector<double>& targets, const std::uint32_t ramp_samples);
-    void render_meta_block(const audio::ObjectAudioFrame& frame, std::size_t start,
+    void render_meta_block(const audio::ObjectAudioFrameView& frame, std::size_t start,
                            int first, int count, double* output);
     Status schedule(const audio::Scene& scene, const std::uint64_t event_sample,
                     const ejoc_speaker_controls& controls, const audio::ProgramTrim* trim,
@@ -1582,7 +1582,7 @@ void SceneRenderer::Impl::apply_targets(const std::vector<double>& targets,
     meta_ready = true;
 }
 
-void SceneRenderer::Impl::render_meta_block(const audio::ObjectAudioFrame& frame,
+void SceneRenderer::Impl::render_meta_block(const audio::ObjectAudioFrameView& frame,
                                            std::size_t start, int first, int count,
                                            double* output) {
     const std::uint8_t* standard_map = standard_for_internal.data();
@@ -1718,7 +1718,7 @@ Status SceneRenderer::block_targets(const audio::Scene& scene,
     return Status::success();
 }
 
-Status SceneRenderer::process_frame(const audio::ObjectAudioFrame& frame,
+Status SceneRenderer::process_frame(const audio::ObjectAudioFrameView& frame,
                                    const std::uint32_t metadata_offset,
                                    const ejoc_speaker_controls& controls,
                                    const audio::ProgramTrim* trim,
