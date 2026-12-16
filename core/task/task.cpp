@@ -35,7 +35,7 @@
 #include "wav_writer.h"
 #include "joc/metadata_inspection.h"
 #include "joc/rebuilder.h"
-#include "joc/dolby_equal_power_speaker.h"
+#include "speaker_backend.h"
 #include "joc/speaker_renderer.h"
 #include "event_bus.h"
 
@@ -815,7 +815,7 @@ Status validate(const joc_task_config& raw, std::vector<joc_validation_issue>* i
         if (cfg.layout.empty()) {
             fail(JOC_ERR_INVALID_CONFIG, "speaker_layout_name",
                  "a speaker layout is required for the speaker operation");
-        } else if (!::joc::dolby_equal_power::find_layout(cfg.layout)) {
+        } else if (!speaker_backend::supports_layout(cfg.layout)) {
             fail(JOC_ERR_LAYOUT_UNSUPPORTED, "speaker_layout_name",
                  "unknown speaker layout: " + cfg.layout);
         }
@@ -982,13 +982,12 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
     bool bed_positions_ready = false;
     const bool speaker_enabled = cfg.operation == JOC_OP_SPEAKER;
     if (speaker_enabled) {
-        speaker_session = std::make_unique<dolby_equal_power::Renderer>();
         speaker::Options options;
         options.layout = cfg.layout;
         options.metadata_offset = cfg.speaker_metadata_offset;
         // File tasks can seed the initial controls before the first trim event.
         options.initial_trim = probe_atmos_trim(eac3_path, 64);
-        const auto speaker_status = speaker_session->open(options);
+        const auto speaker_status = speaker_backend::create(options, speaker_session);
         if (!speaker_status.ok()) {
             return finalize_with_error(speaker_status.code(), speaker_status.stage(),
                                        speaker_status.message());

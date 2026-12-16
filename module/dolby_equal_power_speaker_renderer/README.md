@@ -47,7 +47,7 @@ int main() {
 }
 ```
 
-同一节目重复调用 `render`，按实际输入长度推进 `pts_samples`。没有位置更新时令 `metadata` 为空。新节目用 `reset()` 重新计时，切换布局用 `open()`。其他算法可自行命名并实现[通用扬声器接口](../../include/joc/speaker_renderer.h)。上例中更换 `implementation` 的类型即可复用后续调用。
+同一节目重复调用 `render`，按实际输入长度推进 `pts_samples`。没有位置更新时令 `metadata` 为空。新节目用 `reset()` 重新计时，切换布局用 `open()`。其他算法可自行命名并实现[通用扬声器接口](../../include/joc/speaker_renderer.h)。上例中更换 `implementation` 的类型即可复用后续调用。项目内的文件任务与流共用[同一处后端选择](../../core/speaker_backend.h)。
 
 - [接口与声道表](docs/dolby-equal-power-speaker-renderer.md)说明布局、输入约束、错误处理和兼容入口。
 - [数学说明](docs/dolby-equal-power-speaker-renderer-math.md)推导从位置到目标矩阵、增益斜坡和逐采样混音的过程。

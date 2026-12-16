@@ -5,7 +5,7 @@
 #include <utility>
 
 #include "foundation/status.h"
-#include "joc/dolby_equal_power_speaker.h"
+#include "speaker_backend.h"
 #include "joc/rosella_binaural.h"
 
 namespace joc::stream {
@@ -71,10 +71,8 @@ Status Stream::create(const Config& config) {
         speaker::Options options;
         options.layout = config_.layout;
         options.metadata_offset = config_.metadata_offset;
-        auto renderer = std::make_unique<dolby_equal_power::Renderer>();
-        const auto status = renderer->open(options);
+        const auto status = speaker_backend::create(options, speaker_);
         if (!status.ok()) { return status; }
-        speaker_ = std::move(renderer);
         output_channels_ = speaker_->output_channels();
     } else if (config_.output == JOC_STREAM_OUT_BINAURAL) {
         if (config_.personalized_headphone_path.empty()) {
