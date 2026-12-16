@@ -1,6 +1,6 @@
 // Port of src/oamd_params.py: the static ISF lookup data of the metadata path.
 //
-// The numbers are compiled in as the generated header `oamd/isf_tables.h`:
+// The numbers are compiled in as the generated header `speaker/isf_tables.h`:
 // ISF base coefficients and layout descriptors, applied as lookup tables.
 // The remaining values (gain, size, priority, position, delta and refinement
 // tables) are computed in code; the size tables are generated from the region

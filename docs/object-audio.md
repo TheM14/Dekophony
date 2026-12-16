@@ -1,6 +1,6 @@
 # 对象音频数据模型
 
-[公共头文件](../include/joc/object_audio.h) · [JOC 重建](joc-rebuilder.md) · [重建数学](joc-rebuilder-math.md) · [多声道 PCM 输入](multichannel-pcm.md)
+[公共头文件](../include/joc/object_audio.h) · [JOC 重建](joc-rebuilder.md) · [重建数学](joc-rebuilder-math.md) · [多声道 PCM 输入](multichannel-pcm.md) · [扬声器渲染](speaker-renderer.md)
 
 一帧 `joc::audio::ObjectAudioFrame` 同时携带声音和对声音的描述。例如，一段脚步声只需一列随时间变化的振幅，另附“从左移到右”的位置和持续时间。此处还没有选定听音设备。存储采用值语义，PCM、声明和各个时间块都由帧拥有。拷贝会复制数据，可以移动移交所有权。`plane` 返回借用指针，修改、移动或销毁帧后要重新获取。
 
@@ -10,7 +10,7 @@
 |---|---|
 | `sample_rate` | 每秒每声道采样数，目前固定为 48000。 |
 | `pts_samples` | 帧首采样相对节目起点的编号，第一帧为 0，下一帧加上本帧 `frame_samples`。 |
-| `frame_samples` | 每个平面的长度，默认 1536。多声道 PCM 末帧保留实际长度，流适配层会为旧渲染入口补零至 1536。 |
+| `frame_samples` | 每个平面的长度，默认 1536。多声道 PCM 末帧保留实际长度，扬声器组件按实际长度输出，C 流适配层保留 1536 点的接口约定。 |
 | `object_count` | 非 LFE 的 PCM 槽数 $M$，默认 0。JOC 重建器固定输出 15 个槽，多声道 PCM 源按布局输出 2、5 或 7 个槽。 |
 | `pcm_planar` | 必填，共 $(M+1)N$ 个 float32，$N$ 为 `frame_samples`。平面 $i$ 的第 $n$ 点位于 $iN+n$。 |
 | `metadata` | 可选 `Scene`。没有更新时延续现有状态，不能重置位置、正在进行的斜坡或 trim。 |
@@ -27,7 +27,7 @@
 
 调用 `audio::object_indices(scene)` 得到非 LFE 声明下标表。它跳过标成 LFE、LFE2 的 Bed 项，也处理动态节目首项的 LFE 标记。单纯的动态对象列表不需要伪造一个 LFE 声明。举例说，表中有 L、R、C、LFE、动态甲、动态乙六项，那么下标表是 `[0,1,2,4,5]`。动态甲位于 `objects[4]`，使用 `plane(4)`。LFE 只有共享的平面 0，LFE2 不产生第二个独立低频平面。
 
-只在表和 PCM 都有对应项的范围内配对。多出的声明依然保存在元数据里，不凭空生成额外声音。多出的 JOC 槽不移动，未被矩阵激活的槽可能还有合成滤波器的短暂尾声。公共数据结构可以存储任意数量的对象槽。现有重建内核及原有下游入口仍按 15 个对象槽工作。
+只在表和 PCM 都有对应项的范围内配对。多出的声明依然保存在元数据里，不凭空生成额外声音。多出的 JOC 槽不移动，未被矩阵激活的槽可能还有合成滤波器的短暂尾声。公共数据结构可以存储任意数量的对象槽。扬声器渲染器按实际平面数取样，现有 JOC 重建内核、母版导出和双耳兼容入口仍按 15 个对象槽工作。
 
 ## 时间块
 
@@ -36,7 +36,8 @@
 - `block_offset_samples` 已经含元素偏移 `Scene::sample_offset`。原始事件采样号等于 `pts_samples + outer_offset + block_offset_samples`。请勿再加一次元素偏移。
 - `ramp_duration_samples` 是从前一状态过渡到目标的时长，0 表示立刻切换。`Scene::ramp_duration_samples` 仅镜像第一块。块可跨越帧边界。
 - 例如帧首 1536，外层 8，元素 16，块偏移因子 2。块内存的是 $16+32\times2=80$，事件在 1624。加 1473 后为 3097，按原有 32 点网格就近对齐得到 3104。等距时取较早点。Rebuilder 保留原始时间，网格对齐由使用方执行。
-- DAMF 与 Rosella Binaural Renderer 的时间线可使用多个块。现有 ADM 轨迹读取每次更新的第一块。扬声器有独立的 `speaker_metadata_offset` 控制。不能将已经带补偿的时间再当作原事件输入。
+- DAMF 与 Rosella Binaural Renderer 的时间线可使用多个块。现有 ADM 轨迹读取每次更新的第一块。不能将已经带补偿的时间再当作原事件输入。
+- [扬声器调度](speaker-renderer-math.md)保留历史行为，使用独立偏移，加上 `Scene::sample_offset` 和 `block_offset_samples`，忽略 `outer_offset`。该路径实际计入两次元素偏移。公共帧仍按上面的原始事件约定填写。
 
 ## 对象属性
 

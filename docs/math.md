@@ -421,6 +421,8 @@ $$
 
 ## 10. 等功率扬声器声像
 
+[扬声器渲染数学说明](speaker-renderer-math.md)给出完整场景路径的推导、尺寸核、ISF 展开、时间对齐和输出置换。
+
 ### 10.1 一维插值
 
 相邻扬声器坐标为 $a_0 < a_1$，对象位置为 $a$。归一化位置为
@@ -723,12 +725,16 @@ s_{\mathrm{coded}}+d_{\mathrm{decoder}},
 \qquad d_{\mathrm{decoder}}=1473.
 $$
 
-扬声器 renderer 保留现有的处理块长度 $B=32$，更新点对齐为
+扬声器路径采用独立补偿 $d_{\rm spk}$（JOC 默认 1473），忽略外层偏移并计入两次元素偏移。按 $B=32$ 点控制网格计算的位置如下，帧末处理见[扬声器数学说明第 9 节](speaker-renderer-math.md)。
+
+$$
+s_{\rm spk}=s_{\rm frame}+d_{\rm spk}+2s_{\rm OAMD}+32f_{\rm block}.
+$$
 
 $$
 \widehat s=
 B\left\lfloor
-\frac{s_{\mathrm{theoretical}}+B/2-1}{B}
+\frac{s_{\rm spk}+B/2-1}{B}
 \right\rfloor.
 $$
 
@@ -761,26 +767,13 @@ $$
 
 ## 14. 最终扬声器混音
 
-对目标输出声道 $c$：
+记 $s(d)$ 为声明到 PCM 平面的映射，$\pi(k)$ 为输出声道对应的内部扬声器编号，$D$ 为声明数，$G[n]$ 为插值后的增益矩阵。完整场景的混音为
 
 $$
-y_c[n]=
-\delta_{c,\mathrm{LFE}}x_{\mathrm{LFE}}[n]
-+
-\sum_{o=1}^{15}x_o[n]g_{o,c}[n].
+y_k[n]=\sum_{d=0}^{D-1}x_{s(d)}[n]G_{d,\pi(k)}[n].
 $$
 
-其中
-
-$$
-\delta_{c,\mathrm{LFE}}=
-\begin{cases}
-1, & c\text{ 为目标布局的 LFE},\\
-0, & \text{其他声道}.
-\end{cases}
-$$
-
-没有 LFE 输出的布局不把输入 LFE 混入其他声道。对象完成累加后，再按目标格式要求排列输出声道。
+LFE 声明使用平面 0，受自身增益和活动状态控制。无 LFE 输出的布局省略其贡献。[接口文档](speaker-renderer.md)列出交错输出的声道顺序。
 
 若输出 PCM24，量化关系为
 
@@ -819,16 +812,14 @@ $$
 - `b_bed_chan_distribute` 的 bed 标签候选筛选、权重归一化、缺失声道 fallback 和
   直达/distribute 的补偿。
 
-ISF 路径把 N 路 ISF object audio essences 按 `isf_config` 的 M.U.L.Z 顺序组成
-列向量 t，按 `isf_idx` 选输入配置、按目标输出布局选矩阵 M，再计算 y = M·t：
-每个 ISF 声道按矩阵对应的一行分配到目标扬声器，LFE 不参与矩阵、直接旁路，
-每个 basis 另有补偿。矩阵系数与布局描述通过查表获得，表数据写在编译进源码的
-`src/oamd/isf_tables.h` 中，运行时不读取数据文件。
+ISF 基矩阵 $U$ 的每行把一路基信号分配给计算布局上的扬声器。设输入列向量为 $\mathbf t$，各项增益均为 1 时，输出列向量为 $U^{\mathsf T}\mathbf t$。各基信号的补偿及布局折叠见[扬声器数学说明](speaker-renderer-math.md)。LFE 由 Bed 独立路由。
+矩阵系数与布局描述通过查表获得，表数据写在编译进源码的
+`src/speaker/isf_tables.h` 中，运行时不读取数据文件。
 
 gain、size、priority、位置、divergence 与差分/细化值由 `src/oamd/oamd_parser.*`
-按公式或固定常量计算，size 扩散核由 `src/oamd/oamd_math.*` 从区域几何生成
+按公式或固定常量计算，size 扩散核由 `src/speaker/oamd_math.*` 从区域几何生成
 （分组等功率声像 + S448 权重 + 幂和）。bed 标签、路由和参考位置由
-`src/joc_bitstream/bed_layout_map.*` 从 `src/speaker/speaker_layouts.h` 的布局表
+`src/speaker/bed_routing.*` 从 `src/speaker/speaker_layouts.h` 的布局表
 推导。
 ADM 导出与双耳路径仍只使用对象位置，不应用这些扬声器目标系数。双耳路径按完整
 `frame_state` 调度位置：多 position block 与超过 16 个对象的节目都按各块的时间与 ramp

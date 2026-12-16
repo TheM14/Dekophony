@@ -23,6 +23,7 @@
 #include "hrtf/rosella_renderer.h"
 #include "joc_bitstream/joc_huffman_tables.h"
 #include "joc_bitstream/joc_parser.h"
+#include "joc/speaker_renderer.h"
 #include "joc_core.h"
 #include "foundation/mini_json.h"
 #include "foundation/sha256.h"
@@ -771,82 +772,40 @@ void test_speaker_surround_fold() {
     }
 }
 
-// The speaker step takes the OAMD trim element from each payload; a payload
-// without it keeps the previous controls.
-void test_speaker_step_trim_events() {
-    joc::speaker::SpeakerStep step;
-    CHECK(joc::speaker::layout_by_name("5.1", &step.layout));
-    step.handle = ejoc_speaker_renderer_create(step.layout.speaker_bitfield);
-    CHECK(step.handle != nullptr);
-    if (step.handle == nullptr) {
-        return;
-    }
-    std::vector<float> frame(static_cast<std::size_t>(JOC_FRAME_SAMPLES) * JOC_OUTPUT_CHANNELS,
-                             0.0f);
-    for (std::uint32_t sample = 0; sample < JOC_FRAME_SAMPLES; ++sample) {
-        frame[1u * JOC_FRAME_SAMPLES + sample] = 1.0f;
-    }
-    std::string error;
-    const std::size_t read = 1472u * step.layout.channel_count;
+// Each scene can update the programme trim. Other scenes keep the previous controls.
+void test_speaker_frame_trim_events() {
+    joc::speaker::Renderer renderer;
+    joc::speaker::Options options;
+    options.layout = "5.1";
+    options.metadata_offset = 1473;
+    CHECK(renderer.open(options).ok());
 
-    joc::oamd::OamdUpdate update;
-    update.slots[1].q2 = 4096;
-    update.has_trim = true;
-    update.trim.warp_mode = 1;
-    update.trim.global_trim_mode = 0;
-    update.trim.object_count = 16;
-    CHECK(joc::speaker::step(&step, frame, &update, &error).ok());
-    const std::vector<double> warp1 = {0.85973219419392444, 0, 0, 0, 0.35612480624995158, 0};
-    std::vector<double> gains(step.layout.channel_count);
-    for (std::uint32_t channel = 0; channel < step.layout.channel_count; ++channel) {
-        gains[channel] = step.output[read + channel];
-    }
-    check_gains(gains, warp1);
-
+    joc::audio::ObjectAudioFrame frame;
+    frame.object_count = 1;
+    frame.pcm_planar.assign(2 * frame.frame_samples, 0.0f);
+    std::fill_n(frame.pcm_planar.data() + frame.frame_samples, frame.frame_samples, 1.0f);
+    auto& scene = frame.metadata.emplace();
+    scene.object_count = scene.block_count = 1;
+    scene.blocks.emplace_back();
+    scene.objects.emplace_back().blocks.emplace_back().render.qx = 0;
+    auto render = [&](int y, int warp, const std::vector<double>& expected) {
+        scene.has_trim = warp >= 0;
+        if (scene.has_trim) { scene.trim.warp_mode = static_cast<std::uint32_t>(warp); }
+        scene.objects[0].blocks[0].render.qy = y;
+        std::vector<double> output;
+        CHECK(renderer.render(frame, output).ok());
+        CHECK(output.size() == frame.frame_samples * 6u);
+        if (output.size() >= 1473u * 6u) {
+            check_gains({output.begin() + 1472u * 6u, output.begin() + 1473u * 6u}, expected);
+        }
+        frame.pts_samples += frame.frame_samples;
+    };
+    render(4096, 1, {0.85973219419392444, 0, 0, 0, 0.35612480624995158, 0});
     // No trim element: warp 1 and automatic trim stay in effect.
-    update = joc::oamd::OamdUpdate{};
-    update.slots[1].q2 = 2048;
-    CHECK(joc::speaker::step(&step, frame, &update, &error).ok());
-    for (std::uint32_t channel = 0; channel < step.layout.channel_count; ++channel) {
-        gains[channel] = step.output[read + channel];
-    }
-    const std::vector<double> half_warp1 = {0.9461247896349676, 0, 0, 0,
-                                            0.18820181552760662, 0};
-    check_gains(gains, half_warp1);
-
-    // A new trim element switches the controls back to warp 0.
-    update = joc::oamd::OamdUpdate{};
-    update.slots[1].q2 = 2048;
-    update.has_trim = true;
-    update.trim.warp_mode = 0;
-    update.trim.global_trim_mode = 0;
-    update.trim.object_count = 16;
-    CHECK(joc::speaker::step(&step, frame, &update, &error).ok());
-    for (std::uint32_t channel = 0; channel < step.layout.channel_count; ++channel) {
-        gains[channel] = step.output[read + channel];
-    }
-    const std::vector<double> half_warp0 = {0.96001622724230795, 0, 0, 0,
-                                            0.094556249720175942, 0};
-    check_gains(gains, half_warp0);
-
-    // A warp 2 element renders through the expanded layout and folds.
-    update = joc::oamd::OamdUpdate{};
-    update.slots[1].q2 = 24576;
-    update.has_trim = true;
-    update.trim.warp_mode = 2;
-    update.trim.global_trim_mode = 0;
-    update.trim.object_count = 16;
-    CHECK(joc::speaker::step(&step, frame, &update, &error).ok());
-    for (std::uint32_t channel = 0; channel < step.layout.channel_count; ++channel) {
-        gains[channel] = step.output[read + channel];
-    }
-    const std::vector<double> fold_back = {0, 0, 0, 0, 0.93411653293116492,
-                                           0.25030863131451864};
-    check_gains(gains, fold_back);
-
-    ejoc_speaker_renderer_destroy(step.handle);
+    render(2048, -1, {0.9461247896349676, 0, 0, 0, 0.18820181552760662, 0});
+    render(2048, 0, {0.96001622724230795, 0, 0, 0, 0.094556249720175942, 0});
+    render(24576, 2, {0, 0, 0, 0, 0.93411653293116492, 0.25030863131451864});
 }
-
 
 void test_dbmd_and_axml_trim() {
     joc::oamd::OamdTrim trim{};
@@ -1504,6 +1463,29 @@ void test_pcm_layout_stream() {
     CHECK(out[16 * n + 36] == 0.25f && out[16 * n + 37] == 0.0f);
     CHECK(out[17 * n] == 37 && out[17 * n + 37] == 0);
     CHECK(joc_stream_reset(stream) == JOC_OK);
+    CHECK(joc_stream_destroy(stream) == JOC_OK);
+
+    // The speaker offset can lie beyond the real samples of a single short frame.
+    stream = nullptr;
+    config.output = JOC_STREAM_OUT_SPEAKER;
+    config.speaker_layout_name = "5.1";
+    config.speaker_metadata_offset = 64;
+    CHECK(joc_stream_create(&config, &stream) == JOC_OK);
+    if (!stream) { return; }
+    buffer.kind = config.input;
+    buffer.channels = 6;
+    buffer.sample_count = 37;
+    buffer.out_pcm = nullptr;
+    buffer.pcm = pcm.data();
+    CHECK(joc_stream_push(stream, &buffer, nullptr, nullptr) == JOC_OK);
+    CHECK(joc_stream_flush(stream) == JOC_OK);
+    CHECK(joc_stream_status(stream, &info) == JOC_OK);
+    CHECK(info.samples_in == 37 && info.samples_out == n);
+    buffer.kind = config.output;
+    buffer.sample_count = n;
+    buffer.out_pcm = out.data();
+    CHECK(joc_stream_pull(stream, &buffer, &produced) == JOC_OK);
+    CHECK(produced == n && out[0] == 0 && out[36 * 6 + 3] == 0.25f);
     CHECK(joc_stream_destroy(stream) == JOC_OK);
 }
 
@@ -2904,7 +2886,7 @@ int main() {
     test_speaker_trim_parameters();
     test_speaker_warp_and_trim();
     test_speaker_surround_fold();
-    test_speaker_step_trim_events();
+    test_speaker_frame_trim_events();
     test_dbmd_and_axml_trim();
     test_adm_object_metadata();
     test_pcm_resampler();

@@ -429,6 +429,8 @@ $$
 
 ## 10. Equal-power speaker panning
 
+The [Speaker Renderer guide](speaker-renderer-math.md) covers the full scene path, including the size kernel, ISF expansion, time alignment and output permutation.
+
 ### 10.1 One-dimensional interpolation
 
 Let adjacent speaker coordinates be $a_0 < a_1$ and object position be $a$. The normalized position is
@@ -754,12 +756,16 @@ s_{\mathrm{coded}}+d_{\mathrm{decoder}},
 \qquad d_{\mathrm{decoder}}=1473.
 $$
 
-The speaker renderer retains the existing processing-block length $B=32$, so the aligned update point is
+The speaker path uses its own offset $d_{\rm spk}$ (1473 by default for JOC). It omits the outer offset and counts the element offset twice. Before the frame-end handling in [section 9](speaker-renderer-math.md), its grid position with $B=32$ is
+
+$$
+s_{\rm spk}=s_{\rm frame}+d_{\rm spk}+2s_{\rm OAMD}+32f_{\rm block}.
+$$
 
 $$
 \widehat s=
 B\left\lfloor
-\frac{s_{\mathrm{theoretical}}+B/2-1}{B}
+\frac{s_{\rm spk}+B/2-1}{B}
 \right\rfloor.
 $$
 
@@ -792,26 +798,13 @@ If no new metadata update intervenes, this is equivalent to a sample-wise linear
 
 ## 14. Final speaker mix
 
-For target output channel $c$:
+Let $s(d)$ map each scene declaration to its PCM plane, and let $\pi(k)$ map an output channel to the internal speaker ID. For $D$ declarations and interpolated gain matrix $G[n]$, the scene mix is
 
 $$
-y_c[n]=
-\delta_{c,\mathrm{LFE}}x_{\mathrm{LFE}}[n]
-+
-\sum_{o=1}^{15}x_o[n]g_{o,c}[n].
+y_k[n]=\sum_{d=0}^{D-1}x_{s(d)}[n]G_{d,\pi(k)}[n].
 $$
 
-Here
-
-$$
-\delta_{c,\mathrm{LFE}}=
-\begin{cases}
-1, & c\text{ is the target layout's LFE channel},\\
-0, & \text{otherwise}.
-\end{cases}
-$$
-
-A layout without LFE output does not mix input LFE into other channels. After object accumulation, output channels are ordered as required by the target format.
+A declared LFE uses plane 0 and its own gain and activity. Layouts without LFE omit this contribution. The [interface guide](speaker-renderer.md) lists the interleaved output order.
 
 For PCM24 output, quantization is
 
@@ -856,22 +849,18 @@ object attributes in addition to the geometric panning:
 - `b_bed_chan_distribute` label candidates, weight normalization, missing-channel
   fallback, and the direct/distribute compensation.
 
-The ISF path orders the N ISF object audio essences into the column vector t
-according to the M.U.L.Z order of `isf_config`, selects the input configuration
-by `isf_idx` and the matrix M for the target output layout, and evaluates
-y = M·t: each ISF channel is distributed over the speakers by the corresponding
-matrix row, LFE bypasses the matrix, and each basis carries its own
-compensation. The matrix coefficients and layout descriptors are obtained from
-lookup tables stored in the compiled-in `src/oamd/isf_tables.h`; nothing reads a
+In the calculation layout, row $r$ of the ISF matrix $U$ distributes basis signal $t_r$ across speakers. With all gains at unity the column of speaker samples is $U^{\mathsf T}\mathbf t$. Basis compensation and folding follow the [speaker guide](speaker-renderer-math.md). LFE has its own Bed route.
+The matrix coefficients and layout descriptors are obtained from
+lookup tables stored in the compiled-in `src/speaker/isf_tables.h`; nothing reads a
 data file at run time.
 
 Gain, size, priority, position, divergence, delta and refinement values are
 computed in code (`src/oamd/oamd_parser.*`) from formulas or fixed constants; the
-size kernel (`src/oamd/oamd_math.*`) is generated at runtime from region geometry
+size kernel (`src/speaker/oamd_math.*`) is generated at runtime from region geometry
 with grouped equal-power panning, the S448 weight and a power sum. Bed labels,
 routing and reference positions are derived from the speaker layout tables
 (`src/speaker/speaker_layouts.h`) by
-`src/joc_bitstream/bed_layout_map.{h,cpp}`.
+`src/speaker/bed_routing.{h,cpp}`.
 ADM export and the binaural paths still use object positions only and do not apply
 these speaker target coefficients. The binaural path schedules positions from the
 complete `frame_state`: multiple position blocks and programmes with more than 16

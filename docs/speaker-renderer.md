@@ -1,0 +1,76 @@
+# Speaker Renderer 接口
+
+[模块与可运行示例](../src/speaker/README.md) · [头文件](../include/joc/speaker_renderer.h) · [对象音频模型](object-audio.md) · [数学说明](speaker-renderer-math.md)
+
+## 组件边界
+
+C++20 静态库 `speaker_renderer` 在 `joc::speaker` 下提供布局查询和有状态的 `Renderer`。每个实例处理一个节目、一种输出布局。调用方在本线程按时间顺序操作实例，可为不同节目创建独立实例。输入和输出都在内存中，组件无需访问媒体文件、解码器、EMDF/OAMD 解析器、双耳渲染器或音频设备。
+
+| 操作 | 约定 |
+|---|---|
+| `layouts()` | 返回 `std::span<const Layout>`。表、名称与声道名均具静态存储期。 |
+| `find_layout(name)` | 精确匹配带点的布局名，未知名称返回 `nullptr`。 |
+| `open(options)` | 必填 `options.layout`。成功后从采样 0 开始，清空原节目状态。创建失败保留先前实例状态。 |
+| `layout()`、`output_channels()` | 取得当前描述和声道数。打开前分别为 `nullptr` 和 0。 |
+| `render(frame, pcm)` | 只读借用 `const audio::ObjectAudioFrame&`。成功时覆盖调用方的 `std::vector<double>&`，不保留输入帧或输出缓冲区的引用。 |
+| `reset()` | 保留布局、偏移设置，恢复初始 trim，清空目标矩阵、斜坡、缓存的 ISF 基和采样计数。 |
+
+## 输入与状态
+
+- `sample_rate` 固定 48000。首帧 `pts_samples = 0`，下一帧加上本帧的 `frame_samples`。长度须为正，支持短帧。调用者负责给出有限的 PCM 样本。
+- `pcm_planar` 由 `object_count + 1` 个等长 float32 平面组成，平面 0 始终预留给 LFE。对象槽数由本帧确定，不限于 15。无 LFE 时将平面 0 置零。
+- `metadata` 可省略。初始化后、第一次目标生效前，仅有 LFE 的布局会把平面 0 直送对应声道。已有目标时，省略场景会延续目标和斜坡。需要静音时应设置 `not_active` 或输入零采样。零声明场景也不会清空旧目标。
+- `Scene` 按 Bed、ISF、动态对象的顺序声明。每个对象都要有 `block_count` 份状态，与 `blocks` 的共享时间表对应。只需动态对象时可保持默认的 `ProgramState`。固定声道须给出 `num_bed_objects` 与有序 `bed_labels`，包含 LFE。动态节目首项为 LFE 时，可通过 `dynamic_object_only`、`lfe_present` 和一个 Bed 声明表示。ISF 的 `isf_idx` 和 `num_isf_objects` 必须成对匹配。
+- LFE 和 LFE2 共用平面 0，其余声明从平面 1 起顺序取样。没有对应 PCM 的声明仍更新增益，混音贡献为零。未配对的额外 PCM 不进入混音。声明数量或平面映射变化会重建增益矩阵。
+- 位置、尺寸、发散使用公共模型的 Q15 整数，水平两轴、尺寸和发散为 0 至 32767，高度为 −32767 至 32767。省略属性时为前方中央的活动点源，`gain_q = 4096`，无尺寸、发散或吸附。`size_mode = 1` 时把同一个值写入三个轴。生产接口对参与尺寸计算的对象数量不设预算上限。
+
+### 时间与校准
+
+`Options::metadata_offset` 为空时使用本帧 `object_delay_samples`，显式给值会**替换**该补偿，包括显式 0。有场景时有效范围为 0 至 `frame_samples`，单位为采样。偏移影响目标切换，PCM 输出长度和 PTS 不变。
+
+扬声器沿用历史调度。对齐前的局部时间为 `metadata_offset + Scene::sample_offset + blocks[b].block_offset_samples`，其中第一项指最终选用的补偿。最后一项已包含元素偏移，因而在此路径上元素偏移出现两次，`outer_offset` 不参与。不要为此修改公共帧。自建场景可令 `sample_offset = 0`，直接用块偏移给出相对时刻。
+
+目标按节目起点起算的 32 点网格就近取整，正好居中时取早。已经输出的采样不能回写。帧结束时仍未到达的目标按时间顺序写入斜坡状态，下一帧继承最终状态。建议保留源的元数据帧边界。只拆分没有新事件的连续音频时，斜坡相位可跨短帧延续。具体算例见[数学说明第 9 节](speaker-renderer-math.md)。
+
+`Options::initial_trim` 可预置 `audio::ProgramTrim`，缺省采用 warp 0 和布局的默认校准。`Scene::has_trim` 为真时整份更新，影响本次及后续的目标计算。仅更新 trim 不重算已生效的旧矩阵。无更新时沿用上一份配置。`disable_per_object` 按声明序号索引，现有字段只覆盖前 16 项，其余项按未旁路处理。
+
+## 输出与声道顺序
+
+对 $N$ 个输入采样和 $J$ 个输出声道，返回 $NJ$ 个 float64。第 $n$ 个时刻第 $k$ 路在 `pcm[n * J + k]`，名称是 `layout()->channels[k]`，下标从 0 开始。没有补帧、尾音冲刷、限幅或全局归一化。多个对象叠加时幅度可超过 1。写 WAV 或转换为整数 PCM 时由外层处理。
+
+| 布局 | 交错 PCM 声道顺序 |
+|---|---|
+| 2.0 | L, R |
+| 3.1 | L, R, C, LFE |
+| 4.0 | L, R, Lrs, Rrs |
+| 5.1 | L, R, C, LFE, Ls, Rs |
+| 6.0 | L, R, Ls, Rs, Lrs, Rrs |
+| 7.1 | L, R, C, LFE, Lrs, Rrs, Ls, Rs |
+| 5.1.2 | L, R, C, LFE, Ls, Rs, Ltm, Rtm |
+| 5.1.4 | L, R, C, LFE, Ls, Rs, Ltf, Rtf, Ltr, Rtr |
+| 7.1.2 | L, R, C, LFE, Lrs, Rrs, Ls, Rs, Ltm, Rtm |
+| 7.1.4 | L, R, C, LFE, Lrs, Rrs, Ls, Rs, Ltf, Rtf, Ltr, Rtr |
+| 9.1.4 | L, R, C, LFE, Lrs, Rrs, Ls, Rs, Ltf, Rtf, Ltr, Rtr, Lw, Rw |
+| 9.1.6 | L, R, C, LFE, Lrs, Rrs, Ls, Rs, Ltf, Rtf, Ltr, Rtr, Ltm, Rtm, Lw, Rw |
+
+L/R 为左右，C 为中置，s 为环绕，rs 为后环绕，w 为前宽，tf、tm、tr 为顶前、顶中、顶后。4.0 是本工程的 Quad。LFE 为独立低频效果通道。7.1 和 9.1 系列在输出中先放后环绕、再放侧环绕。9.1.6 先放顶后、再放顶中。表中列的是现有混音器的输出，输入 PCM 布局、内部几何表、母版轨道各有自己的顺序。
+
+## 错误与恢复
+
+`open`、`render`、`reset` 返回 `joc::Status`。先检查 `ok()`，失败时查看 `code()`、`stage()`、`message()`。错误阶段是渲染。失败的输出应丢弃。
+
+| 错误 | 常见原因 |
+|---|---|
+| `JOC_ERR_STATE` | 尚未打开就渲染或复位。 |
+| `JOC_ERR_LAYOUT_UNSUPPORTED` | 布局为空或未知。 |
+| `JOC_ERR_INVALID_ARGUMENT` | PCM 或场景形状错误、时间中断、动态属性超出 Q15、偏移越界、warp 超出 0 至 3、显式校准非有限或平衡超出 $[-1,1]$。 |
+| `JOC_ERR_OAMD_UNSUPPORTED_VARIANT` | Bed 数与标签不符、已指明的分组数量之和不符、ISF 配置与声明数不匹配。 |
+| `JOC_ERR_NOT_SUPPORTED` | 需要校准的布局遇到保留的全局 trim 模式。 |
+
+帧形状、PTS 和 Q15 在渲染前检查，可更正后重新提交同一帧。调度阶段才发现的节目结构错误可能发生在部分混音之后，须先复位并从节目开头重放。渲染器会分配存储空间，没有硬实时保证。
+
+## 与现有入口的衔接
+
+[文件任务](../src/task/task.cpp)保留前 64 帧的 trim 探测，把结果作为 `initial_trim` 传入。[流接口](../src/stream/stream.cpp)随帧接收更新。现有 C 配置中 `speaker_metadata_offset = 0` 表示沿用默认值，普通文件与对象流为 1473，多声道 PCM 输入流为 0。C 流接口把扬声器输出转为 float32，多声道 PCM 的短尾帧由适配层在渲染前补至 1536 点，以容纳落在补零段的偏移。旧 `ejoc_speaker_*` C 函数仍供已有程序使用，具有自己的固定槽数和位置输入。
+
+替换实现时保持 `ObjectAudioFrame`、连续采样时钟及交错输出契约。可直接实现同一公共头文件，也可在上述两个调用处接入其他渲染类并替换 CMake 链接目标。无需修改对象来源或双耳渲染器。导出旧 C 函数的 DLL 还需保留对应兼容实现。

@@ -1,10 +1,4 @@
-// Port of the metadata application path of src/speaker_renderer.py HEAD.
-//
-// The metadata path consumes the full per-object per-block OAMD frame state and
-// schedules block targets frame by frame: object gain/inactive, zone/elevation,
-// snap, divergence, size kernel fusion, priority size budget, ISF basis rows and
-// bed channel distribution, with the same float64 gain ramps and block alignment
-// as the reference renderer.
+// Private scene-to-gain processing for the public speaker renderer.
 
 #pragma once
 
@@ -14,7 +8,7 @@
 
 #include "eac3joc_core.h"
 #include "foundation/status.h"
-#include "oamd/oamd_parser.h"
+#include "joc/object_audio.h"
 #include "speaker/speaker_layout_lookup.h"
 #include "speaker/speaker_trim.h"
 
@@ -37,16 +31,14 @@ struct MetadataTargets {
 // _block_targets.  ``trim`` carries the current programme trim (bypass flags),
 // ``controls`` the derived per-layout controls, ``size_budget`` the priority
 // budget (0 means unlimited, the production value).
-Status metadata_block_targets(const LayoutInfo& layout, const oamd::OamdUpdate& update,
+Status metadata_block_targets(const LayoutInfo& layout, const audio::Scene& scene,
                               std::uint32_t block_index,
                               const ejoc_speaker_controls& controls,
-                              const oamd::OamdTrim* trim, std::uint32_t size_budget,
+                              const audio::ProgramTrim* trim, std::uint32_t size_budget,
                               MetadataTargets* out);
 
-// Stateful metadata-path renderer.  It owns the object target ramps and the
-// cross-block pending schedule; the legacy point-renderer state stays in the
-// C ABI renderer, which is used for the blocks of a frame that precede the first
-// metadata targets (the reference renders those with its legacy block path).
+// Stateful renderer for the full scene. PCM planes and the metadata state
+// share the object source's sample clock.
 class MetaRenderer {
 public:
     MetaRenderer();
@@ -68,18 +60,15 @@ public:
 
     const char* last_error() const;
 
-    Status process_frame(ejoc_speaker_renderer_handle legacy,
-                         const float* objects16_interleaved, std::uint32_t sample_count,
-                         const oamd::OamdUpdate* update, std::uint32_t metadata_offset,
-                         const ejoc_speaker_controls& controls, const oamd::OamdTrim* trim,
-                         std::uint32_t raw_trim_mode, std::uint32_t size_budget,
-                         double* output_interleaved);
+    Status process_frame(const audio::ObjectAudioFrame& frame, std::uint32_t metadata_offset,
+                         const ejoc_speaker_controls& controls, const audio::ProgramTrim* trim,
+                         std::uint32_t size_budget, double* output_interleaved);
 
-    // Computes the target matrix of one block of ``update`` into ``out`` using a
+    // Computes the target matrix of one block of ``scene`` into ``out`` using a
     // scratch context; unlike metadata_block_targets() this validates through
     // the renderer's own state-independent path.
-    Status block_targets(const oamd::OamdUpdate& update, std::uint32_t block_index,
-                         const ejoc_speaker_controls& controls, const oamd::OamdTrim* trim,
+    Status block_targets(const audio::Scene& scene, std::uint32_t block_index,
+                         const ejoc_speaker_controls& controls, const audio::ProgramTrim* trim,
                          std::uint32_t size_budget, MetadataTargets* out) const;
 
 private:

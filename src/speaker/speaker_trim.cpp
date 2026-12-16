@@ -36,7 +36,7 @@ int trim_config_index(const LayoutInfo& layout) {
     return floor_class(layout.surround_channels) + 3 * height_class(layout.height_channels);
 }
 
-Status parameters_from_oamd(const oamd::OamdTrim* trim, const LayoutInfo& layout,
+Status parameters_from_oamd(const audio::ProgramTrim* trim, const LayoutInfo& layout,
                             ejoc_speaker_controls* out) {
     if (out == nullptr) {
         return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kRender,
@@ -48,7 +48,7 @@ Status parameters_from_oamd(const oamd::OamdTrim* trim, const LayoutInfo& layout
     controls.trim_mode = EJOC_SPEAKER_TRIM_AUTOMATIC;
     if (trim != nullptr) {
         controls.warp_mode = trim->warp_mode;
-        for (int slot = 0; slot < oamd::kMaxSlots; ++slot) {
+        for (int slot = 0; slot < audio::kMaxSlots; ++slot) {
             controls.trim_bypass[slot] = trim->disable_per_object[slot] ? 1u : 0u;
         }
     }
@@ -74,13 +74,13 @@ Status parameters_from_oamd(const oamd::OamdTrim* trim, const LayoutInfo& layout
                                 std::to_string(mode) + " is reserved");
     }
     if (mode == 2u) {
-        const oamd::TrimConfig& record = trim->configs[trim_config_index(layout)];
-        if (record.kind == oamd::TrimConfigKind::kDefault ||
-            record.kind == oamd::TrimConfigKind::kAbsent) {
+        const audio::TrimConfig& record = trim->configs[trim_config_index(layout)];
+        if (record.kind == audio::TrimConfigKind::kDefault ||
+            record.kind == audio::TrimConfigKind::kAbsent) {
             *out = controls;
             return Status::success();
         }
-        if (record.kind == oamd::TrimConfigKind::kDisabled) {
+        if (record.kind == audio::TrimConfigKind::kDisabled) {
             controls.trim_mode = EJOC_SPEAKER_TRIM_DISABLED;
             *out = controls;
             return Status::success();

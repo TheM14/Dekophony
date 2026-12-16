@@ -99,6 +99,7 @@ set(JOC_BUILD_SHARED_KERNEL ON)
 add_subdirectory(src/eac3_decoder)
 add_subdirectory(src/joc_rebuilder)
 add_subdirectory(src/multichannel_pcm)
+add_subdirectory(src/speaker)
 add_subdirectory(src/atmos_master_exporter)
 
 set(JOC_INTERNAL_SOURCES
@@ -123,13 +124,6 @@ set(JOC_INTERNAL_SOURCES
     src/io/wav_pcm.cpp
     src/io/wav_writer.cpp
     src/io/zip_reader.cpp
-    src/joc_bitstream/bed_layout_map.cpp
-    src/oamd/oamd_math.cpp
-    src/oamd/oamd_params.cpp
-    src/speaker/speaker_renderer.cpp
-    src/speaker/speaker_layout_lookup.cpp
-    src/speaker/speaker_step.cpp
-    src/speaker/speaker_trim.cpp
     src/stream/stream.cpp
     src/task/task.cpp
     src/telemetry/event_bus.cpp
@@ -238,7 +232,7 @@ add_library(joc_core_impl STATIC ${JOC_INTERNAL_SOURCES} ${JOC_REUSED_SOURCES}
     $<TARGET_OBJECTS:joc_simd>)
 target_include_directories(joc_core_impl PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(joc_core_impl PUBLIC joc_rebuilder eac3_decoder multichannel_pcm
-    atmos_master_exporter Threads::Threads)
+    speaker_renderer atmos_master_exporter Threads::Threads)
 target_compile_definitions(joc_core_impl PUBLIC EJOC_STATIC)
 
 if(JOC_BUILD_TESTS OR JOC_BUILD_DEVTOOLS)
@@ -261,6 +255,8 @@ add_library(joc_core SHARED
     src/api/joc_task_api.cpp
     $<TARGET_OBJECTS:joc_rebuilder_objects>
     $<TARGET_OBJECTS:joc_rebuilder_kernel>
+    $<TARGET_OBJECTS:speaker_renderer_objects>
+    $<TARGET_OBJECTS:speaker_renderer_kernel>
     ${JOC_INTERNAL_SOURCES}
     ${JOC_REUSED_SOURCES}
     $<TARGET_OBJECTS:joc_simd>
@@ -279,7 +275,7 @@ set_target_properties(joc_core PROPERTIES
 )
 
 add_executable(joc_cli src/cli/joc_cli.cpp)
-target_link_libraries(joc_cli PRIVATE joc_core_impl joc_rebuilder joc_core)
+target_link_libraries(joc_cli PRIVATE joc_core_impl joc_rebuilder speaker_renderer joc_core)
 target_include_directories(joc_cli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 # The install tree keeps the CLI in bin/ with the shared library next to it in
@@ -300,7 +296,8 @@ if(JOC_BUILD_TESTS)
     add_executable(joc_tests tests/test_core.cpp)
     # The stream tests reach the core the shared library exports, so the static
     # library alone is not enough to link them.
-    target_link_libraries(joc_tests PRIVATE joc_core_impl joc_rebuilder joc_core)
+    # Resolve the low-level C kernels from the static archives before the DLL import library.
+    target_link_libraries(joc_tests PRIVATE joc_core_impl joc_rebuilder speaker_renderer joc_core)
     target_include_directories(joc_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     add_test(NAME core COMMAND joc_tests)
     add_executable(joc_rosella_filterbank_tests tests/test_rosella_filterbank.cpp)
@@ -352,7 +349,7 @@ target_sources(joc_core PRIVATE
     include/eac3joc_core.h
     src/joc_bitstream/joc_huffman_tables.h
     src/oamd/oamd_parser.h
-    src/speaker/speaker_layouts.h
+    include/joc/speaker_renderer.h
 )
 
 install(TARGETS joc_core joc_cli

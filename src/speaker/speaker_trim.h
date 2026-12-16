@@ -6,7 +6,7 @@
 
 #include "eac3joc_core.h"
 #include "foundation/status.h"
-#include "oamd/oamd_parser.h"
+#include "joc/object_audio.h"
 #include "speaker/speaker_layout_lookup.h"
 
 namespace joc::speaker {
@@ -28,7 +28,7 @@ int trim_config_index(const LayoutInfo& layout);
 // surround layout before folding; the reserved global trim mode is reported as
 // unsupported.  A null trim selects warp 0 and automatic trim, or disabled trim
 // for a layout that carries no trim semantics.
-Status parameters_from_oamd(const oamd::OamdTrim* trim, const LayoutInfo& layout,
+Status parameters_from_oamd(const audio::ProgramTrim* trim, const LayoutInfo& layout,
                             ejoc_speaker_controls* out);
 
 // Reparameterises a front-back coordinate in [0, 1] by ``balance``: 0 is the

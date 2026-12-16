@@ -1,4 +1,4 @@
-#include "oamd/oamd_math.h"
+#include "speaker/oamd_math.h"
 
 #include <algorithm>
 #include <array>
@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-#include "joc_bitstream/bed_layout_map.h"
+#include "speaker/bed_routing.h"
 
 namespace joc::oamd {
 
@@ -518,7 +518,8 @@ RegionSizeTables build_region_size_tables(const ::ejoc::speaker_tables::RegionGe
 }
 
 const RegionSizeTables& region_size_tables(const ::ejoc::speaker_tables::RegionGeometry& region) {
-    static std::unordered_map<const void*, RegionSizeTables> cache;
+    // Independent renderers may generate tables on different worker threads.
+    static thread_local std::unordered_map<const void*, RegionSizeTables> cache;
     const auto found = cache.find(&region);
     if (found != cache.end()) {
         return found->second;
@@ -1108,13 +1109,13 @@ std::array<int, 5> bed_candidates(const int label, const std::uint32_t mask,
 
 BedDistribution bed_distribution(const ::joc::speaker::LayoutInfo& layout, const int label,
                                  const std::uint32_t mask, const bool distribute) {
-    const ::joc::joc::BedOutputDescription description =
-        ::joc::joc::bed_output_description(layout);
+    const ::joc::speaker::BedOutputDescription description =
+        ::joc::speaker::bed_output_description(layout);
     const std::vector<int>& labels = description.output_labels;
     BedDistribution result;
     result.weights.assign(labels.size(), 0.0f);
     const int bed_index = label - 1;
-    if (bed_index < 0 || bed_index >= kBedLabelCount) {
+    if (bed_index < 0 || bed_index >= ::joc::speaker::kBedLabelCount) {
         return result;
     }
     const int slot = description.label_to_slot[bed_index];
@@ -1198,10 +1199,10 @@ void bed_reference_position(const int index, int q15[3]) {
     q15[0] = 0;
     q15[1] = 0;
     q15[2] = 0;
-    if (index < 0 || index >= ::joc::joc::kBedReferencePositionCount) {
+    if (index < 0 || index >= ::joc::speaker::kBedReferencePositionCount) {
         return;
     }
-    const std::int32_t(*positions)[3] = ::joc::joc::bed_reference_positions_q15();
+    const std::int32_t(*positions)[3] = ::joc::speaker::bed_reference_positions_q15();
     if (positions == nullptr) {
         return;
     }
@@ -1211,7 +1212,7 @@ void bed_reference_position(const int index, int q15[3]) {
 }
 
 float bed_attenuation_db(const ::joc::speaker::LayoutInfo& layout) {
-    return static_cast<float>(::joc::joc::bed_output_description(layout).automatic_attenuation_db);
+    return static_cast<float>(::joc::speaker::bed_output_description(layout).automatic_attenuation_db);
 }
 
 float bed_compensation(const ::joc::speaker::LayoutInfo& layout, const int label,
@@ -1219,11 +1220,11 @@ float bed_compensation(const ::joc::speaker::LayoutInfo& layout, const int label
     if (label == 4 || label == 17 || bypass || mode == 1) {
         return 1.0f;
     }
-    if (label < 1 || label > kBedLabelCount) {
+    if (label < 1 || label > ::joc::speaker::kBedLabelCount) {
         return 1.0f;
     }
-    const ::joc::joc::BedOutputDescription description =
-        ::joc::joc::bed_output_description(layout);
+    const ::joc::speaker::BedOutputDescription description =
+        ::joc::speaker::bed_output_description(layout);
     const int source = description.direct_output_labels[label - 1];
     int position[3] = {0, 0, 0};
     bed_reference_position(source, position);

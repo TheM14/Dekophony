@@ -1,106 +1,25 @@
-
-#include "joc_bitstream/bed_layout_map.h"
+#include "bed_routing.h"
 
 #include <cmath>
 #include <cstring>
 
-#include "speaker/speaker_layouts.h"
+#include "foundation/bed_channels.h"
+#include "speaker_layouts.h"
 
-namespace joc::joc {
+namespace joc::speaker {
 namespace {
 
-// 每个扬声器布局的标准声道名（按该布局的标准声道顺序排列）。
-struct LayoutChannels {
-    std::uint32_t out_ch_config;
-    std::uint32_t count;
-    const char* names[16];
-};
-
-constexpr LayoutChannels kLayoutChannels[] = {
-    {0, 2, {"L", "R"}},
-    {3, 4, {"L", "R", "C", "LFE"}},
-    {255, 4, {"L", "R", "Lrs", "Rrs"}},
-    {7, 6, {"L", "R", "C", "LFE", "Ls", "Rs"}},
-    {11, 8, {"L", "R", "C", "LFE", "Ls", "Rs", "Lrs", "Rrs"}},
-    {13, 8, {"L", "R", "C", "LFE", "Ls", "Rs", "Ltm", "Rtm"}},
-    {14, 10, {"L", "R", "C", "LFE", "Ls", "Rs", "Ltf", "Rtf", "Ltr", "Rtr"}},
-    {15, 10, {"L", "R", "C", "LFE", "Ls", "Rs", "Lrs", "Rrs", "Ltm", "Rtm"}},
-    {16, 12, {"L", "R", "C", "LFE", "Ls", "Rs", "Lrs", "Rrs", "Ltf", "Rtf", "Ltr", "Rtr"}},
-    {19, 14, {"L", "R", "C", "LFE", "Ls", "Rs", "Lrs", "Rrs", "Lw", "Rw",
-              "Ltf", "Rtf", "Ltr", "Rtr"}},
-    {20, 16, {"L", "R", "C", "LFE", "Ls", "Rs", "Lrs", "Rrs", "Lw", "Rw",
-              "Ltf", "Rtf", "Ltm", "Rtm", "Ltr", "Rtr"}},
-};
-
-const ejoc::speaker_tables::LayoutGeometry* geometry_for(std::uint32_t out_ch_config) {
-    for (const ejoc::speaker_tables::LayoutGeometry& layout : ejoc::speaker_tables::kLayouts) {
-        if (layout.out_ch_config == out_ch_config) {
-            return &layout;
-        }
-    }
-    return nullptr;
-}
-
-}  // namespace
-
-bool layout_bed_anchor(std::uint32_t out_ch_config, BedChannel channel,
-                       std::uint16_t q15[3]) {
-    if (q15 == nullptr) {
-        return false;
-    }
-    const char* name = bed_channel_short_name(channel);
-    if (name == nullptr || name[0] == '\0' || std::strcmp(name, "LFE") == 0) {
-        return false;
-    }
-    const LayoutChannels* table = nullptr;
-    for (const LayoutChannels& entry : kLayoutChannels) {
-        if (entry.out_ch_config == out_ch_config) {
-            table = &entry;
-            break;
-        }
-    }
-    const ejoc::speaker_tables::LayoutGeometry* geometry = geometry_for(out_ch_config);
-    if (table == nullptr || geometry == nullptr) {
-        return false;
-    }
-    // channel_names 与区域几何同序（region 的 speaker_id 就是这里的下标），
-    // 因此同名声道不需要再经 standard_from_internal 换序。
-    int internal_index = -1;
-    for (std::uint32_t index = 0; index < table->count; ++index) {
-        if (std::strcmp(table->names[index], name) == 0) {
-            internal_index = static_cast<int>(index);
-            break;
-        }
-    }
-    if (internal_index < 0) {
-        return false;
-    }
-    const std::uint8_t internal = static_cast<std::uint8_t>(internal_index);
-    const ejoc::speaker_tables::RegionGeometry& region = geometry->regions[0];
-    for (std::uint32_t point = 0; point < region.point_count; ++point) {
-        if (region.points[point].speaker_id != internal) {
-            continue;
-        }
-        for (int axis = 0; axis < 3; ++axis) {
-            q15[axis] = region.points[point].coordinate_q15[axis];
-        }
-        return true;
-    }
-    return false;
-}
-
-
-namespace {
+using audio::BedChannel;
 
 // ETSI TS 103 420 Table B.10: the fixed ADM position of every Table 12 bed
 // channel.  bed_output_description() matches these points against the target
-// layout; the kChannels table in bed_layout.cpp keeps the ADM/binaural path's coordinates.
+// layout; the kChannels table in foundation/bed_channels.h keeps the ADM/binaural path's coordinates.
 struct TableB10Position {
     BedChannel channel;
     double xyz[3];
 };
 
-constexpr TableB10Position kTableB10[oamd::kBedLabelCount] = {
+constexpr TableB10Position kTableB10[kBedLabelCount] = {
     {BedChannel::kLeft, {-1.0, 1.0, 0.0}},
     {BedChannel::kRight, {1.0, 1.0, 0.0}},
     {BedChannel::kCenter, {0.0, 1.0, 0.0}},
@@ -249,7 +168,7 @@ int nearest_channel(const double desired[3], const std::int32_t positions[][3],
 }
 
 // 输出声道 index -> 该声道的 Q15 方位；LFE 与非空间声道给 sentinel。
-void channel_positions(const speaker::LayoutInfo& layout,
+void channel_positions(const LayoutInfo& layout,
                        std::int32_t positions[][3]) {
     for (int index = 0; index < kMaxChannels; ++index) {
         set_sentinel(positions[index]);
@@ -293,7 +212,7 @@ void channel_positions(const speaker::LayoutInfo& layout,
     }
 }
 
-int channel_index(const speaker::LayoutInfo& layout, const char* name) {
+int channel_index(const LayoutInfo& layout, const char* name) {
     if (name == nullptr || layout.channel_names == nullptr) {
         return -1;
     }
@@ -305,7 +224,7 @@ int channel_index(const speaker::LayoutInfo& layout, const char* name) {
     return -1;
 }
 
-double attenuation_db(const speaker::LayoutInfo& layout) {
+double attenuation_db(const LayoutInfo& layout) {
     for (const AttenuationEntry& entry : kAttenuation) {
         if (std::strcmp(entry.compact_name, layout.compact_name) == 0) {
             return entry.db;
@@ -320,7 +239,7 @@ const std::int32_t (*bed_reference_positions_q15())[3] {
     return kReferencePositions;
 }
 
-BedOutputDescription bed_output_description(const speaker::LayoutInfo& layout) {
+BedOutputDescription bed_output_description(const LayoutInfo& layout) {
     BedOutputDescription description;
     std::int32_t positions[kMaxChannels][3];
     channel_positions(layout, positions);
@@ -332,10 +251,10 @@ BedOutputDescription bed_output_description(const speaker::LayoutInfo& layout) {
     for (std::uint32_t index = 0; index < output_count; ++index) {
         description.output_labels.push_back(nearest_reference(positions[index]));
     }
-    for (int label = 0; label < oamd::kBedLabelCount; ++label) {
+    for (int label = 0; label < kBedLabelCount; ++label) {
         const BedChannel channel = static_cast<BedChannel>(label);
-        const char* name = channel == BedChannel::kLfe2 ? nullptr
-                                                        : bed_channel_short_name(channel);
+        const auto* spec = bed::spec_of(channel);
+        const char* name = spec && channel != BedChannel::kLfe2 ? spec->short_name : nullptr;
         int slot = -1;
         if (name != nullptr && name[0] != '\0') {
             slot = channel_index(layout, name);
@@ -386,4 +305,4 @@ BedOutputDescription bed_output_description(const speaker::LayoutInfo& layout) {
     return description;
 }
 
-}  // namespace joc::joc
+}  // namespace joc::speaker

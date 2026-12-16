@@ -7,7 +7,7 @@
 #include "foundation/status.h"
 #include "hrtf/jochrtf.h"
 #include "hrtf/rosella_model.h"
-#include "joc_bitstream/bed_layout_map.h"
+#include "joc_bitstream/bed_layout.h"
 
 namespace joc::stream {
 
@@ -15,14 +15,15 @@ namespace {
 
 constexpr std::size_t kFrameSamples = JOC_FRAME_SAMPLES;
 
-}  // namespace
-
-Stream::~Stream() {
-    if (speaker_.handle != nullptr) {
-        ejoc_speaker_renderer_destroy(speaker_.handle);
-        speaker_.handle = nullptr;
+void pad_planes(const audio::ObjectAudioFrame& frame, std::size_t planes,
+                std::vector<float>& output) {
+    output.assign(planes * kFrameSamples, 0.0f);
+    for (std::size_t i = 0; i <= frame.object_count; ++i) {
+        std::copy_n(frame.plane(i), frame.frame_samples, output.data() + i * kFrameSamples);
     }
 }
+
+}  // namespace
 
 void Stream::reset_state() {
     pending_metadata_.reset();
@@ -38,17 +39,6 @@ void Stream::reset_state() {
     read_offset_ = 0;
     info_ = Info();
     info_.output_channels = output_channels_;
-    if (speaker_.handle != nullptr) {
-        ejoc_speaker_renderer_reset(speaker_.handle);
-        speaker_.state.reset();
-        if (speaker_.meta_configured) { speaker_.meta.reset(); }
-        speaker_.meta_engaged = false;
-        speaker_.output.clear();
-        for (auto& fixed : speaker_.bed_override) { fixed = false; }
-        speaker_.last_had_payload = false;
-        // Back to the initial controls; the next trim element replaces them.
-        speaker_.controls_ready = false;
-    }
     if (binaural_ready_) {
         binaural_.reset();
     }
@@ -87,18 +77,13 @@ Status Stream::create(const Config& config) {
     }
 
     if (config_.output == JOC_STREAM_OUT_SPEAKER) {
+        speaker::Options options;
+        options.layout = config_.layout;
+        options.metadata_offset = config_.metadata_offset;
+        const auto status = speaker_.open(options);
+        if (!status.ok()) { return status; }
         speaker_enabled_ = true;
-        if (!speaker::layout_by_name(config_.layout.c_str(), &speaker_.layout)) {
-            return Status::fail(JOC_ERR_LAYOUT_UNSUPPORTED, stage::kRender,
-                                "unknown speaker layout: " + config_.layout);
-        }
-        speaker_.metadata_offset = config_.metadata_offset;
-        speaker_.handle = ejoc_speaker_renderer_create(speaker_.layout.speaker_bitfield);
-        if (speaker_.handle == nullptr) {
-            return Status::fail(JOC_ERR_RENDER_FAILED, stage::kRender,
-                                "cannot create the speaker renderer");
-        }
-        output_channels_ = speaker_.layout.channel_count;
+        output_channels_ = speaker_.output_channels();
     } else if (config_.output == JOC_STREAM_OUT_BINAURAL) {
         binaural_enabled_ = true;
         // The HRTF input precedence is joc_task_config's: a Rosella
@@ -185,18 +170,6 @@ void Stream::apply_bed_positions(const audio::ProgramState& program) {
             if (rosella_ready_) {
                 rosella_.set_fixed_position(static_cast<int>(slot) + 1, xyz);
             }
-        }
-        if (!speaker_enabled_) {
-            continue;
-        }
-        std::uint16_t q15[3] = {0, 0, 0};
-        if (!::joc::joc::layout_bed_anchor(speaker_.layout.out_ch_config, channel, q15) &&
-            !::joc::joc::bed_channel_q15(channel, q15)) {
-            continue;
-        }
-        speaker_.bed_override[slot] = true;
-        for (int axis = 0; axis < oamd::kAxes; ++axis) {
-            speaker_.bed_positions[slot][axis] = q15[axis];
         }
     }
 }
@@ -312,10 +285,18 @@ Status Stream::process_pcm_layout_frames(bool drain_all) {
         if (!drain_all && buffered_samples() >= kMaxRenderAheadSamples) { break; }
         const auto frame = pcm_input_.pull(object_frame_);
         if (!frame.ok()) { return frame; }
+        const auto input_samples = object_frame_.frame_samples;
+        // A C stream exposes whole blocks. Its metadata offset may land in
+        // the silent part of the last block, even for a single short input.
+        if (speaker_enabled_ && input_samples < kFrameSamples) {
+            pad_planes(object_frame_, object_frame_.object_count + 1u, objects_frame_);
+            object_frame_.pcm_planar.swap(objects_frame_);
+            object_frame_.frame_samples = JOC_FRAME_SAMPLES;
+        }
         const auto rendered = render_object_frame();
         if (!rendered.ok()) { return rendered; }
         ++info_.frames_in;
-        info_.samples_in += object_frame_.frame_samples;
+        info_.samples_in += input_samples;
     }
     return Status::success();
 }
@@ -330,9 +311,13 @@ Status Stream::process_objects16_frames(bool drain_all) {
         }
         const auto first = objects_pending_.begin() +
                            static_cast<std::ptrdiff_t>(objects_read_offset_);
-        objects_frame_.assign(first, first + static_cast<std::ptrdiff_t>(kFrameValues));
+        object_frame_.pts_samples = info_.samples_in;
+        object_frame_.frame_samples = JOC_FRAME_SAMPLES;
+        object_frame_.object_count = JOC_OUTPUT_CHANNELS - 1;
+        object_frame_.metadata.reset();
+        object_frame_.pcm_planar.assign(first, first + static_cast<std::ptrdiff_t>(kFrameValues));
         objects_read_offset_ += kFrameValues;
-        const Status rendered = render_objects16(objects_frame_);
+        const Status rendered = render_object_frame();
         if (!rendered.ok()) {
             return rendered;
         }
@@ -408,6 +393,15 @@ void Stream::compact_bed_pending() {
 
 Status Stream::render_object_frame() {
     auto& frame = object_frame_;
+    if (speaker_enabled_) {
+        const auto rendered = speaker_.render(frame, produced_);
+        if (!rendered.ok()) { return rendered; }
+        output_.reserve(output_.size() + produced_.size());
+        for (const double sample : produced_) { output_.push_back(static_cast<float>(sample)); }
+        ++info_.frames_out;
+        info_.samples_out += frame.frame_samples;
+        return Status::success();
+    }
     if (!frame.valid() || frame.object_count >= JOC_OUTPUT_CHANNELS ||
         frame.frame_samples > kFrameSamples) {
         return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kRender,
@@ -422,33 +416,13 @@ Status Stream::render_object_frame() {
     if (frame.object_count + 1 == JOC_OUTPUT_CHANNELS && frame.frame_samples == kFrameSamples) {
         return render_objects16(frame.pcm_planar);
     }
-    objects_frame_.assign(JOC_OUTPUT_CHANNELS * kFrameSamples, 0.0f);
-    for (std::size_t i = 0; i <= frame.object_count; ++i) {
-        std::copy_n(frame.plane(i), frame.frame_samples, objects_frame_.data() + i * kFrameSamples);
-    }
+    pad_planes(frame, JOC_OUTPUT_CHANNELS, objects_frame_);
     return render_objects16(objects_frame_);
 }
 
 Status Stream::render_objects16(const std::vector<float>& objects16) {
     if (config_.output == JOC_STREAM_OUT_PCM_OBJECTS16) {
         output_.insert(output_.end(), objects16.begin(), objects16.end());
-        info_.frames_out++;
-        info_.samples_out += kFrameSamples;
-        return Status::success();
-    }
-    if (speaker_enabled_) {
-        std::string error;
-        const Status stepped =
-            speaker::step(&speaker_, objects16,
-                          pending_metadata_ ? &*pending_metadata_ : nullptr,
-                          &error);
-        if (!stepped.ok()) {
-            return Status::fail(stepped.code(), stage::kRender, error);
-        }
-        output_.reserve(output_.size() + speaker_.output.size());
-        for (const double value : speaker_.output) {
-            output_.push_back(static_cast<float>(value));
-        }
         info_.frames_out++;
         info_.samples_out += kFrameSamples;
         return Status::success();
@@ -616,6 +590,10 @@ Status Stream::reset() {
         return Status::fail(JOC_ERR_STATE, stage::kRender, "stream is not created");
     }
     reset_state();
+    if (speaker_enabled_) {
+        const auto status = speaker_.reset();
+        if (!status.ok()) { return status; }
+    }
     if (rebuilder_) {
         return rebuilder_->open({config_.gain_db, config_.native_threads,
                                  config_.object_delay_samples});

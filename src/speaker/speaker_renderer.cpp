@@ -5,8 +5,8 @@
 #define EJOC_BUILD_DLL
 #endif
 #include "eac3joc_core.h"
-#include "joc_bitstream/bed_layout_map.h"
-#include "oamd/oamd_math.h"
+#include "speaker/bed_routing.h"
+#include "speaker/oamd_math.h"
 #include "speaker/speaker_meta.h"
 #include "speaker/speaker_trim.h"
 #include "speaker_layouts.h"
@@ -21,7 +21,7 @@
 #include <memory>
 #include <new>
 #include <string>
-#include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace ejoc::speaker {
@@ -282,13 +282,6 @@ public:
         return 0;
     }
 
-    // Renders one 32-sample legacy block into an already zeroed interleaved
-    // output, using the same point-renderer state as process().  The metadata
-    // path consumes this for the blocks that precede its first targets.
-    void render_legacy_block(const float* input, const std::size_t block,
-                             double* output) noexcept {
-        mix_block(input, output, block, (layout_->speaker_bitfield & 0x4u) != 0);
-    }
 
 private:
     // Warp 2/3 render the 5.1-family and 4.0 layouts through an expanded
@@ -771,13 +764,7 @@ int EJOC_CALL ejoc_speaker_renderer_process(
 
 }  // extern "C"
 
-// Metadata application path (src/speaker_renderer.py HEAD).  The legacy point
-// renderer above stays untouched: this section owns the block-state path.
-#include "speaker/speaker_meta.h"
-
-#include "joc_bitstream/bed_layout_map.h"
-#include "oamd/oamd_math.h"
-
+// Metadata application for the public object-frame renderer.
 namespace joc::speaker {
 
 namespace {
@@ -819,10 +806,8 @@ void equal_power_pair(const double position, double& lower, double& upper) {
     upper = std::sin(angle);
 }
 
-std::uint32_t align_metadata_sample(const std::uint32_t sample) {
-    return static_cast<std::uint32_t>(
-        kBlockSamples * ((static_cast<std::uint64_t>(sample) + kBlockSamples / 2 - 1) /
-                         kBlockSamples));
+std::uint64_t align_metadata_sample(std::uint64_t sample) {
+    return kBlockSamples * ((sample + kBlockSamples / 2 - 1) / kBlockSamples);
 }
 
 std::uint32_t ramp_block_count(const std::uint32_t duration_samples) {
@@ -977,7 +962,7 @@ struct MetaRenderer::Impl {
     int channels = 0;
     int calc_channels = 0;
     // Output (standard) channel index of every internal channel.  The layout
-    // table stores internal_to_standard, so the renderer needs its inverse.
+    // table maps output indices to internal IDs, so the mixer needs its inverse.
     std::array<std::uint8_t, kOutputChannels> standard_for_internal{};
     double window[kBlockSamples] = {};
 
@@ -991,8 +976,8 @@ struct MetaRenderer::Impl {
     std::vector<std::int32_t> remaining;
     std::vector<int> slots;
     std::vector<int> labels;
-    std::unordered_map<int, oamd::IsfBasis> isf_cache;
-    std::map<std::uint32_t, std::vector<PendingTargets>> pending;
+    std::map<std::pair<std::uint32_t, int>, oamd::IsfBasis> isf_cache;
+    std::map<std::uint64_t, std::vector<PendingTargets>> pending;
     std::string error;
 
     Status fail(const joc_error code, const char* reason, const std::string& message) {
@@ -1002,29 +987,30 @@ struct MetaRenderer::Impl {
 
     Status configure(const LayoutInfo& layout);
     void reset_state();
-    bool bypassed(const oamd::OamdTrim* trim, const int object_index) const;
-    Status init_meta(const oamd::FrameState& frame);
-    Status compute_targets(const oamd::FrameState& frame, const std::uint32_t block_index,
+    bool bypassed(const audio::ProgramTrim* trim, const int object_index) const;
+    Status init_meta(const audio::Scene& frame);
+    Status compute_targets(const audio::Scene& frame, const std::uint32_t block_index,
                            const ejoc_speaker_controls& controls,
-                           const oamd::OamdTrim* trim, const std::uint32_t size_budget,
+                           const audio::ProgramTrim* trim, const std::uint32_t size_budget,
                            std::vector<double>* targets);
-    void dynamic_spatial(const oamd::ObjectRenderState& state, const std::uint32_t warp_mode,
-                         const ejoc_speaker_controls& controls, const oamd::OamdTrim* trim,
+    void dynamic_spatial(const audio::ObjectRenderState& state, const std::uint32_t warp_mode,
+                         const ejoc_speaker_controls& controls, const audio::ProgramTrim* trim,
                          const int object_index, const bool force_zero_size,
                          std::vector<double>& spatial);
-    void bed_spatial(const oamd::ProgramState& program, const int label,
+    void bed_spatial(const audio::ProgramState& program, const int label,
                      const std::uint32_t warp_mode, const ejoc_speaker_controls& controls,
-                     const oamd::OamdTrim* trim, const int object_index,
+                     const audio::ProgramTrim* trim, const int object_index,
                      std::vector<double>& spatial) const;
-    void isf_spatial(const oamd::ProgramState& program, const int object_index,
-                     const std::uint32_t warp_mode, const oamd::OamdTrim* trim,
+    void isf_spatial(const audio::ProgramState& program, const int object_index,
+                     const std::uint32_t warp_mode, const audio::ProgramTrim* trim,
                      std::vector<double>& spatial);
     void fold_vector(const std::vector<double>& input, const std::uint32_t warp_mode,
                      std::vector<double>& output) const;
     void apply_targets(const std::vector<double>& targets, const std::uint32_t ramp_samples);
-    void render_meta_block(const float* input, const std::uint32_t block, double* output);
-    Status schedule(const oamd::OamdUpdate& update, const std::uint32_t event_sample,
-                    const ejoc_speaker_controls& controls, const oamd::OamdTrim* trim,
+    void render_meta_block(const audio::ObjectAudioFrame& frame, std::size_t start,
+                           int first, int count, double* output);
+    Status schedule(const audio::Scene& scene, const std::uint64_t event_sample,
+                    const ejoc_speaker_controls& controls, const audio::ProgramTrim* trim,
                     const std::uint32_t size_budget);
 };
 
@@ -1107,18 +1093,18 @@ void MetaRenderer::Impl::reset_state() {
     error.clear();
 }
 
-bool MetaRenderer::Impl::bypassed(const oamd::OamdTrim* trim, const int object_index) const {
-    if (trim == nullptr || object_index < 0 || object_index >= oamd::kMaxSlots) {
+bool MetaRenderer::Impl::bypassed(const audio::ProgramTrim* trim, const int object_index) const {
+    if (trim == nullptr || object_index < 0 || object_index >= audio::kMaxSlots) {
         return false;
     }
     return trim->disable_per_object[object_index];
 }
 
-Status MetaRenderer::Impl::init_meta(const oamd::FrameState& frame) {
-    const oamd::ProgramState& program = frame.program;
+Status MetaRenderer::Impl::init_meta(const audio::Scene& frame) {
+    const audio::ProgramState& program = frame.program;
     std::vector<int> declared_labels;
     declared_labels.reserve(program.bed_labels.size());
-    for (const ::joc::joc::BedChannel channel : program.bed_labels) {
+    for (const audio::BedChannel channel : program.bed_labels) {
         declared_labels.push_back(static_cast<int>(channel) + 1);
     }
     const std::uint32_t num_bed = program.num_bed_objects;
@@ -1145,19 +1131,13 @@ Status MetaRenderer::Impl::init_meta(const oamd::FrameState& frame) {
         const int label = object < declared_labels.size()
                               ? declared_labels[object]
                               : -1;
-        const oamd::ObjectKind kind =
+        const audio::ObjectKind kind =
             object < frame.objects.size() ? frame.objects[object].kind
-                                          : oamd::ObjectKind::kDynamic;
-        if (kind == oamd::ObjectKind::kBed &&
+                                          : audio::ObjectKind::kDynamic;
+        if (kind == audio::ObjectKind::kBed &&
             (label == kLfeBedLabel || label == kLfe2BedLabel)) {
             object_slots.push_back(0);
         } else {
-            if (slot > 15) {
-                return fail(JOC_ERR_OAMD_UNSUPPORTED_VARIANT, "object_slot_overflow",
-                            "OAMD metadata carries more than 15 JOC object slots "
-                            "(object_count=" +
-                                std::to_string(frame.object_count) + ")");
-            }
             object_slots.push_back(slot);
             ++slot;
         }
@@ -1206,10 +1186,10 @@ Status MetaRenderer::Impl::init_meta(const oamd::FrameState& frame) {
     return Status::success();
 }
 
-Status MetaRenderer::Impl::compute_targets(const oamd::FrameState& frame,
+Status MetaRenderer::Impl::compute_targets(const audio::Scene& frame,
                                            const std::uint32_t block_index,
                                            const ejoc_speaker_controls& controls,
-                                           const oamd::OamdTrim* trim,
+                                           const audio::ProgramTrim* trim,
                                            const std::uint32_t size_budget,
                                            std::vector<double>* targets) {
     const std::uint32_t count = frame.object_count;
@@ -1224,9 +1204,9 @@ Status MetaRenderer::Impl::compute_targets(const oamd::FrameState& frame,
             block_index >= frame.objects[object].blocks.size()) {
             continue;
         }
-        const oamd::ObjectRenderState& state =
+        const audio::ObjectRenderState& state =
             frame.objects[object].blocks[block_index].render;
-        if (frame.objects[object].kind == oamd::ObjectKind::kDynamic &&
+        if (frame.objects[object].kind == audio::ObjectKind::kDynamic &&
             !state.not_active && (state.size_mode == 1u || state.size_mode == 2u) &&
             !state.snap && state.divergence_q == 0u) {
             size_objects.push_back(object);
@@ -1259,20 +1239,20 @@ Status MetaRenderer::Impl::compute_targets(const oamd::FrameState& frame,
             block_index >= frame.objects[object].blocks.size()) {
             continue;
         }
-        const oamd::ObjectRenderState& state =
+        const audio::ObjectRenderState& state =
             frame.objects[object].blocks[block_index].render;
         if (state.not_active) {
             continue;
         }
-        const oamd::ObjectKind kind = frame.objects[object].kind;
+        const audio::ObjectKind kind = frame.objects[object].kind;
         const std::uint32_t warp_mode = controls.warp_mode;
-        if (kind == oamd::ObjectKind::kDynamic) {
+        if (kind == audio::ObjectKind::kDynamic) {
             dynamic_spatial(state, warp_mode, controls, trim, static_cast<int>(object),
                             zero_size[object] != 0, spatial);
-        } else if (kind == oamd::ObjectKind::kBed) {
+        } else if (kind == audio::ObjectKind::kBed) {
             bed_spatial(frame.program, labels[object], warp_mode, controls, trim,
                         static_cast<int>(object), spatial);
-        } else if (kind == oamd::ObjectKind::kIsf) {
+        } else if (kind == audio::ObjectKind::kIsf) {
             isf_spatial(frame.program, static_cast<int>(object), warp_mode, trim,
                         spatial);
         } else {
@@ -1289,10 +1269,10 @@ Status MetaRenderer::Impl::compute_targets(const oamd::FrameState& frame,
     return Status::success();
 }
 
-void MetaRenderer::Impl::dynamic_spatial(const oamd::ObjectRenderState& state,
+void MetaRenderer::Impl::dynamic_spatial(const audio::ObjectRenderState& state,
                                          const std::uint32_t warp_mode,
                                          const ejoc_speaker_controls& controls,
-                                         const oamd::OamdTrim* trim, const int object_index,
+                                         const audio::ProgramTrim* trim, const int object_index,
                                          const bool force_zero_size,
                                          std::vector<double>& spatial) {
     const bool folding = fold_possible && warp_mode >= 2u;
@@ -1440,13 +1420,13 @@ void MetaRenderer::Impl::dynamic_spatial(const oamd::ObjectRenderState& state,
     }
 }
 
-void MetaRenderer::Impl::bed_spatial(const oamd::ProgramState& program, const int label,
+void MetaRenderer::Impl::bed_spatial(const audio::ProgramState& program, const int label,
                                      const std::uint32_t warp_mode,
                                      const ejoc_speaker_controls& controls,
-                                     const oamd::OamdTrim* trim, const int object_index,
+                                     const audio::ProgramTrim* trim, const int object_index,
                                      std::vector<double>& spatial) const {
     spatial.assign(static_cast<std::size_t>(channels), 0.0);
-    if (label < 1 || label > oamd::kBedLabelCount) {
+    if (label < 1 || label > kBedLabelCount) {
         return;
     }
     const bool folding = fold_possible && warp_mode >= 2u;
@@ -1507,9 +1487,9 @@ void MetaRenderer::Impl::bed_spatial(const oamd::ProgramState& program, const in
     }
 }
 
-void MetaRenderer::Impl::isf_spatial(const oamd::ProgramState& program,
+void MetaRenderer::Impl::isf_spatial(const audio::ProgramState& program,
                                      const int object_index, const std::uint32_t warp_mode,
-                                     const oamd::OamdTrim* trim,
+                                     const audio::ProgramTrim* trim,
                                      std::vector<double>& spatial) {
     spatial.assign(static_cast<std::size_t>(channels), 0.0);
     const oamd::MetadataParams* params = oamd::metadata_params();
@@ -1520,13 +1500,12 @@ void MetaRenderer::Impl::isf_spatial(const oamd::ProgramState& program,
     const int row = object_index - static_cast<int>(program.num_bed_objects);
     const bool folding = fold_possible && warp_mode >= 2u;
     const ejoc::speaker_tables::LayoutGeometry& layout = folding ? *calc : *geometry;
-    const std::string& calc_key =
-        folding ? std::string(calc_info.compact_name) : std::string(info.compact_name);
-    auto found = isf_cache.find(isf_idx);
+    // A warp update can change the calculation layout without changing isf_idx.
+    const auto key = std::make_pair(layout.speaker_bitfield, isf_idx);
+    auto found = isf_cache.find(key);
     if (found == isf_cache.end()) {
-        found = isf_cache.emplace(isf_idx,
-                                  oamd::assemble_isf(*params, calc_key.c_str(), isf_idx))
-                    .first;
+        const char* name = folding ? calc_info.compact_name : info.compact_name;
+        found = isf_cache.emplace(key, oamd::assemble_isf(*params, name, isf_idx)).first;
     }
     const oamd::IsfBasis& basis = found->second;
     if (row < 0 || row >= basis.rows) {
@@ -1603,43 +1582,35 @@ void MetaRenderer::Impl::apply_targets(const std::vector<double>& targets,
     meta_ready = true;
 }
 
-void MetaRenderer::Impl::render_meta_block(const float* input, const std::uint32_t block,
+void MetaRenderer::Impl::render_meta_block(const audio::ObjectAudioFrame& frame,
+                                           std::size_t start, int first, int count,
                                            double* output) {
-    const std::uint32_t start = block * static_cast<std::uint32_t>(kBlockSamples);
     const std::uint8_t* standard_map = standard_for_internal.data();
     for (std::uint32_t object = 0; object < n_meta; ++object) {
-        const int slot = slots[object];
-        if (slot < 0) {
-            continue;
-        }
+        const float* plane = frame.plane(static_cast<std::size_t>(slots[object]));
         const std::size_t base =
             static_cast<std::size_t>(object) * static_cast<std::size_t>(channels);
         for (int channel = 0; channel < channels; ++channel) {
             const std::size_t index = base + static_cast<std::size_t>(channel);
             const bool active = remaining[index] > 0;
             const double fixed_gain = target[index];
-            if (!active && fixed_gain == 0.0) {
+            if (!plane || (!active && fixed_gain == 0.0)) {
                 continue;
             }
             const std::size_t standard =
                 standard_map[static_cast<std::size_t>(channel)];
-            for (int sample = 0; sample < kBlockSamples; ++sample) {
+            for (int sample = 0; sample < count; ++sample) {
                 const double gain =
                     active ? current[index] +
-                                 window[static_cast<std::size_t>(sample)] * step[index]
+                                 window[static_cast<std::size_t>(first + sample)] * step[index]
                            : fixed_gain;
-                output[(static_cast<std::size_t>(start) +
-                        static_cast<std::size_t>(sample)) *
-                           static_cast<std::size_t>(channels) +
-                       standard] +=
-                    static_cast<double>(
-                        input[(static_cast<std::size_t>(start) +
-                               static_cast<std::size_t>(sample)) *
-                                  static_cast<std::size_t>(kOutputChannels) +
-                              static_cast<std::size_t>(slot)]) *
-                    gain;
+                const auto n = start + static_cast<std::size_t>(sample);
+                output[n * static_cast<std::size_t>(channels) + standard] +=
+                    static_cast<double>(plane[n]) * gain;
             }
         }
+        // A short source frame can split a ramp block. Advance only once.
+        if (first + count != kBlockSamples) { continue; }
         for (int channel = 0; channel < channels; ++channel) {
             const std::size_t index = base + static_cast<std::size_t>(channel);
             if (remaining[index] > 0) {
@@ -1653,12 +1624,11 @@ void MetaRenderer::Impl::render_meta_block(const float* input, const std::uint32
     }
 }
 
-Status MetaRenderer::Impl::schedule(const oamd::OamdUpdate& update,
-                                    const std::uint32_t event_sample,
+Status MetaRenderer::Impl::schedule(const audio::Scene& frame,
+                                    const std::uint64_t event_sample,
                                     const ejoc_speaker_controls& controls,
-                                    const oamd::OamdTrim* trim,
+                                    const audio::ProgramTrim* trim,
                                     const std::uint32_t size_budget) {
-    const oamd::FrameState& frame = update.frame_state;
     const Status initialized = init_meta(frame);
     if (!initialized.ok()) {
         return initialized;
@@ -1669,9 +1639,9 @@ Status MetaRenderer::Impl::schedule(const oamd::OamdUpdate& update,
         // The reference accumulates the element sample offset twice here: once
         // through this addition and once through block_offset_samples, which
         // already contains it.  Keep the same arithmetic.
-        const std::uint32_t sample =
+        const auto sample =
             event_sample + frame.sample_offset + frame.blocks[block_index].block_offset_samples;
-        const std::uint32_t aligned = align_metadata_sample(sample);
+        const auto aligned = align_metadata_sample(sample);
         std::vector<double> targets;
         const Status computed = compute_targets(frame, static_cast<std::uint32_t>(block_index),
                                                 controls, trim, size_budget, &targets);
@@ -1712,10 +1682,10 @@ const char* MetaRenderer::last_error() const {
     return impl_->error.empty() ? "" : impl_->error.c_str();
 }
 
-Status MetaRenderer::block_targets(const oamd::OamdUpdate& update,
+Status MetaRenderer::block_targets(const audio::Scene& scene,
                                    const std::uint32_t block_index,
                                    const ejoc_speaker_controls& controls,
-                                   const oamd::OamdTrim* trim,
+                                   const audio::ProgramTrim* trim,
                                    const std::uint32_t size_budget,
                                    MetadataTargets* out) const {
     if (!impl_->configured || out == nullptr) {
@@ -1731,104 +1701,83 @@ Status MetaRenderer::block_targets(const oamd::OamdUpdate& update,
     scratch.step.clear();
     scratch.remaining.clear();
     scratch.pending.clear();
-    const Status initialized = scratch.init_meta(update.frame_state);
+    const Status initialized = scratch.init_meta(scene);
     if (!initialized.ok()) {
         return initialized;
     }
     std::vector<double> targets;
     const Status computed =
-        scratch.compute_targets(update.frame_state, block_index, controls, trim,
+        scratch.compute_targets(scene, block_index, controls, trim,
                                 size_budget, &targets);
     if (!computed.ok()) {
         return computed;
     }
-    out->object_count = update.frame_state.object_count;
+    out->object_count = scene.object_count;
     out->channel_count = static_cast<std::uint32_t>(scratch.channels);
     out->values = std::move(targets);
     return Status::success();
 }
 
-Status MetaRenderer::process_frame(
-    ejoc_speaker_renderer_handle legacy, const float* objects16_interleaved,
-    const std::uint32_t sample_count, const oamd::OamdUpdate* update,
-    const std::uint32_t metadata_offset, const ejoc_speaker_controls& controls,
-    const oamd::OamdTrim* trim, const std::uint32_t raw_trim_mode,
-    const std::uint32_t size_budget, double* output_interleaved) {
+Status MetaRenderer::process_frame(const audio::ObjectAudioFrame& frame,
+                                   const std::uint32_t metadata_offset,
+                                   const ejoc_speaker_controls& controls,
+                                   const audio::ProgramTrim* trim,
+                                   const std::uint32_t size_budget, double* output) {
     Impl& state = *impl_;
     state.error.clear();
-    if (!state.configured) {
+    if (!state.configured || !output) {
         return Status::fail(JOC_ERR_STATE, stage::kRender,
-                            "speaker: metadata renderer is not configured");
+                            "speaker: missing layout or output buffer");
     }
-    if (!objects16_interleaved || !output_interleaved) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kRender,
-                            "speaker: null PCM pointer passed to the metadata renderer");
-    }
-    if (sample_count == 0u || sample_count % static_cast<std::uint32_t>(kBlockSamples) != 0u) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kRender,
-                            "speaker: sample_count must be a multiple of 32");
-    }
-    if (metadata_offset > sample_count) {
-        return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kRender,
-                            "speaker: metadata offset outside process call");
-    }
-    state.raw_trim_mode = raw_trim_mode;
-    const std::size_t total_samples = sample_count;
-    std::fill(output_interleaved,
-              output_interleaved + total_samples * static_cast<std::size_t>(state.channels),
-              0.0);
-
-    const std::uint32_t total_blocks = sample_count / static_cast<std::uint32_t>(kBlockSamples);
-    const std::uint32_t event_block =
-        align_metadata_sample(metadata_offset) / static_cast<std::uint32_t>(kBlockSamples);
-    // Frames without OAMD metadata skip scheduling while keeping `pending` and
-    // active `current`/`target`/`step` ramp state intact, naturally holding the
-    // last spatial rendering state across metadata gaps.
-    const bool has_metadata =
-        update != nullptr && update->has_frame_state && update->frame_state.object_count != 0u;
+    state.raw_trim_mode = trim ? trim->global_trim_mode : 0;
+    const std::size_t channels = static_cast<std::size_t>(state.channels);
+    std::fill_n(output, frame.frame_samples * channels, 0.0);
+    // Block zero starts 'phase' samples before this frame. A metadata gap
+    // continues the existing ramp, including the phase within a 32-sample block.
+    const auto phase = frame.pts_samples % kBlockSamples;
+    const auto event_sample = phase + metadata_offset;
+    const auto event_block = align_metadata_sample(event_sample) / kBlockSamples;
+    const bool has_metadata = frame.metadata && frame.metadata->object_count != 0;
     bool scheduled = false;
-    for (std::uint32_t block = 0; block < total_blocks; ++block) {
+    std::size_t start = 0;
+    while (start < frame.frame_samples) {
+        const auto block = (phase + start) / kBlockSamples;
+        const int first = static_cast<int>((phase + start) % kBlockSamples);
+        const auto count = std::min<std::size_t>(kBlockSamples - first, frame.frame_samples - start);
         if (has_metadata && !scheduled && block == event_block) {
-            const Status status = state.schedule(*update, metadata_offset, controls, trim,
+            const Status status = state.schedule(*frame.metadata, event_sample, controls, trim,
                                                  size_budget);
-            if (!status.ok()) {
-                return status;
-            }
+            if (!status.ok()) { return status; }
             scheduled = true;
         }
         const auto found = state.pending.find(block);
         if (found != state.pending.end()) {
-            for (const Impl::PendingTargets& targets : found->second) {
+            for (const auto& targets : found->second) {
                 state.apply_targets(targets.targets, targets.ramp_samples);
             }
             state.pending.erase(found);
         }
         if (state.meta_mode && state.meta_ready) {
-            state.render_meta_block(objects16_interleaved, block, output_interleaved);
-        } else if (legacy != nullptr) {
-            static_cast<ejoc::speaker::Renderer*>(legacy)->render_legacy_block(
-                objects16_interleaved, block, output_interleaved);
-        }
-    }
-    if (has_metadata && !scheduled) {
-        // The reference only handles events exactly at the end of the call.
-        if (event_block == total_blocks) {
-            const Status status = state.schedule(*update, metadata_offset, controls, trim,
-                                                 size_budget);
-            if (!status.ok()) {
-                return status;
+            state.render_meta_block(frame, start, first, static_cast<int>(count), output);
+        } else if (state.info.speaker_bitfield & 0x4u) {
+            // Before the first spatial targets the legacy matrix is all zero
+            // and only its direct LFE feed is audible.
+            const auto* lfe = frame.plane(0);
+            for (std::size_t n = start; n < start + count; ++n) {
+                output[n * channels + 3] = lfe[n];
             }
         }
+        start += count;
     }
-    const auto tail = state.pending.find(total_blocks);
-    if (tail != state.pending.end()) {
-        for (const Impl::PendingTargets& targets : tail->second) {
-            state.apply_targets(targets.targets, targets.ramp_samples);
-        }
-        state.pending.erase(tail);
+    if (has_metadata && !scheduled) {
+        const Status status = state.schedule(*frame.metadata, event_sample, controls, trim,
+                                             size_budget);
+        if (!status.ok()) { return status; }
     }
-    for (auto& entry : state.pending) {
-        for (const Impl::PendingTargets& targets : entry.second) {
+    // Preserve the existing frame-end rule: apply every later target in
+    // sample order now. Only the resulting ramp continues into the next frame.
+    for (const auto& entry : state.pending) {
+        for (const auto& targets : entry.second) {
             state.apply_targets(targets.targets, targets.ramp_samples);
         }
     }
@@ -1836,17 +1785,17 @@ Status MetaRenderer::process_frame(
     return Status::success();
 }
 
-Status metadata_block_targets(const LayoutInfo& layout, const oamd::OamdUpdate& update,
+Status metadata_block_targets(const LayoutInfo& layout, const audio::Scene& scene,
                               const std::uint32_t block_index,
                               const ejoc_speaker_controls& controls,
-                              const oamd::OamdTrim* trim, const std::uint32_t size_budget,
+                              const audio::ProgramTrim* trim, const std::uint32_t size_budget,
                               MetadataTargets* out) {
     MetaRenderer renderer;
     const Status configured = renderer.configure(layout);
     if (!configured.ok()) {
         return configured;
     }
-    return renderer.block_targets(update, block_index, controls, trim, size_budget, out);
+    return renderer.block_targets(scene, block_index, controls, trim, size_budget, out);
 }
 
 }  // namespace joc::speaker

@@ -4,7 +4,6 @@
 #include <cstdint>
 
 #include "eac3joc_core.h"
-#include "joc_core.h"
 
 namespace joc::speaker {
 
@@ -18,13 +17,13 @@ struct LayoutInfo {
     std::uint32_t out_ch_config = 0;
     std::uint32_t speaker_bitfield = 0;
     std::uint32_t channel_count = 0;
-    // Standard channel names in output order, ``channel_count`` entries.
+    // Internal speaker ID order. Public Layout::channels follows output PCM.
     const char* const* channel_names = nullptr;
     // Ls/Rs/Lrs/Rrs and Ltf/Rtf/Ltr/Rtr/Ltm/Rtm, the labels the OAMD trim
     // configuration index counts.
     std::uint32_t surround_channels = 0;
     std::uint32_t height_channels = 0;
-    // One of the seven layouts that carry OAMD trim and front-back balance
+    // One of the eight layouts that carry OAMD trim and front-back balance
     // semantics; wider layouts leave the programme untrimmed.
     bool carries_trim = false;
 };

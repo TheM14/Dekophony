@@ -1,6 +1,10 @@
 #include "speaker/speaker_layout_lookup.h"
 
+#include <array>
 #include <cstring>
+
+#include "joc/speaker_renderer.h"
+#include "speaker/speaker_layouts.h"
 
 namespace joc::speaker {
 
@@ -63,6 +67,40 @@ void fill(const FrozenLayout& source, LayoutInfo* out) {
 }
 
 }  // namespace
+
+std::span<const Layout> layouts() {
+    // Bed routing indexes the geometry by speaker ID. The mixer writes
+    // interleaved PCM in a different order on the 7.1 and 9.1 families.
+    static const auto names = [] {
+        std::array<std::array<const char*, ejoc::speaker_tables::kMaxChannels>, kLayoutCount>
+            result{};
+        for (int index = 0; index < kLayoutCount; ++index) {
+            const auto& layout = kLayouts[index];
+            const auto* geometry = ejoc::speaker_tables::find_layout(layout.speaker_bitfield);
+            for (int k = 0; k < geometry->channel_count; ++k) {
+                result[index][k] = layout.channel_names[geometry->standard_from_internal[k]];
+            }
+        }
+        return result;
+    }();
+    static const auto descriptors = [] {
+        std::array<Layout, kLayoutCount> result{};
+        for (int index = 0; index < kLayoutCount; ++index) {
+            LayoutInfo info;
+            fill(kLayouts[index], &info);
+            result[index] = {info.name, {names[index].data(), info.channel_count}};
+        }
+        return result;
+    }();
+    return descriptors;
+}
+
+const Layout* find_layout(std::string_view name) {
+    for (const auto& layout : layouts()) {
+        if (name == layout.name) { return &layout; }
+    }
+    return nullptr;
+}
 
 bool layout_at(int index, LayoutInfo* out) {
     if (out == nullptr || index < 0 || index >= kLayoutCount) {

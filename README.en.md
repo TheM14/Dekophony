@@ -137,17 +137,17 @@ the table:
 | 4.0 | L, R, Lrs, Rrs |
 | 5.1 | L, R, C, LFE, Ls, Rs |
 | 6.0 | L, R, Ls, Rs, Lrs, Rrs |
-| 7.1 | L, R, C, LFE, Ls, Rs, Lrs, Rrs |
+| 7.1 | L, R, C, LFE, Lrs, Rrs, Ls, Rs |
 | 5.1.2 | L, R, C, LFE, Ls, Rs, Ltm, Rtm |
 | 5.1.4 | L, R, C, LFE, Ls, Rs, Ltf, Rtf, Ltr, Rtr |
-| 7.1.2 | L, R, C, LFE, Ls, Rs, Lrs, Rrs, Ltm, Rtm |
-| 7.1.4 | L, R, C, LFE, Ls, Rs, Lrs, Rrs, Ltf, Rtf, Ltr, Rtr |
-| 9.1.4 | L, R, C, LFE, Ls, Rs, Lrs, Rrs, Lw, Rw, Ltf, Rtf, Ltr, Rtr |
-| 9.1.6 | L, R, C, LFE, Ls, Rs, Lrs, Rrs, Lw, Rw, Ltf, Rtf, Ltm, Rtm, Ltr, Rtr |
+| 7.1.2 | L, R, C, LFE, Lrs, Rrs, Ls, Rs, Ltm, Rtm |
+| 7.1.4 | L, R, C, LFE, Lrs, Rrs, Ls, Rs, Ltf, Rtf, Ltr, Rtr |
+| 9.1.4 | L, R, C, LFE, Lrs, Rrs, Ls, Rs, Ltf, Rtf, Ltr, Rtr, Lw, Rw |
+| 9.1.6 | L, R, C, LFE, Lrs, Rrs, Ls, Rs, Ltf, Rtf, Ltr, Rtr, Ltm, Rtm, Lw, Rw |
 
-`4.0` is the quad layout this project adds (the traditional `FL FR BL BR`, here `L R Lrs Rrs`); it is
-not part of the Dolby layout set. Every other layout and channel order follows the Dolby
-specifications.
+`4.0` is the project's Quad layout (L R Lrs Rrs). The table follows the interleaved
+PCM returned by the [Speaker Renderer](src/speaker/README.md). On 7.1 and 9.1 layouts,
+rear surrounds precede side surrounds. Query `layout()->channels` when routing the output.
 
 Multichannel WAV files use `WAVE_FORMAT_EXTENSIBLE` with `dwChannelMask = 0`: the file declares no
 Windows speaker positions, and the PCM channel order is exactly the table above, never rearranged
@@ -158,16 +158,11 @@ downstream player recognises Dolby speaker positions on its own.
 `--speaker-layout` accepts only the twelve names in the table; anything else fails as an unknown
 layout.
 
-Speaker rendering reads warp, trim and front/back balance from the OAMD metadata; the CLI has no
-warp override. Warp 0/1 render directly; warp 2/3 render to a 7.1.x intermediate layout first,
-then fold back to 5.1.x with PLIIx or Standard (Lo/Ro) coefficients, and calibration always
-follows the final target layout. Source trajectories and binaural rendering do not pre-apply
-these controls; see [mathematics §12](docs/math.en.md) for the parameters and evaluation order.
-
-Speaker rendering also applies the OAMD object attributes: per-block gain/inactive,
-zone/elevation, size/snap/divergence, the priority size budget, element 5 position
-refinement, ISF basis matrices, and bed distribution. ADM export and the binaural
-paths still place point objects and do not apply these speaker target coefficients.
+Speaker rendering reads warp, trim and front/back balance from the programme. Warp 2/3
+expand 4.0 to 6.0 and 5.1.x to 7.1.x, then fold the rear pair back using PLIIx or Lo/Ro.
+Calibration follows the final layout. The renderer handles per-block gain, inactivity,
+zones, elevation, size, snap, divergence, ISF and bed distribution. See the
+[speaker guide](docs/speaker-renderer-math.md) for the equations and timing.
 
 Object position updates are scheduled from the complete `frame_state`: speaker and
 binaural rendering both accept multiple position blocks and programmes with more than
@@ -231,7 +226,7 @@ publicly documented standards; [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 
 their sources.
 
 The ISF compressed base coefficients and layout descriptors are obtained from
-lookup tables stored in the generated header (`src/oamd/isf_tables.h`), which is
+lookup tables stored in the generated header (`src/speaker/isf_tables.h`), which is
 compiled into the binary with the code, so nothing reads a data file at run
 time. Gain, size, priority, position, divergence, delta and refinement values are
 computed in code, while the size kernel is generated from the speaker layout

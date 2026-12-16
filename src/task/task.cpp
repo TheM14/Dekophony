@@ -38,10 +38,10 @@
 #include "hrtf/rosella_renderer.h"
 #include "io/wav_writer.h"
 #include "joc_bitstream/joc_parser.h"
-#include "joc_bitstream/bed_layout_map.h"
+#include "joc_bitstream/bed_layout.h"
 #include "joc/rebuilder.h"
 #include "oamd/oamd_parser.h"
-#include "speaker/speaker_step.h"
+#include "joc/speaker_renderer.h"
 #include "telemetry/event_bus.h"
 
 namespace joc::task {
@@ -1030,11 +1030,10 @@ Status validate(const joc_task_config& raw, std::vector<joc_validation_issue>* i
         fail(JOC_ERR_INVALID_CONFIG, "bed_layout", "--bed-layout is only for ADM BWF and DAMF");
     }
     if (cfg.operation == JOC_OP_SPEAKER) {
-        ::joc::speaker::LayoutInfo layout;
         if (cfg.layout.empty()) {
             fail(JOC_ERR_INVALID_CONFIG, "speaker_layout_name",
                  "a speaker layout is required for the speaker operation");
-        } else if (!::joc::speaker::layout_by_name(cfg.layout.c_str(), &layout)) {
+        } else if (!::joc::speaker::find_layout(cfg.layout)) {
             fail(JOC_ERR_LAYOUT_UNSUPPORTED, "speaker_layout_name",
                  "unknown speaker layout: " + cfg.layout);
         }
@@ -1210,43 +1209,27 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
     }
     const double t_decode = std::chrono::duration<double>(Clock::now() - decode_started).count();
 
-    ::joc::speaker::SpeakerStep speaker;
+    ::joc::speaker::Renderer speaker;
+    std::vector<double> speaker_output;
     bool bed_positions_ready = false;
     const bool speaker_enabled = cfg.operation == JOC_OP_SPEAKER;
     if (speaker_enabled) {
-        if (!::joc::speaker::layout_by_name(cfg.layout.c_str(), &speaker.layout)) {
-            return finalize_with_error(JOC_ERR_LAYOUT_UNSUPPORTED, "speaker_layout_name",
-                                       "unknown speaker layout: " + cfg.layout);
-        }
-        speaker.metadata_offset = cfg.speaker_metadata_offset;
-        speaker.handle = ejoc_speaker_renderer_create(speaker.layout.speaker_bitfield);
-        if (speaker.handle == nullptr) {
-            return finalize_with_error(JOC_ERR_RENDER_FAILED, "render",
-                                       "cannot create the speaker renderer");
-        }
-        // The reference seeds the initial controls from the leading frames, so
-        // the first trim element is in effect before its own event arrives.
-        ::joc::oamd::OamdTrim initial_trim;
-        bool has_initial_trim = false;
-        probe_atmos_trim(eac3_path, 64, &initial_trim, &has_initial_trim);
-        if (has_initial_trim) {
-            const Status seeded = ::joc::speaker::parameters_from_oamd(
-                &initial_trim, speaker.layout, &speaker.controls);
-            if (!seeded.ok()) {
-                ejoc_speaker_renderer_destroy(speaker.handle);
-                speaker.handle = nullptr;
-                return finalize_with_error(seeded.code(), "render", seeded.message());
-            }
-            speaker.controls_ready = true;
-            // The metadata path needs the programme trim before its own event
-            // arrives; the probe above read it from the leading frames.
-            speaker.trim = initial_trim;
-            speaker.has_trim = true;
-            speaker.raw_trim_mode = initial_trim.global_trim_mode;
+        ::joc::speaker::Options options;
+        options.layout = cfg.layout;
+        options.metadata_offset = cfg.speaker_metadata_offset;
+        // File tasks can seed the initial controls before the first trim event.
+        audio::ProgramTrim trim;
+        bool present = false;
+        probe_atmos_trim(eac3_path, 64, &trim, &present);
+        if (present) { options.initial_trim = trim; }
+        const auto speaker_status = speaker.open(options);
+        if (!speaker_status.ok()) {
+            return finalize_with_error(speaker_status.code(), speaker_status.stage(),
+                                       speaker_status.message());
         }
         bus.emit(JOC_EV_RENDERER_INITIALIZED, JOC_STAGE_RENDER, JOC_LOG_INFO,
-                 fmt("speaker renderer: %s, %u channels", speaker.layout.name,
-                     speaker.layout.channel_count));
+                 fmt("speaker renderer: %s, %u channels", cfg.layout.c_str(),
+                     speaker.output_channels()));
     }
 
     ::joc::binaural::JochrtfRuntime binaural;
@@ -1345,7 +1328,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
     std::uint32_t wav_channels = 0;
     bool wav_output = speaker_enabled || binaural_enabled;
     if (wav_output) {
-        wav_channels = binaural_enabled ? 2u : static_cast<std::uint32_t>(speaker.layout.channel_count);
+        wav_channels = binaural_enabled ? 2u : speaker.output_channels();
         const Status status = spool.open(cfg.output_path + ".spool.f32", wav_channels,
                                          binaural_enabled, cfg.tail_threshold);
         if (!status.ok()) {
@@ -1530,42 +1513,33 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
                      static_cast<unsigned long long>(frame.index),
                      static_cast<unsigned>(frame.objects), frame.clipgain));
 
-        // Translate the shared scene at the boundary of the existing renderers.
         auto& audio = frame.audio;
-        oamd::OamdUpdate update;
-        if (audio.metadata) {
-            if (!bed_positions_ready) {
-                const auto bed = joc::scene_bed_layout(audio.metadata->program);
-                if (bed.present) {
-                    bed_positions_ready = true;
-                    bus.emit(JOC_EV_RENDERER_INITIALIZED, JOC_STAGE_RENDER, JOC_LOG_INFO,
-                             fmt("bed layout: %s (%u bed channels)",
-                                 *bed.name ? bed.name : "custom",
-                                 static_cast<unsigned>(bed.channels.size())));
-                }
-                if (bed.bed_only && !master) {
-                    for (std::size_t slot = 0; slot < bed.channels.size() &&
-                                               slot < JOC_MAX_OBJECTS; ++slot) {
-                        const auto channel = bed.channels[slot];
-                        if (speaker_enabled) {
-                            auto* q15 = speaker.bed_positions[slot];
-                            speaker.bed_override[slot] = joc::layout_bed_anchor(
-                                speaker.layout.out_ch_config, channel, q15) ||
-                                joc::bed_channel_q15(channel, q15);
-                        } else {
-                            double xyz[3]{};
-                            if (joc::bed_channel_adm_position(channel, xyz)) {
-                                const int id = static_cast<int>(slot) + 1;
-                                if (rosella_enabled) { rosella.set_fixed_position(id, xyz); }
-                                else { binaural.set_fixed_position(id, xyz); }
-                            }
-                        }
+        if (audio.metadata && !bed_positions_ready) {
+            const auto bed = joc::scene_bed_layout(audio.metadata->program);
+            if (bed.present) {
+                bed_positions_ready = true;
+                bus.emit(JOC_EV_RENDERER_INITIALIZED, JOC_STAGE_RENDER, JOC_LOG_INFO,
+                         fmt("bed layout: %s (%u bed channels)",
+                             *bed.name ? bed.name : "custom",
+                             static_cast<unsigned>(bed.channels.size())));
+            }
+            if (binaural_enabled && bed.bed_only) {
+                for (std::size_t slot = 0; slot < bed.channels.size() && slot < JOC_MAX_OBJECTS;
+                     ++slot) {
+                    double xyz[3]{};
+                    if (joc::bed_channel_adm_position(bed.channels[slot], xyz)) {
+                        const int id = static_cast<int>(slot) + 1;
+                        if (rosella_enabled) { rosella.set_fixed_position(id, xyz); }
+                        else { binaural.set_fixed_position(id, xyz); }
                     }
                 }
             }
         }
-        if (!master && audio.metadata) { update = oamd::make_update(std::move(*audio.metadata)); }
-        const auto* metadata = audio.metadata ? &update : nullptr;
+        oamd::OamdUpdate update;
+        if (binaural_enabled && audio.metadata) {
+            update = oamd::make_update(std::move(*audio.metadata));
+        }
+        const auto* metadata = binaural_enabled && audio.metadata ? &update : nullptr;
 
         // The DSP and the output write are timed apart: the DSP dominates the
         // frame loop, so charging it to the write made that number meaningless.
@@ -1574,13 +1548,10 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
             // Master files carry the original planes and have no rendering stage.
             const auto dsp_started = Clock::now();
             if (speaker_enabled) {
-                std::string speaker_error;
-                const Status stepped = ::joc::speaker::step(
-                    &speaker, audio.pcm_planar, metadata,
-                    &speaker_error);
+                const Status stepped = speaker.render(audio, speaker_output);
                 if (!stepped.ok()) {
                     failures.record(frame.index, StageRank::kDsp, stepped.code(), "render",
-                                    "frame " + std::to_string(frame.index) + ": " + speaker_error);
+                                    "frame " + std::to_string(frame.index) + ": " + stepped.message());
                     failed = true;
                 }
             } else {
@@ -1628,8 +1599,8 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
                 pending.audio.pcm_planar.swap(audio.pcm_planar);
             }
             if (speaker_enabled) {
-                pending.dsp = speaker.output;
-                pending.dsp_frames = JOC_FRAME_SAMPLES;
+                pending.dsp.swap(speaker_output);
+                pending.dsp_frames = audio.frame_samples;
             } else {
                 if (rosella_enabled) {
                     rosella.take_output(&pending.dsp);
@@ -1642,9 +1613,7 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         // The spool accounting is known as soon as the frame is rendered, so the
         // progress line reports exactly what the serial loop reported without
         // waiting for the write itself.
-        const std::uint64_t frame_samples =
-            (master || speaker_enabled) ? static_cast<std::uint64_t>(JOC_FRAME_SAMPLES)
-                                             : static_cast<std::uint64_t>(pending.dsp_frames);
+        const std::uint64_t frame_samples = master ? JOC_FRAME_SAMPLES : pending.dsp_frames;
         write_setup_seconds +=
             std::chrono::duration<double>(Clock::now() - write_started).count();
         if (!output_ring.push(&pending)) {
@@ -1904,10 +1873,6 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         out->t_render_dsp = dsp_seconds;
         out->t_write_file = write_seconds + finalize_seconds;
         out->t_total = std::chrono::duration<double>(Clock::now() - started).count();
-    }
-    if (speaker.handle != nullptr) {
-        ejoc_speaker_renderer_destroy(speaker.handle);
-        speaker.handle = nullptr;
     }
     bus.emit(JOC_EV_OUTPUT_FINALIZED, JOC_STAGE_OUTPUT, JOC_LOG_INFO,
              fmt("%s (%llu bytes, sha256 %s)", cfg.output_path.c_str(),

@@ -14,7 +14,7 @@
 #include "joc_core.h"
 #include "joc_stream.h"
 #include "oamd/oamd_parser.h"
-#include "speaker/speaker_step.h"
+#include "joc/speaker_renderer.h"
 
 namespace joc::stream {
 
@@ -66,7 +66,6 @@ struct Info {
 class Stream {
 public:
     Stream() = default;
-    ~Stream();
 
     Stream(const Stream&) = delete;
     Stream& operator=(const Stream&) = delete;
@@ -111,8 +110,7 @@ private:
         return rosella_ready_ ? (rosella_pending_.size() - rosella_read_offset_) / 2u : 0u;
     }
     void reset_state();
-    // 声明的 bed 布局只在首帧解析一次：bed 声道在 OAMD 里没有位置字段，方位由布局
-    // 给出；流式路径和文件任务走同一套 SpeakerStep/双耳运行时，所以这里也要下发。
+    // The existing binaural runtimes need explicit positions for bed-only input.
     void apply_bed_positions(const audio::ProgramState& program);
     // Drops the bed samples that have already been rendered, keeping the rest.
     void compact_bed_pending();
@@ -136,7 +134,7 @@ private:
     std::size_t read_offset_ = 0;
     std::uint32_t output_channels_ = 0;
 
-    speaker::SpeakerStep speaker_;
+    speaker::Renderer speaker_;
     binaural::JochrtfRuntime binaural_;
     hrtf::RosellaRuntime rosella_;
     std::vector<double> rosella_pending_;

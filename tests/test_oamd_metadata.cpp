@@ -9,7 +9,7 @@
 #include <cstring>
 #include <vector>
 
-#include "oamd/oamd_params.h"
+#include "speaker/oamd_params.h"
 #include "oamd/oamd_parser.h"
 
 namespace {

@@ -16,7 +16,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "oamd/oamd_params.h"
+#include "speaker/oamd_params.h"
 #include "speaker/speaker_layout_lookup.h"
 #include "speaker/speaker_layouts.h"
 
