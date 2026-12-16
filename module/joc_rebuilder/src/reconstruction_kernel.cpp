@@ -31,7 +31,7 @@ inline double clamp_unit(double value) noexcept {
 
 constexpr double kPi = 3.141592653589793238462643383279502884;
 constexpr int kLfeDelay = 1217;
-constexpr int kMaxBands = EJOC_MAX_PARAMETER_BANDS;
+constexpr int kMaxParameterBands = EJOC_MAX_PARAMETER_BANDS;
 
 const uint8_t* parameter_band_map(const int bands) noexcept {
     using namespace tables;
@@ -71,8 +71,8 @@ public:
         // Frame-level state: per-object previous matrices and presence markers,
         // the seq state machine, the 8-plane passthrough history, the LFE ramp
         // start value and the previous actual core-channel count.
-        std::memset(prev_matrix_, 0, sizeof(prev_matrix_));
-        std::memset(prev_present_, 0, sizeof(prev_present_));
+        std::memset(last_matrix_, 0, sizeof(last_matrix_));
+        std::memset(has_matrix_history_, 0, sizeof(has_matrix_history_));
         std::memset(core_history_, 0, sizeof(core_history_));
         state_ = 0;
         expected_seq_ = 0;
@@ -188,8 +188,8 @@ public:
         // The low-level API's phase_new multiplies carrier gain only.
         analyze_carriers(bed_planar, static_cast<float>(phase_new * clipgain));
         apply_lfe_gain_and_delay(lfe, clipgain, output16, output_scale);
-        process_objects(object_mask, n_bands, n_dpoints, slope_idx, offset_ts,
-                        dq, output_scale, output16);
+        rebuild_kernel_objects(object_mask, n_bands, n_dpoints, slope_idx, offset_ts,
+                               dq, output_scale, output16);
         return 0;
     }
 
@@ -410,19 +410,22 @@ private:
         job_kind_ = JobKind::Analysis;
         job_count_ = static_cast<int>(core_channels_);
         for (uint32_t channel = 0; channel < core_channels_; ++channel) {
-            job_objects_[channel] = static_cast<int>(channel);
+            job_indices_[channel] = static_cast<int>(channel);
         }
         dispatch_jobs();
         last_analysis_gain_ = target_gain;
         align_surround_subbands();
     }
 
-    static std::size_t dq_index(const int object, const int point, const int channel, const int band) noexcept {
+    static std::size_t matrix_target_index(const int object, const int point,
+                                           const int channel, const int band) noexcept {
         return static_cast<std::size_t>(
-            (((object * 2 + point) * EJOC_MAX_CORE_CHANNELS + channel) * kMaxBands) + band);
+            (((object * 2 + point) * EJOC_MAX_CORE_CHANNELS + channel) *
+             kMaxParameterBands) + band);
     }
 
-    void matrix_object(
+    // The low-level entry reads the stored matrix even on the first frame.
+    void mix_kernel_object(
         const int object,
         const uint8_t* n_bands,
         const uint8_t* n_dpoints,
@@ -434,15 +437,15 @@ private:
         const int bands = n_bands[object];
         const int points = n_dpoints[object];
         const int slope = slope_idx[object];
-        const uint8_t* pb_map = parameter_band_map(bands);
+        const uint8_t* band_by_subband = parameter_band_map(bands);
 
         for (uint32_t channel = 0; channel < core_channels_; ++channel) {
             for (int subband = 0; subband < 64; ++subband) {
-                const int parameter_band = pb_map[subband];
-                const double previous = prev_matrix_[object][channel][subband];
-                const double target0 = dq[dq_index(object, 0, channel, parameter_band)];
+                const int parameter_band = band_by_subband[subband];
+                const double previous = last_matrix_[object][channel][subband];
+                const double target0 = dq[matrix_target_index(object, 0, channel, parameter_band)];
                 const double target1 = points == 2
-                    ? dq[dq_index(object, 1, channel, parameter_band)]
+                    ? dq[matrix_target_index(object, 1, channel, parameter_band)]
                     : target0;
                 double last = previous;
 
@@ -473,7 +476,7 @@ private:
                         carrier_subbands_[channel][subband][timeslot].im * coefficient;
                     last = coefficient;
                 }
-                prev_matrix_[object][channel][subband] = last;
+                last_matrix_[object][channel][subband] = last;
             }
         }
     }
@@ -538,9 +541,9 @@ private:
         }
     }
 
-    void process_one_object(const int object) noexcept {
-        matrix_object(object, job_n_bands_, job_n_dpoints_, job_slope_idx_,
-                      job_offset_ts_, job_dq_);
+    void rebuild_kernel_object(const int object) noexcept {
+        mix_kernel_object(object, job_band_counts_, job_point_counts_, job_slope_idx_,
+                          job_step_slots_, job_matrix_targets_);
         synthesize_object_pcm(object, job_output_scale_, job_output16_);
     }
 
@@ -550,13 +553,13 @@ private:
             if (index >= job_count_) {
                 break;
             }
-            const int item = job_objects_[index];
+            const int item = job_indices_[index];
             if (job_kind_ == JobKind::Analysis) {
                 analyze_carrier(item);
-            } else if (job_kind_ == JobKind::Objects) {
-                process_one_object(item);
+            } else if (job_kind_ == JobKind::KernelObject) {
+                rebuild_kernel_object(item);
             } else {
-                process_one_object_frame(item);
+                rebuild_frame_object(item);
             }
         }
     }
@@ -610,7 +613,7 @@ private:
         pool_ready_.store(false, std::memory_order_relaxed);
     }
 
-    void process_objects(
+    void rebuild_kernel_objects(
         const uint32_t object_mask,
         const uint8_t* n_bands,
         const uint8_t* n_dpoints,
@@ -623,19 +626,19 @@ private:
         int count = 0;
         for (int object = 0; object < EJOC_MAX_OBJECTS; ++object) {
             if (object_mask & (1u << object)) {
-                job_objects_[count++] = object;
+                job_indices_[count++] = object;
             }
         }
         if (count == 0) {
             return;
         }
-        job_kind_ = JobKind::Objects;
+        job_kind_ = JobKind::KernelObject;
         job_count_ = count;
-        job_n_bands_ = n_bands;
-        job_n_dpoints_ = n_dpoints;
+        job_band_counts_ = n_bands;
+        job_point_counts_ = n_dpoints;
         job_slope_idx_ = slope_idx;
-        job_offset_ts_ = offset_ts;
-        job_dq_ = dq;
+        job_step_slots_ = offset_ts;
+        job_matrix_targets_ = dq;
         job_output_scale_ = output_scale;
         job_output16_ = output16;
 
@@ -716,8 +719,8 @@ private:
         }
         for (int object = 0; object < EJOC_MAX_OBJECTS; ++object) {
             for (uint32_t channel = n_channels; channel < EJOC_MAX_CORE_CHANNELS; ++channel) {
-                std::memset(prev_matrix_[object][channel], 0,
-                            sizeof(prev_matrix_[object][channel]));
+                std::memset(last_matrix_[object][channel], 0,
+                            sizeof(last_matrix_[object][channel]));
             }
         }
         if (n_channels == 5u) {
@@ -898,34 +901,35 @@ private:
     // Normal rendering: interpolate the per-object matrix from its previous
     // frame-end value (or hard cut when there is none) and publish objects that
     // disappeared as an all-zero matrix until they come back.
-    void matrix_object_frame(const int object) noexcept {
+    void mix_frame_object(const int object) noexcept {
         std::memset(object_subbands_[object], 0, sizeof(object_subbands_[object]));
         const int n_channels = static_cast<int>(core_channels_);
         const bool present = (job_object_mask_ & (1u << object)) != 0u;
         if (!present) {
-            if (prev_present_[object]) {
+            if (has_matrix_history_[object]) {
                 for (int channel = 0; channel < n_channels; ++channel) {
-                    std::memset(prev_matrix_[object][channel], 0,
-                                sizeof(prev_matrix_[object][channel]));
+                    std::memset(last_matrix_[object][channel], 0,
+                                sizeof(last_matrix_[object][channel]));
                 }
-                prev_present_[object] = true;
+                has_matrix_history_[object] = true;
             }
             return;
         }
-        const int bands = job_n_bands_[object];
-        const int points = job_n_dpoints_[object];
+        const int bands = job_band_counts_[object];
+        const int points = job_point_counts_[object];
         const int slope = job_slope_idx_[object];
-        const uint8_t* pb_map = parameter_band_map(bands);
-        const bool has_previous = prev_present_[object];
+        const uint8_t* band_by_subband = parameter_band_map(bands);
+        const bool has_previous = has_matrix_history_[object];
         for (int channel = 0; channel < n_channels; ++channel) {
             for (int subband = 0; subband < EJOC_SUBBANDS; ++subband) {
-                const int parameter_band = pb_map[subband];
-                const double target0 = job_dq_[dq_index(object, 0, channel, parameter_band)];
+                const int parameter_band = band_by_subband[subband];
+                const double target0 =
+                    job_matrix_targets_[matrix_target_index(object, 0, channel, parameter_band)];
                 const double target1 = points == 2
-                                           ? job_dq_[dq_index(object, 1, channel, parameter_band)]
-                                           : target0;
+                    ? job_matrix_targets_[matrix_target_index(object, 1, channel, parameter_band)]
+                    : target0;
                 const double previous =
-                    has_previous ? prev_matrix_[object][channel][subband] : 0.0;
+                    has_previous ? last_matrix_[object][channel][subband] : 0.0;
                 double last = target0;
                 for (int timeslot = 0; timeslot < EJOC_TIMESLOTS; ++timeslot) {
                     double coefficient = 0.0;
@@ -959,11 +963,11 @@ private:
                     } else {
                         // Step mode switches targets at the raw offset slots.
                         const double base = has_previous ? previous : target0;
-                        coefficient = timeslot < job_offset_ts_[object * EJOC_MAX_DPOINTS]
+                        coefficient = timeslot < job_step_slots_[object * EJOC_MAX_DPOINTS]
                                           ? base
                                           : target0;
                         if (points == 2 &&
-                            timeslot >= job_offset_ts_[object * EJOC_MAX_DPOINTS + 1]) {
+                            timeslot >= job_step_slots_[object * EJOC_MAX_DPOINTS + 1]) {
                             coefficient = target1;
                         }
                     }
@@ -973,20 +977,20 @@ private:
                         carrier_subbands_[channel][subband][timeslot].im * coefficient;
                     last = coefficient;
                 }
-                prev_matrix_[object][channel][subband] = last;
+                last_matrix_[object][channel][subband] = last;
             }
         }
-        prev_present_[object] = true;
+        has_matrix_history_[object] = true;
     }
 
     // Hold rendering: all 24 slots reuse the previous frame-end matrix and the
     // previous state is not updated.
-    void matrix_object_hold(const int object) noexcept {
+    void mix_held_object(const int object) noexcept {
         std::memset(object_subbands_[object], 0, sizeof(object_subbands_[object]));
         const int n_channels = static_cast<int>(core_channels_);
         for (int channel = 0; channel < n_channels; ++channel) {
             for (int subband = 0; subband < EJOC_SUBBANDS; ++subband) {
-                const double previous = prev_matrix_[object][channel][subband];
+                const double previous = last_matrix_[object][channel][subband];
                 for (int timeslot = 0; timeslot < EJOC_TIMESLOTS; ++timeslot) {
                     object_subbands_[object][subband][timeslot].re +=
                         carrier_subbands_[channel][subband][timeslot].re * previous;
@@ -997,11 +1001,11 @@ private:
         }
     }
 
-    void process_one_object_frame(const int object) noexcept {
+    void rebuild_frame_object(const int object) noexcept {
         if (frame_mode_ == FrameMode::Normal) {
-            matrix_object_frame(object);
+            mix_frame_object(object);
         } else if (frame_mode_ == FrameMode::Hold) {
-            matrix_object_hold(object);
+            mix_held_object(object);
         } else {
             // Hard cut and passthrough publish silence, but every object slot is
             // still synthesised so the synthesis state stays aligned.
@@ -1114,19 +1118,19 @@ private:
         build_core8(input.bed_planar, input.lfe, n_channels);
         analyze_carriers(input.bed_planar, analysis_gain);
 
-        job_kind_ = JobKind::FrameObjects;
+        job_kind_ = JobKind::FrameObject;
         frame_mode_ = mode;
         job_object_mask_ = mode == FrameMode::Normal ? input.object_mask : 0u;
-        job_n_bands_ = input.n_bands;
-        job_n_dpoints_ = input.n_dpoints;
+        job_band_counts_ = input.n_bands;
+        job_point_counts_ = input.n_dpoints;
         job_slope_idx_ = input.slope_idx;
-        job_offset_ts_ = input.offset_ts;
-        job_dq_ = input.dq;
+        job_step_slots_ = input.offset_ts;
+        job_matrix_targets_ = input.dq;
         job_output_scale_ = input.output_scale;
         job_output16_ = input.output16_planar;
         job_count_ = EJOC_MAX_OBJECTS;
         for (int object = 0; object < EJOC_MAX_OBJECTS; ++object) {
-            job_objects_[object] = object;
+            job_indices_[object] = object;
         }
         dispatch_jobs();
 
@@ -1137,10 +1141,10 @@ private:
             std::memset(input.output16_planar, 0,
                         sizeof(float) * EJOC_OUTPUT_CHANNELS * EJOC_FRAME_SAMPLES);
             for (int object = 0; object < EJOC_MAX_OBJECTS; ++object) {
-                prev_present_[object] = true;
+                has_matrix_history_[object] = true;
                 for (int channel = 0; channel < EJOC_MAX_CORE_CHANNELS; ++channel) {
-                    std::memset(prev_matrix_[object][channel], 0,
-                                sizeof(prev_matrix_[object][channel]));
+                    std::memset(last_matrix_[object][channel], 0,
+                                sizeof(last_matrix_[object][channel]));
                 }
             }
         } else if (mode == FrameMode::Passthrough) {
@@ -1154,24 +1158,25 @@ private:
         return 0;
     }
 
-    enum class JobKind : uint8_t { Analysis, Objects, FrameObjects };
+    enum class JobKind : uint8_t { Analysis, KernelObject, FrameObject };
 
     std::vector<std::thread> workers_;
     std::unique_ptr<std::barrier<>> work_barrier_;
     std::atomic<bool> stop_{false};
     std::atomic<bool> pool_ready_{false};
     std::atomic<int> next_job_{0};
-    int job_objects_[EJOC_MAX_OBJECTS]{};
+    // Channel indices for analysis, object indices for either reconstruction path.
+    int job_indices_[EJOC_MAX_OBJECTS]{};
     int job_count_ = 0;
-    JobKind job_kind_ = JobKind::Objects;
+    JobKind job_kind_ = JobKind::KernelObject;
     const float* job_bed_ = nullptr;
     float job_start_gain_ = 1.0f;
     float job_target_gain_ = 1.0f;
-    const uint8_t* job_n_bands_ = nullptr;
-    const uint8_t* job_n_dpoints_ = nullptr;
+    const uint8_t* job_band_counts_ = nullptr;
+    const uint8_t* job_point_counts_ = nullptr;
     const uint8_t* job_slope_idx_ = nullptr;
-    const uint8_t* job_offset_ts_ = nullptr;
-    const double* job_dq_ = nullptr;
+    const uint8_t* job_step_slots_ = nullptr;
+    const double* job_matrix_targets_ = nullptr;
     float job_output_scale_ = 1.0f;
     float* job_output16_ = nullptr;
     uint32_t job_object_mask_ = 0;
@@ -1201,8 +1206,9 @@ private:
     uint32_t expected_seq_ = 0;
     uint32_t invalid_count_ = 0;
     int n_channels_prev_ = -1;
-    alignas(64) double prev_matrix_[EJOC_MAX_OBJECTS][EJOC_MAX_CORE_CHANNELS][64];
-    bool prev_present_[EJOC_MAX_OBJECTS];
+    alignas(64) double last_matrix_[EJOC_MAX_OBJECTS][EJOC_MAX_CORE_CHANNELS][64];
+    // A missing object may retain a valid, all-zero matrix for its next interpolation.
+    bool has_matrix_history_[EJOC_MAX_OBJECTS];
     // Passthrough history: the 8 core planes of the previous frame and of this
     // frame, in the order L,R,C,LFE,Ls,Rs,(Lrs,Rrs).
     alignas(64) double core_history_[EJOC_CORE_OUT_CHANNELS][EJOC_FRAME_SAMPLES];
