@@ -81,7 +81,7 @@ add_subdirectory(module/emdf)
 add_subdirectory(module/oamd)
 add_subdirectory(module/joc_rebuilder)
 add_subdirectory(module/multichannel_pcm)
-add_subdirectory(module/speaker)
+add_subdirectory(module/dolby_equal_power_speaker_renderer)
 add_subdirectory(module/rosella_binaural_renderer)
 add_subdirectory(module/atmos_master_exporter)
 
@@ -130,7 +130,7 @@ target_include_directories(joc_core
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core"
 )
-target_include_directories(joc_core PRIVATE module/joc_rebuilder/include module/speaker/include)
+target_include_directories(joc_core PRIVATE module/joc_rebuilder/include module/dolby_equal_power_speaker_renderer/include)
 target_compile_definitions(joc_core PRIVATE JOC_BUILD_DLL)
 target_link_libraries(joc_core PRIVATE Threads::Threads eac3_decoder emdf_parser oamd_parser multichannel_pcm
     rosella_binaural_renderer atmos_master_exporter)
@@ -181,7 +181,7 @@ if(JOC_BUILD_TESTS)
     target_include_directories(joc_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core"
         module/eac3_decoder/src
         module/joc_rebuilder/src
-        module/speaker/src
+        module/dolby_equal_power_speaker_renderer/src
         module/rosella_binaural_renderer/src
         module/atmos_master_exporter/src
         module/emdf/include module/oamd/include)
@@ -225,7 +225,7 @@ target_sources(joc_core PRIVATE
     include/joc_core.h
     include/joc_stream.h
     include/eac3joc_core.h
-    module/speaker/include/joc/speaker_renderer.h
+    module/dolby_equal_power_speaker_renderer/include/joc/speaker_renderer.h
     include/joc/binaural_renderer.h
     module/rosella_binaural_renderer/include/joc/rosella_binaural.h
 )

@@ -421,9 +421,9 @@ v=\frac{1-Y}{2},
 w=Z.
 $$
 
-## 10. 等功率扬声器声像
+## 10. 杜比等功率扬声器渲染中的点声像
 
-[扬声器渲染数学说明](../module/speaker/docs/speaker-renderer-math.md)给出完整场景路径的推导、尺寸核、ISF 展开、时间对齐和输出置换。
+[扬声器渲染数学说明](../module/dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer-math.md)给出完整场景路径的推导、尺寸核、ISF 展开、时间对齐和输出置换。
 
 ### 10.1 一维插值
 
@@ -677,7 +677,7 @@ balance。trim 标量乘到该对象的整条声像增益向量后，再累加�
 
 目标为 4.0、5.1、5.1.2 或 5.1.4 时，先在相应的 6.0、7.1、7.1.2 或 7.1.4 中间布局上计算增益。
 warp 2 按 PLIIx 将后环绕分给两侧，warp 3 按 Standard（Lo/Ro）只加到同侧。
-其他现有布局直接渲染。[扬声器数学说明第 10 节](../module/speaker/docs/speaker-renderer-math.md)给出同一输入的数值对照。
+其他现有布局直接渲染。[扬声器数学说明第 10 节](../module/dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer-math.md)给出同一输入的数值对照。
 
 中间布局只改变扬声器几何与声像分配。Trim 配置、两层 Balance 和 Auto Trim 的
 最大位置补偿仍按最终目标布局选择。例如，5.1.2 使用配置 4，最大位置补偿为
@@ -700,8 +700,7 @@ $$
 动态对象先应用前后平衡，在中间布局上定位，再下混环绕增益。将补偿和对象增益乘到
 下混后的向量上，就得到 §13 的斜坡目标。逐对象旁路关闭平衡和补偿，保留环绕下混。
 
-上述模式属于通用扬声器渲染控制；E-AC-3 JOC
-公开定义的 warp 值仍为 0/1，源对象轨迹、ADM 和 binaural 不预处理折叠结果。
+上述模式属于本项目的杜比等功率扬声器渲染实现。E-AC-3 JOC 公开定义的 warp 值仍为 0/1，源对象轨迹、ADM 和 binaural 不预处理折叠结果。
 
 ## 13. OAMD 时间对齐与增益斜坡
 
@@ -723,7 +722,7 @@ s_{\mathrm{coded}}+d_{\mathrm{decoder}},
 \qquad d_{\mathrm{decoder}}=1473.
 $$
 
-扬声器路径采用独立补偿 $d_{\rm spk}$（JOC 默认 1473），忽略外层偏移并计入两次元素偏移。按 $B=32$ 点控制网格计算的位置如下，帧末处理见[扬声器数学说明第 9 节](../module/speaker/docs/speaker-renderer-math.md)。
+扬声器路径采用独立补偿 $d_{\rm spk}$（JOC 默认 1473），忽略外层偏移并计入两次元素偏移。按 $B=32$ 点控制网格计算的位置如下，帧末处理见[扬声器数学说明第 9 节](../module/dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer-math.md)。
 
 $$
 s_{\rm spk}=s_{\rm frame}+d_{\rm spk}+2s_{\rm OAMD}+32f_{\rm block}.
@@ -771,7 +770,7 @@ $$
 y_k[n]=\sum_{d=0}^{D-1}x_{s(d)}[n]G_{d,\pi(k)}[n].
 $$
 
-LFE 声明使用平面 0，受自身增益和活动状态控制。无 LFE 输出的布局省略其贡献。[接口文档](../module/speaker/docs/speaker-renderer.md)列出交错输出的声道顺序。
+LFE 声明使用平面 0，受自身增益和活动状态控制。无 LFE 输出的布局省略其贡献。[接口文档](../module/dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer.md)列出交错输出的声道顺序。
 
 若输出 PCM24，量化关系为
 
@@ -810,14 +809,14 @@ $$
 - `b_bed_chan_distribute` 的 bed 标签候选筛选、权重归一化、缺失声道 fallback 和
   直达/distribute 的补偿。
 
-ISF 基矩阵 $U$ 的每行把一路基信号分配给计算布局上的扬声器。设输入列向量为 $\mathbf t$，各项增益均为 1 时，输出列向量为 $U^{\mathsf T}\mathbf t$。各基信号的补偿及布局折叠见[扬声器数学说明](../module/speaker/docs/speaker-renderer-math.md)。LFE 由 Bed 独立路由。
+ISF 基矩阵 $U$ 的每行把一路基信号分配给计算布局上的扬声器。设输入列向量为 $\mathbf t$，各项增益均为 1 时，输出列向量为 $U^{\mathsf T}\mathbf t$。各基信号的补偿及布局折叠见[扬声器数学说明](../module/dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer-math.md)。LFE 由 Bed 独立路由。
 矩阵系数与布局描述通过查表获得，表数据写在编译进源码的
-`module/speaker/src/isf_tables.h` 中，运行时不读取数据文件。
+`module/dolby_equal_power_speaker_renderer/src/isf_tables.h` 中，运行时不读取数据文件。
 
 gain、size、priority、位置、divergence 与差分/细化值由 `module/oamd/src/oamd_parser.cpp`
-按公式或固定常量计算，size 扩散核由 `module/speaker/src/oamd_math.*` 从区域几何生成
+按公式或固定常量计算，size 扩散核由 `module/dolby_equal_power_speaker_renderer/src/oamd_math.*` 从区域几何生成
 （分组等功率声像 + S448 权重 + 幂和）。bed 标签、路由和参考位置由
-`module/speaker/src/bed_routing.*` 从 `module/speaker/src/speaker_layouts.h` 的布局表
+`module/dolby_equal_power_speaker_renderer/src/bed_routing.*` 从 `module/dolby_equal_power_speaker_renderer/src/speaker_layouts.h` 的布局表
 推导。
 ADM 导出与双耳路径仍只使用对象位置，不应用这些扬声器目标系数。双耳路径按完整
 `frame_state` 调度位置：多 position block 与超过 16 个对象的节目都按各块的时间与 ramp

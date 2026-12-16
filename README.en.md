@@ -139,7 +139,7 @@ the table:
 | 9.1.6 | L, R, C, LFE, Lrs, Rrs, Ls, Rs, Ltf, Rtf, Ltr, Rtr, Ltm, Rtm, Lw, Rw |
 
 `4.0` is the project's Quad layout (L R Lrs Rrs). The table follows the interleaved
-PCM returned by the [Speaker Renderer](module/speaker/README.md). On 7.1 and 9.1 layouts,
+PCM returned by the [Dolby Equal-Power Speaker Renderer](module/dolby_equal_power_speaker_renderer/README.md). On 7.1 and 9.1 layouts,
 rear surrounds precede side surrounds. Query `layout()->channels` when routing the output.
 
 Multichannel WAV files use `WAVE_FORMAT_EXTENSIBLE` with `dwChannelMask = 0`: the file declares no
@@ -158,7 +158,7 @@ separate side and rear pairs. Warp 2 uses PLIIx to mix each rear into both surro
 Warp 3 uses Standard (Lo/Ro) to mix each rear into the surround on the same side.
 Calibration follows the final layout. The renderer handles per-block gain, inactivity,
 zones, elevation, size, snap, divergence, ISF and bed distribution. See the
-[speaker guide](module/speaker/docs/speaker-renderer-math.md) for the equations and timing.
+[speaker guide](module/dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer-math.md) for the equations and timing.
 
 The speaker and binaural renderers consume the supplied object planes and schedule each position block at its own time and ramp duration. The current JOC rebuilder produces one LFE and fifteen full-range object planes. ADM reads the first position block of each update. DAMF writes events
 for successive blocks. Both export the same 15 full-range object slots.
@@ -219,7 +219,7 @@ Each module owns its `README.md`, `CMakeLists.txt`, `include/`, `src/`, `docs/` 
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the sources of the QMF, binaural and JOC Huffman tables.
 
 The ISF compressed base coefficients and layout descriptors are obtained from
-lookup tables stored in the generated header (`module/speaker/src/isf_tables.h`), which is
+lookup tables stored in the generated header (`module/dolby_equal_power_speaker_renderer/src/isf_tables.h`), which is
 compiled into the binary with the code, so nothing reads a data file at run
 time. Gain, size, priority, position, divergence, delta and refinement values are
 computed in code, while the size kernel is generated from the speaker layout

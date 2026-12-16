@@ -1,8 +1,10 @@
-# Speaker Renderer 接口
+# Dolby Equal-Power Speaker Renderer 接口
 
-[模块与可运行示例](../README.md) · [头文件](../include/joc/speaker_renderer.h) · [对象音频模型](../../../docs/object-audio.md) · [数学说明](speaker-renderer-math.md)
+[模块与可运行示例](../README.md) · [头文件](../include/joc/speaker_renderer.h) · [对象音频模型](../../../docs/object-audio.md) · [数学说明](dolby-equal-power-speaker-renderer-math.md)
 
 ## 组件边界
+
+本文列出的 12 种布局、Trim 处理、Warp 模式与事件调度规则属于本项目的杜比等功率实现。其他扬声器算法可以根据同一对象音频帧计算不同的声道增益。
 
 C++20 静态库 `speaker_renderer` 在 `joc::speaker` 下提供布局查询和有状态的 `Renderer`。每个实例处理一个节目、一种输出布局。调用方在本线程按时间顺序操作实例，可为不同节目创建独立实例。输入和输出都在内存中，组件无需访问媒体文件、解码器、EMDF/OAMD 解析器、双耳渲染器或音频设备。
 
@@ -30,7 +32,7 @@ C++20 静态库 `speaker_renderer` 在 `joc::speaker` 下提供布局查询和�
 
 扬声器沿用历史调度。对齐前的局部时间为 `metadata_offset + Scene::sample_offset + blocks[b].block_offset_samples`，其中第一项指最终选用的补偿。最后一项已包含元素偏移，因而在此路径上元素偏移出现两次，`outer_offset` 不参与。不要为此修改公共帧。自建场景可令 `sample_offset = 0`，直接用块偏移给出相对时刻。
 
-目标按节目起点起算的 32 点网格就近取整，正好居中时取早。已经输出的采样不能回写。帧结束时仍未到达的目标按时间顺序写入斜坡状态，下一帧继承最终状态。建议保留源的元数据帧边界。只拆分没有新事件的连续音频时，斜坡相位可跨短帧延续。具体算例见[数学说明第 9 节](speaker-renderer-math.md)。
+目标按节目起点起算的 32 点网格就近取整，正好居中时取早。已经输出的采样不能回写。帧结束时仍未到达的目标按时间顺序写入斜坡状态，下一帧继承最终状态。建议保留源的元数据帧边界。只拆分没有新事件的连续音频时，斜坡相位可跨短帧延续。具体算例见[数学说明第 9 节](dolby-equal-power-speaker-renderer-math.md)。
 
 `Options::initial_trim` 可预置 `audio::ProgramTrim`，缺省采用 warp 0 和布局的默认校准。`Scene::has_trim` 为真时整份更新，影响本次及后续的目标计算。仅更新 trim 不重算已生效的旧矩阵。无更新时沿用上一份配置。`disable_per_object` 按声明序号索引，现有字段只覆盖前 16 项，其余项按未旁路处理。
 
@@ -43,7 +45,7 @@ C++20 静态库 `speaker_renderer` 在 `joc::speaker` 下提供布局查询和�
 | 2 | 按原始纵坐标在中间布局定位，再用 PLIIx 将后环绕分配到同侧和对侧环绕。 |
 | 3 | 按原始纵坐标在中间布局定位，再用 Standard（Lo/Ro）将后环绕仅加到同侧环绕。 |
 
-其余布局均直接定位。传给 `render` 的对象帧应保留原始坐标。下混矩阵与同一输入的四种输出见[数学说明第 8、10 节](speaker-renderer-math.md)。
+其余布局均直接定位。传给 `render` 的对象帧应保留原始坐标。下混矩阵与同一输入的四种输出见[数学说明第 8、10 节](dolby-equal-power-speaker-renderer-math.md)。
 
 ## 输出与声道顺序
 

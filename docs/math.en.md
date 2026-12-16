@@ -429,9 +429,9 @@ v=\frac{1-Y}{2},
 w=Z.
 $$
 
-## 10. Equal-power speaker panning
+## 10. Point-source panning in the Dolby Equal-Power Speaker Renderer
 
-The [Speaker Renderer guide](../module/speaker/docs/speaker-renderer-math.md) covers the full scene path, including the size kernel, ISF expansion, time alignment and output permutation.
+The [Dolby Equal-Power Speaker Renderer guide](../module/dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer-math.md) covers the full scene path, including the size kernel, ISF expansion, time alignment and output permutation.
 
 ### 10.1 One-dimensional interpolation
 
@@ -702,7 +702,7 @@ channels. LFE passes through.
 For a 4.0, 5.1, 5.1.2 or 5.1.4 target, panning first uses a 6.0, 7.1, 7.1.2 or
 7.1.4 intermediate layout, respectively. Warp 2 uses PLIIx to distribute each rear
 to both surrounds. Warp 3 uses Standard (Lo/Ro) to add each rear to its own side.
-Other layouts render directly. See the [worked example in section 10](../module/speaker/docs/speaker-renderer-math.md)
+Other layouts render directly. See the [worked example in section 10](../module/dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer-math.md)
 for a comparison of all four modes with the same input.
 
 The intermediate layout changes speaker geometry and panning only. The trim
@@ -733,9 +733,8 @@ Multiplying the resulting vector by the compensation and object gain gives the
 ramp target in §13. Per-object bypass disables balance and compensation while
 retaining the surround downmix.
 
-These modes are
-generic speaker-rendering controls; the publicly defined E-AC-3 JOC warp
-values remain 0/1. Source trajectories, ADM and binaural do not bake in the
+These modes belong to this implementation of the Dolby Equal-Power Speaker Renderer.
+The publicly defined E-AC-3 JOC warp values remain 0/1. Source trajectories, ADM and binaural do not bake in the
 folded result.
 
 ## 13. OAMD time alignment and gain ramps
@@ -758,7 +757,7 @@ s_{\mathrm{coded}}+d_{\mathrm{decoder}},
 \qquad d_{\mathrm{decoder}}=1473.
 $$
 
-The speaker path uses its own offset $d_{\rm spk}$ (1473 by default for JOC). It omits the outer offset and counts the element offset twice. Before the frame-end handling in [section 9](../module/speaker/docs/speaker-renderer-math.md), its grid position with $B=32$ is
+The speaker path uses its own offset $d_{\rm spk}$ (1473 by default for JOC). It omits the outer offset and counts the element offset twice. Before the frame-end handling in [section 9](../module/dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer-math.md), its grid position with $B=32$ is
 
 $$
 s_{\rm spk}=s_{\rm frame}+d_{\rm spk}+2s_{\rm OAMD}+32f_{\rm block}.
@@ -806,7 +805,7 @@ $$
 y_k[n]=\sum_{d=0}^{D-1}x_{s(d)}[n]G_{d,\pi(k)}[n].
 $$
 
-A declared LFE uses plane 0 and its own gain and activity. Layouts without LFE omit this contribution. The [interface guide](../module/speaker/docs/speaker-renderer.md) lists the interleaved output order.
+A declared LFE uses plane 0 and its own gain and activity. Layouts without LFE omit this contribution. The [interface guide](../module/dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer.md) lists the interleaved output order.
 
 For PCM24 output, quantization is
 
@@ -851,18 +850,18 @@ object attributes in addition to the geometric panning:
 - `b_bed_chan_distribute` label candidates, weight normalization, missing-channel
   fallback, and the direct/distribute compensation.
 
-In the calculation layout, row $r$ of the ISF matrix $U$ distributes basis signal $t_r$ across speakers. With all gains at unity the column of speaker samples is $U^{\mathsf T}\mathbf t$. Basis compensation and folding follow the [speaker guide](../module/speaker/docs/speaker-renderer-math.md). LFE has its own Bed route.
+In the calculation layout, row $r$ of the ISF matrix $U$ distributes basis signal $t_r$ across speakers. With all gains at unity the column of speaker samples is $U^{\mathsf T}\mathbf t$. Basis compensation and folding follow the [speaker guide](../module/dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer-math.md). LFE has its own Bed route.
 The matrix coefficients and layout descriptors are obtained from
-lookup tables stored in the compiled-in `module/speaker/src/isf_tables.h`; nothing reads a
+lookup tables stored in the compiled-in `module/dolby_equal_power_speaker_renderer/src/isf_tables.h`; nothing reads a
 data file at run time.
 
 Gain, size, priority, position, divergence, delta and refinement values are
 computed in code (`module/oamd/src/oamd_parser.cpp`) from formulas or fixed constants; the
-size kernel (`module/speaker/src/oamd_math.*`) is generated at runtime from region geometry
+size kernel (`module/dolby_equal_power_speaker_renderer/src/oamd_math.*`) is generated at runtime from region geometry
 with grouped equal-power panning, the S448 weight and a power sum. Bed labels,
 routing and reference positions are derived from the speaker layout tables
-(`module/speaker/src/speaker_layouts.h`) by
-`module/speaker/src/bed_routing.{h,cpp}`.
+(`module/dolby_equal_power_speaker_renderer/src/speaker_layouts.h`) by
+`module/dolby_equal_power_speaker_renderer/src/bed_routing.{h,cpp}`.
 ADM export and the binaural paths still use object positions only and do not apply
 these speaker target coefficients. The binaural path schedules positions from the
 complete `frame_state`: multiple position blocks and programmes with more than 16

@@ -118,9 +118,9 @@ joc_cli input.eac3 --metadata-only --print-metadata summary   # 只解析并打�
 | 9.1.4 | L, R, C, LFE, Lrs, Rrs, Ls, Rs, Ltf, Rtf, Ltr, Rtr, Lw, Rw |
 | 9.1.6 | L, R, C, LFE, Lrs, Rrs, Ls, Rs, Ltf, Rtf, Ltr, Rtr, Ltm, Rtm, Lw, Rw |
 
-`4.0` 是本项目补充的 Quad 布局（L R Lrs Rrs）。上表按 [Speaker Renderer](module/speaker/README.md)
+`4.0` 是本项目补充的 Quad 布局（L R Lrs Rrs）。上表按 [Dolby Equal-Power Speaker Renderer](module/dolby_equal_power_speaker_renderer/README.md)
 实际输出排列。7.1、9.1 系列先放后环绕、再放侧环绕。集成时可查询 `layout()->channels`，
-详见[扬声器接口](module/speaker/docs/speaker-renderer.md)。
+详见[扬声器接口](module/dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer.md)。
 
 多声道 WAV 使用 `WAVE_FORMAT_EXTENSIBLE`，`dwChannelMask = 0`：文件不声明 Windows 扬声器位置，
 PCM 声道顺序严格按上表，不按掩码位序重排。播放器、ASIO、DAW 或其他设备需要按声道编号自行完成
@@ -133,7 +133,7 @@ warp 0 直接定位，warp 1 在定位前将听音层的纵坐标拉伸为 $Y'=\
 warp 2 和 warp 3 保留原始纵坐标，在具有侧、后两对环绕的中间布局上定位，再分别用
 PLIIx（同侧和对侧）或 Standard（Lo/Ro，仅同侧）下混。校准参数按最终目标布局选择。
 逐块增益、停用、区域、高度、尺寸、吸附、发散、ISF 基矩阵和 Bed 分配的计算见
-[扬声器渲染数学说明](module/speaker/docs/speaker-renderer-math.md)。
+[扬声器渲染数学说明](module/dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer-math.md)。
 
 扬声器与双耳渲染器按实际对象平面数取样，支持一帧内多个位置块，按各块的时间和过渡长度调度。当前 JOC 重建输出 1 路 LFE 和 15 个全频段对象槽。ADM 沿用每次更新的首个位置块。DAMF 按块写入事件。两者均对应 15 个全频段对象槽。
 
@@ -184,7 +184,7 @@ docs/        对象音频数据模型和跨模块数学概览
 `module/` 下的 QMF、双耳滤波器组和 JOC Huffman 表的来源记录见
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
-ISF 压缩基系数与布局描述以查表方式提供：表数据写在生成头文件 `module/speaker/src/isf_tables.h` 中，
+ISF 压缩基系数与布局描述以查表方式提供：表数据写在生成头文件 `module/dolby_equal_power_speaker_renderer/src/isf_tables.h` 中，
 与代码一起编译进二进制，运行时不读取数据文件。gain、size、priority、位置、divergence
 与差分/细化值都在代码中计算，size 核由扬声器布局的 region 几何生成，bed 路由由布局表推导。
 
