@@ -7,11 +7,11 @@
 
 namespace joc::hrtf {
 
-class RosellaFilterbank {
+class CapturedFilterbank {
 public:
     static constexpr int kLatencySamples = 448;
 
-    explicit RosellaFilterbank(std::size_t channels);
+    explicit CapturedFilterbank(std::size_t channels);
 
     void reset();
     void analyze_qmf(const std::vector<double>& hops, std::size_t slots, std::vector<Complex>* qmf);

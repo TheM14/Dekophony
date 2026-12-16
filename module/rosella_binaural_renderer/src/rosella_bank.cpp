@@ -2,7 +2,7 @@
 
 #include <utility>
 
-#include "rosella_filterbank.h"
+#include "captured_filterbank.h"
 
 namespace joc::hrtf {
 namespace {
@@ -66,14 +66,14 @@ public:
     }
 
 private:
-    RosellaFilterbank bank_;
+    CapturedFilterbank bank_;
 };
 
 }  // namespace
 
 std::uint32_t rosella_bank_latency(RosellaBankKind kind) {
     return kind == RosellaBankKind::Captured
-               ? static_cast<std::uint32_t>(RosellaFilterbank::kLatencySamples)
+               ? static_cast<std::uint32_t>(CapturedFilterbank::kLatencySamples)
                : static_cast<std::uint32_t>(kLatencySamples);
 }
 

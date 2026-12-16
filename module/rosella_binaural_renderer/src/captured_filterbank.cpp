@@ -1,10 +1,10 @@
-#include "rosella_filterbank.h"
+#include "captured_filterbank.h"
 
 #include <algorithm>
 #include <array>
 
 #include "fft.h"
-#include "rosella_filterbank_tables.h"
+#include "captured_filterbank_tables.h"
 
 namespace joc::hrtf {
 namespace {
@@ -31,13 +31,13 @@ double tap_sign(std::size_t tap) { return (tap / 2) % 2 == 0 ? 1.0 : -1.0; }
 
 }
 
-RosellaFilterbank::RosellaFilterbank(std::size_t channels)
+CapturedFilterbank::CapturedFilterbank(std::size_t channels)
     : channels_(channels), analysis_history_(kQmfTaps * channels * kBands),
       hybrid_history_(kHybridTaps * channels * kBands),
       synthesis_history_(kQmfTaps * channels * kBands), spectrum_(kBands), hybrid_eight_(8),
       hybrid_four_(4) {}
 
-void RosellaFilterbank::reset() {
+void CapturedFilterbank::reset() {
     analysis_position_ = 0;
     hybrid_position_ = 0;
     synthesis_position_ = 0;
@@ -46,7 +46,7 @@ void RosellaFilterbank::reset() {
     std::fill(synthesis_history_.begin(), synthesis_history_.end(), Complex{});
 }
 
-void RosellaFilterbank::analyze_qmf(const std::vector<double>& hops, std::size_t slots,
+void CapturedFilterbank::analyze_qmf(const std::vector<double>& hops, std::size_t slots,
                                     std::vector<Complex>* qmf) {
     const std::size_t stride = channels_ * kBands;
     qmf->resize(slots * stride);
@@ -62,11 +62,11 @@ void RosellaFilterbank::analyze_qmf(const std::vector<double>& hops, std::size_t
                     const double value =
                         analysis_history_[history_slot * stride + channel * kBands + band];
                     const double contribution =
-                        value * 0.5 * rosella_filterbank_tables::kPrototype[band * kQmfTaps + tap] *
+                        value * 0.5 * captured_filterbank_tables::kPrototype[band * kQmfTaps + tap] *
                         tap_sign(tap);
                     (tap % 2 == 0 ? even : odd) += contribution;
                 }
-                spectrum_[band] = Complex(odd, even) * rosella_filterbank_tables::kRotation[band];
+                spectrum_[band] = Complex(odd, even) * captured_filterbank_tables::kRotation[band];
             }
             dsp::fft_radix2(&spectrum_, qmf_plan());
             Complex* destination = qmf->data() + slot * stride + channel * kBands;
@@ -79,7 +79,7 @@ void RosellaFilterbank::analyze_qmf(const std::vector<double>& hops, std::size_t
     }
 }
 
-void RosellaFilterbank::analyze_hybrid(const std::vector<Complex>& qmf, std::size_t slots,
+void CapturedFilterbank::analyze_hybrid(const std::vector<Complex>& qmf, std::size_t slots,
                                        std::vector<Complex>* hybrid) {
     const std::size_t stride = channels_ * kBands;
     hybrid->resize(slots * channels_ * kHybridBandCount);
@@ -98,7 +98,7 @@ void RosellaFilterbank::analyze_hybrid(const std::vector<Complex>& qmf, std::siz
                         spectrum.size();
                     spectrum[bin] +=
                         hybrid_history_[history_slot * stride + channel * kBands + band] *
-                        rosella_filterbank_tables::kHybrid[(band == 0 ? 0 : kHybridTaps) + tap];
+                        captured_filterbank_tables::kHybrid[(band == 0 ? 0 : kHybridTaps) + tap];
                 }
                 dsp::fft_radix2(&spectrum, hybrid_plan(spectrum.size()));
                 std::copy(spectrum.begin(), spectrum.end(),
@@ -119,7 +119,7 @@ void RosellaFilterbank::analyze_hybrid(const std::vector<Complex>& qmf, std::siz
     }
 }
 
-void RosellaFilterbank::synthesize_hybrid(const std::vector<Complex>& hybrid, std::size_t slots,
+void CapturedFilterbank::synthesize_hybrid(const std::vector<Complex>& hybrid, std::size_t slots,
                                           std::vector<Complex>* qmf) {
     qmf->resize(slots * channels_ * kBands);
     for (std::size_t row = 0; row < slots * channels_; ++row) {
@@ -133,7 +133,7 @@ void RosellaFilterbank::synthesize_hybrid(const std::vector<Complex>& hybrid, st
     }
 }
 
-void RosellaFilterbank::synthesize_qmf(const std::vector<Complex>& qmf, std::size_t slots,
+void CapturedFilterbank::synthesize_qmf(const std::vector<Complex>& qmf, std::size_t slots,
                                        std::vector<double>* hops) {
     const std::size_t stride = channels_ * kBands;
     hops->resize(slots * stride);
@@ -148,7 +148,7 @@ void RosellaFilterbank::synthesize_qmf(const std::vector<Complex>& qmf, std::siz
             Complex* current =
                 synthesis_history_.data() + synthesis_position_ * stride + channel * kBands;
             for (std::size_t band = 0; band < kBands; ++band) {
-                current[band] = spectrum_[band] * rosella_filterbank_tables::kRotation[band];
+                current[band] = spectrum_[band] * captured_filterbank_tables::kRotation[band];
             }
             for (std::size_t band = 0; band < kBands; ++band) {
                 double value = 0.0;
@@ -160,7 +160,7 @@ void RosellaFilterbank::synthesize_qmf(const std::vector<Complex>& qmf, std::siz
                     const double component = lag % 2 == 0 ? sample.real() : sample.imag();
                     value +=
                         component *
-                        rosella_filterbank_tables::kPrototype[(63 - band) * kQmfTaps + 9 - lag] *
+                        captured_filterbank_tables::kPrototype[(63 - band) * kQmfTaps + 9 - lag] *
                         tap_sign(lag) * 2.0;
                 }
                 (*hops)[slot * stride + channel * kBands + band] = value;

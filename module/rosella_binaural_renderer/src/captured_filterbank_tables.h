@@ -3,7 +3,7 @@
 #include <array>
 #include <complex>
 
-namespace joc::hrtf::rosella_filterbank_tables {
+namespace joc::hrtf::captured_filterbank_tables {
 
 inline constexpr std::array<double, 640> kPrototype = {
     0x1.89b0a40000000p-14f,  -0x1.9405b80000000p-11f, 0x1.caf19e0000000p-11f,

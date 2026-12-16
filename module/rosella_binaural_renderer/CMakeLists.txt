@@ -11,7 +11,7 @@ add_library(rosella_binaural_renderer STATIC
     src/rosella_renderer.cpp
     src/rosella_model.cpp
     src/rosella_bank.cpp
-    src/rosella_filterbank.cpp
+    src/captured_filterbank.cpp
     src/public_filterbank.cpp
     src/kernel_tables.cpp
     src/position_timeline.cpp

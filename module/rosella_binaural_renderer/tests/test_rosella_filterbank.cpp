@@ -7,7 +7,7 @@
 
 #include "public_filterbank.h"
 #include "rosella_bank.h"
-#include "rosella_filterbank.h"
+#include "captured_filterbank.h"
 #include "rosella_filterbank_vectors.h"
 
 namespace {
@@ -25,7 +25,7 @@ using joc::hrtf::Complex;
 using joc::hrtf::PublicFilterbank;
 using joc::hrtf::RosellaBank;
 using joc::hrtf::RosellaBankKind;
-using joc::hrtf::RosellaFilterbank;
+using joc::hrtf::CapturedFilterbank;
 
 template <typename Value, typename Expected>
 void check_samples(const std::vector<Value>& actual, const Expected& expected, const char* name) {
@@ -41,7 +41,7 @@ void test_reference_and_streaming() {
     for (std::size_t index = 0; index < input.size(); ++index) {
         input[index] = (static_cast<int>((index * 37 + 11) % 257) - 128) / 128.0;
     }
-    RosellaFilterbank bank(channels);
+    CapturedFilterbank bank(channels);
     std::vector<Complex> qmf, hybrid, folded;
     std::vector<double> time;
     bank.analyze_qmf(input, slots, &qmf);
@@ -89,7 +89,7 @@ void test_reference_and_streaming() {
     }
 
     for (std::size_t channel = 0; channel < channels; ++channel) {
-        RosellaFilterbank mono(1);
+        CapturedFilterbank mono(1);
         std::vector<double> mono_input;
         for (std::size_t slot = 0; slot < slots; ++slot) {
             const auto first = input.begin() + (slot * channels + channel) * 64;
@@ -107,7 +107,7 @@ void test_reference_and_streaming() {
 }
 
 void test_latency() {
-    RosellaFilterbank bank(1);
+    CapturedFilterbank bank(1);
     std::vector<double> impulse(64 * 64);
     impulse[0] = 1.0;
     std::vector<Complex> qmf, hybrid;
@@ -119,7 +119,7 @@ void test_latency() {
     const auto peak = std::max_element(output.begin(), output.end(), [](double left, double right) {
         return std::abs(left) < std::abs(right);
     });
-    check(peak - output.begin() == RosellaFilterbank::kLatencySamples, "roundtrip latency");
+    check(peak - output.begin() == CapturedFilterbank::kLatencySamples, "roundtrip latency");
     check(std::abs(*peak - 0.999989847495873) < 1e-10, "roundtrip gain");
 }
 
@@ -187,7 +187,7 @@ void test_bank_selection() {
             bank.analyze_qmf(hops, slots, &direct_qmf);
             bank.analyze_hybrid(direct_qmf, slots, &direct_hybrid);
         } else {
-            RosellaFilterbank bank(channels);
+            CapturedFilterbank bank(channels);
             bank.analyze_qmf(hops, slots, &direct_qmf);
             bank.analyze_hybrid(direct_qmf, slots, &direct_hybrid);
         }
@@ -242,7 +242,7 @@ void test_bank_latency_and_reset() {
               static_cast<std::uint32_t>(joc::hrtf::kLatencySamples),
           "public latency is the public filterbank latency");
     check(joc::hrtf::rosella_bank_latency(RosellaBankKind::Captured) ==
-              static_cast<std::uint32_t>(RosellaFilterbank::kLatencySamples),
+              static_cast<std::uint32_t>(CapturedFilterbank::kLatencySamples),
           "captured latency is the Rosella filterbank latency");
     check(joc::hrtf::rosella_bank_latency(RosellaBankKind::Public) == 961u,
           "public latency is 961 samples");

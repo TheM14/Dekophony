@@ -14,7 +14,7 @@ the default.
 | Value | Bank | Low-band hybrid | High-band delay | Latency |
 | --- | --- | --- | --- | ---: |
 | `1` (default) | `PublicFilterbank` | 13 taps | 6 slots | 961 samples |
-| `2` | `RosellaFilterbank` | 11 taps | 3 slots | 448 samples |
+| `2` | `CapturedFilterbank` | 11 taps | 3 slots | 448 samples |
 
 Both banks are driven through the same four stateful half-steps, so the choice
 switches the coefficients, the high-band delay, the history layout, the startup
@@ -43,11 +43,11 @@ HRTF calculation, phase mapping, or output EQ.
 
 ## Implementation
 
-`RosellaFilterbank` keeps separate analysis, hybrid, and synthesis histories for
+`CapturedFilterbank` keeps separate analysis, hybrid, and synthesis histories for
 each channel. QMF data uses `[slot, channel, 64]` order. Hybrid data uses
 `[slot, channel, 77]` order. The half-step methods preserve state between calls.
 
-`rosella_filterbank_tables.h` stores the captured float32 prototype, rotation,
+`captured_filterbank_tables.h` stores the captured float32 prototype, rotation,
 and hybrid coefficients as hexadecimal literals. Processing uses double
 precision. The tables do not contain the personalized HRTF or room tuning.
 

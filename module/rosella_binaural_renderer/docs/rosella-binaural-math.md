@@ -483,4 +483,4 @@ $$
 
 - [滤波器组测试](../tests/test_rosella_filterbank.cpp)独立核对分析、混合、折叠、合成、分段处理、复位和冲激延迟。[既有验证记录](rosella_filterbank.en.md)说明两套表的来源和测量范围。
 - [公开接口测试](../tests/test_rosella_binaural.cpp)在提供模型时，分别让两套滤波器组处理 19 个对象中最后一条的脉冲，并比较 1601 点一次传入与分为 111 和 1490 点传入的输出。另有单独 LFE 以及结束和复位检查。
-- [分析与合成表](../src/kernel_tables.cpp)、[Captured 原型与旋转](../src/rosella_filterbank_tables.h)随库提供。[模型解析](../src/rosella_model.cpp)和[方向场及房间运算](../src/rosella_renderer.cpp)使用调用者提供的个性化数据。更换该数据会改变结果。以上验证检查实现和时间约定，没有据此断言某组 HRTF 适合所有听者。
+- [Public 分析与合成表](../src/kernel_tables.cpp)与 [Captured 原型及旋转表](../src/captured_filterbank_tables.h)随库提供。两条实现分别见 [`PublicFilterbank`](../src/public_filterbank.cpp) 和 [`CapturedFilterbank`](../src/captured_filterbank.cpp)。[模型解析](../src/rosella_model.cpp)和[方向场及房间运算](../src/rosella_renderer.cpp)使用调用者提供的个性化数据。更换该数据会改变结果。以上验证检查实现和时间约定，没有据此断言某组 HRTF 适合所有听者。
