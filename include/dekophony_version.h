@@ -1,4 +1,4 @@
-/* Product version of dekophony_core and joc_cli.
+/* Product version of dekophony_core and dekophony.
  *
  * This file is the single source of truth: CMakeLists.txt reads these numbers for
  * project(VERSION ...), dekophony_version_string() returns DEKOPHONY_VERSION_STRING, and the

@@ -6,8 +6,6 @@ Dekophony is an open-source C++20 framework for decoding and rendering object au
 
 Modules exchange audio, scene data and sample positions in memory through [`ObjectAudioFrame`](include/dekophony/object_audio.h). Use the command line to process a file, or link individual components into an application and supply your own sources or renderers.
 
-> The current build uses `joc_cli`, `dekophony_core` and the `dekophony::` namespace. The help text still identifies the program as JustOneCacophony. The commands and API names below match this build.
-
 ## Build and run
 
 You need CMake 3.20 or later, C and C++20 compilers and a standard library with `std::barrier`. Run these commands from the repository root with Ninja available. On Windows you can use Visual Studio 2022's x64 Developer PowerShell.
@@ -16,10 +14,12 @@ You need CMake 3.20 or later, C and C++20 compilers and a standard library with 
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
-./build/joc_cli --help
+./build/dekophony --help
 ```
 
-On Windows, the explicit executable path is `.\build\joc_cli.exe`. With a multi-configuration generator such as Visual Studio, add `--config Release` to the build and `-C Release` to CTest. Look for executables under `build/Release/`. The [CI workflow](.github/workflows/ci.yml) covers Windows, Linux and macOS.
+On Windows, the explicit executable path is `.\build\dekophony.exe`. With a multi-configuration generator such as Visual Studio, add `--config Release` to the build and `-C Release` to CTest. Look for executables under `build/Release/`. The [CI workflow](.github/workflows/ci.yml) covers Windows, Linux and macOS.
+
+Release archives are named `dekophony_windows.zip`, `dekophony_linux.zip` and `dekophony_macos.zip`. Extract the archive and run `.\dekophony.exe --version` on Windows or `./dekophony --version` on Linux and macOS from the package root. Keep the accompanying `dekophony_core` shared library and `lib/` directory in place. The examples below use local build paths.
 
 - **E-AC-3 decoding** requires FFmpeg. The [E-AC-3 Decoder](module/eac3_decoder/README.md) wraps the FFmpeg command line. An in-house core decoder has yet to be implemented. The CLI checks `--ffmpeg PATH`, then the `FFMPEG` environment variable, then `ffmpeg` on `PATH`. Container input uses the first audio track.
 - **Binaural rendering** requires a `.personalized_headphone` file. Rosella reads direction-dependent responses, distance parameters and the room model from this file. Other output modes work without it.
@@ -31,10 +31,10 @@ On Windows, the explicit executable path is `.\build\joc_cli.exe`. With a multi-
 The examples assume the first audio track in `input.m4a` contains E-AC-3 JOC. Each command selects a single output. Substitute your model path in the headphone example.
 
 ```sh
-./build/joc_cli input.m4a -o song.adm.wav
-./build/joc_cli input.m4a --damf --bed-layout 5.1 -o song.atmos
-./build/joc_cli input.m4a --speaker-layout 7.1.2 -o speakers.wav
-./build/joc_cli input.m4a --binaural --personalized-headphone "listener.personalized_headphone" -o headphones.wav
+./build/dekophony input.m4a -o song.adm.wav
+./build/dekophony input.m4a --damf --bed-layout 5.1 -o song.atmos
+./build/dekophony input.m4a --speaker-layout 7.1.2 -o speakers.wav
+./build/dekophony input.m4a --binaural --personalized-headphone "listener.personalized_headphone" -o headphones.wav
 ```
 
 | Output | Selection | What you get |
@@ -59,12 +59,12 @@ Support for a 0.1 bed varies across applications. Select 5.1 explicitly if the r
 - Speaker and headphone WAVs default to `float32`. Select `--speaker-format int24` or `--binaural-format int24` for integer output. On overload, `--clip-action` defaults to `ask`. For unattended runs choose `float32` to switch formats, `abort` to stop, or `continue` to allow clipping. The multichannel WAV channel mask is zero. Assign channels in layout order.
 - `--duration 30` processes about 30 seconds from the start, rounding up to whole frames. `--gain-db -3` adjusts the reconstructed audio level. `--dry-run` validates the configuration. See `--help` for all options.
 - `--bed PATH` supplies [decoded core PCM](module/eac3_decoder/docs/eac3-decoder.md) aligned to the input JOC stream. You still supply that stream. `--bed-layout` selects the master bed. `--keep-raw` saves 16 interleaved float32 channels before master attenuation, starting with LFE followed by objects 1 through 15.
-- For an existing 2.0, 5.1 or 7.1 mix, use the [Multichannel PCM Source](module/multichannel_pcm/README.md) with either renderer. Test builds include `joc_multichannel` for converting a multichannel WAV to a headphone WAV.
+- For an existing 2.0, 5.1 or 7.1 mix, use the [Multichannel PCM Source](module/multichannel_pcm/README.md) with either renderer. Test builds include `dekophony_multichannel` for converting a multichannel WAV to a headphone WAV. This utility is available only when building from source.
 
 ```sh
-./build/joc_cli input.eac3 --metadata-only --print-metadata summary --report-json inspection.json
-./build/joc_cli input.eac3 --bed core.f32le --duration 30 --speaker-layout 5.1 -o preview.wav
-./build/joc_multichannel mix.wav --layout 5.1 --model "listener.personalized_headphone" -o mix-headphones.wav
+./build/dekophony input.eac3 --metadata-only --print-metadata summary --report-json inspection.json
+./build/dekophony input.eac3 --bed core.f32le --duration 30 --speaker-layout 5.1 -o preview.wav
+./build/dekophony_multichannel mix.wav --layout 5.1 --model "listener.personalized_headphone" -o mix-headphones.wav
 ```
 
 The diagnostic metadata view is limited to one position block and up to 16 slots. Reconstruction handles multiple position blocks. See the [JOC interface](module/joc_rebuilder/docs/joc-rebuilder.md) for diagnostic limits, damaged frames and consistency checks.

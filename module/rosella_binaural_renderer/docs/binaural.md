@@ -7,8 +7,8 @@ Rosella 用听者提供的 `.personalized_headphone` 模型将[对象音频帧](
 ## 文件渲染
 
 ```sh
-joc_cli input.m4a --binaural --personalized-headphone "HRTF/listener.personalized_headphone" -o headphones.wav
-joc_cli input.m4a --binaural --binaural-mode near --rosella-filterbank 2
+dekophony input.m4a --binaural --personalized-headphone "HRTF/listener.personalized_headphone" -o headphones.wav
+dekophony input.m4a --binaural --binaural-mode near --rosella-filterbank 2
 ```
 
 未给路径时，CLI 读取可执行文件所在目录下的 `HRTF/binaural.personalized_headphone`。单独指定 `--personalized-headphone` 也使用该路径。缺少模型会报错。`--rosella-filterbank` 和 `--personalized-headphone` 仅用于 `--binaural`。

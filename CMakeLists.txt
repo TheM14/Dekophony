@@ -24,7 +24,7 @@ project(Dekophony VERSION "${DEKOPHONY_VERSION_MAJOR}.${DEKOPHONY_VERSION_MINOR}
 #   dekophony_core   shared library: the execution core (E-AC-3/EMDF/JOC/OAMD
 #              bitstream, DSP, speaker and binaural rendering, ADM-BWF/DAMF/WAV
 #              writing, file task and the streaming push/pull surface)
-#   joc_cli    command line frontend for file tasks
+#   dekophony        command line frontend for file tasks
 #
 #   Public headers: include/dekophony_core.h    engine, telemetry and file task
 #                   include/dekophony_stream.h  embedder-facing streaming surface
@@ -105,14 +105,14 @@ if(DEKOPHONY_BUILD_TESTS OR DEKOPHONY_BUILD_DEVTOOLS)
     # WAV input and resampling belong to the optional PCM tool.
     add_library(dekophony_pcm_resampler OBJECT core/cli/multichannel/pcm_resampler.cpp)
     dekophony_component(dekophony_pcm_resampler)
-    add_executable(joc_multichannel
-        core/cli/multichannel/joc_multichannel.cpp
+    add_executable(dekophony_multichannel
+        core/cli/multichannel/dekophony_multichannel.cpp
         core/cli/multichannel/wav_pcm.cpp
         $<TARGET_OBJECTS:dekophony_pcm_resampler>)
-    dekophony_component(joc_multichannel)
-    target_link_libraries(joc_multichannel PRIVATE dekophony_core_impl)
+    dekophony_component(dekophony_multichannel)
+    target_link_libraries(dekophony_multichannel PRIVATE dekophony_core_impl)
     if(WIN32)
-        target_link_libraries(joc_multichannel PRIVATE shell32)
+        target_link_libraries(dekophony_multichannel PRIVATE shell32)
     endif()
 endif()
 
@@ -150,10 +150,10 @@ foreach(target IN ITEMS dekophony_core_impl dekophony_core)
     dekophony_use_shared_object(${target} dekophony_sha256 core/foundation/sha256.cpp)
 endforeach()
 
-add_executable(joc_cli core/cli/joc_cli.cpp)
-target_link_libraries(joc_cli PRIVATE dekophony_core_impl joc_rebuilder
+add_executable(dekophony core/cli/dekophony.cpp)
+target_link_libraries(dekophony PRIVATE dekophony_core_impl joc_rebuilder
     dolby_equal_power_speaker_renderer dekophony_core)
-target_include_directories(joc_cli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
+target_include_directories(dekophony PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
 
 # The install tree keeps the CLI in bin/ with the shared library next to it in
 # lib/, while the packaged archive puts the CLI at its root with the same lib/
@@ -161,10 +161,10 @@ target_include_directories(joc_cli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
 # lookups are recorded here or the CLI cannot find the library in one of them.
 if(UNIX)
     if(APPLE)
-        set_target_properties(joc_cli PROPERTIES
+        set_target_properties(dekophony PROPERTIES
             INSTALL_RPATH "@loader_path/lib;@loader_path/../lib")
     else()
-        set_target_properties(joc_cli PROPERTIES
+        set_target_properties(dekophony PROPERTIES
             INSTALL_RPATH "$ORIGIN/lib;$ORIGIN/../lib")
     endif()
 endif()
@@ -190,6 +190,9 @@ if(DEKOPHONY_BUILD_TESTS)
         module/atmos_master_exporter/src
         module/emdf/include module/oamd/include)
     add_test(NAME core COMMAND dekophony_tests)
+    add_test(NAME cli_version COMMAND dekophony --version)
+    set_tests_properties(cli_version PROPERTIES PASS_REGULAR_EXPRESSION
+        "^dekophony ${PROJECT_VERSION} [(]dekophony_core ABI [0-9]+[)]")
     if(DEKOPHONY_TEST_ROSELLA_MODEL)
         add_test(NAME stream_binaural_reset
             COMMAND dekophony_tests --binaural-reset "${DEKOPHONY_TEST_ROSELLA_MODEL}")
@@ -215,7 +218,7 @@ if(DEKOPHONY_BUILD_DEVTOOLS)
     target_link_libraries(dekophony_stream_probe PRIVATE dekophony_core)
 endif()
 
-set(DEKOPHONY_NATIVE_TARGETS dekophony_core joc_cli dekophony_core_impl)
+set(DEKOPHONY_NATIVE_TARGETS dekophony_core dekophony dekophony_core_impl)
 if(DEKOPHONY_BUILD_TESTS)
     list(APPEND DEKOPHONY_NATIVE_TARGETS dekophony_tests
          dekophony_headers_c dekophony_headers_cpp)
@@ -225,7 +228,7 @@ foreach(target IN LISTS DEKOPHONY_NATIVE_TARGETS)
 endforeach()
 if(MSVC)
     target_link_options(dekophony_core PRIVATE /INCREMENTAL:NO /OPT:REF /OPT:ICF)
-    target_link_options(joc_cli PRIVATE /INCREMENTAL:NO)
+    target_link_options(dekophony PRIVATE /INCREMENTAL:NO)
 endif()
 
 # Headers listed for IDE visibility.
@@ -239,7 +242,7 @@ target_sources(dekophony_core PRIVATE
     module/rosella_binaural_renderer/include/dekophony/rosella_binaural.h
 )
 
-install(TARGETS dekophony_core joc_cli
+install(TARGETS dekophony_core dekophony
     RUNTIME DESTINATION bin
     LIBRARY DESTINATION lib
     ARCHIVE DESTINATION lib

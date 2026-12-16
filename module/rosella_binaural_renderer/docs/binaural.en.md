@@ -7,8 +7,8 @@ Rosella renders [object audio](../../../docs/object-audio.md) to 48 kHz stereo u
 ## Render a file
 
 ```sh
-joc_cli input.m4a --binaural --personalized-headphone "HRTF/listener.personalized_headphone" -o headphones.wav
-joc_cli input.m4a --binaural --binaural-mode near --rosella-filterbank 2
+dekophony input.m4a --binaural --personalized-headphone "HRTF/listener.personalized_headphone" -o headphones.wav
+dekophony input.m4a --binaural --binaural-mode near --rosella-filterbank 2
 ```
 
 Without an explicit path the CLI looks for `HRTF/binaural.personalized_headphone` relative to the executable. A missing model is an error. Both `--personalized-headphone` and `--rosella-filterbank` require `--binaural`.

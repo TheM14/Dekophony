@@ -20,10 +20,10 @@ Bed 是一组有固定扬声器标签的轨道。当前导出只需要其中的 
 表内物理轨号从 1 开始计数。设 Bed 含 $B$ 轨，按照[对象帧映射](../../../docs/object-audio.md)，零基全频段槽 $o$ 使用平面 $o+1$，写入物理轨 $B+1+o$。例如槽 3 在内存中是平面 4，在 5.1 文件中是第 10 轨，在 0.1 文件中是第 5 轨。DAMF 标识符另见第 4 节。默认布局是本项目为各格式提供的最小选项。0.1 的适用范围见第 6 节。
 
 ```text
-joc_cli input.m4a -o song.adm.wav
-joc_cli input.m4a --bed-layout 7.1.2 -o song.legacy.wav
-joc_cli input.m4a --damf -o song.atmos
-joc_cli input.m4a --damf --bed-layout 7.1 -o song.71.atmos
+dekophony input.m4a -o song.adm.wav
+dekophony input.m4a --bed-layout 7.1.2 -o song.legacy.wav
+dekophony input.m4a --damf -o song.atmos
+dekophony input.m4a --damf --bed-layout 7.1 -o song.71.atmos
 ```
 
 - 输入文件名是位置参数。不指定输出文件时，在可执行文件旁的 `output/` 下生成 `<名称>.adm.wav` 或 `<名称>.atmos`。DAMF 自定义路径缺少 `.atmos` 时会补上该后缀。

@@ -68,13 +68,13 @@ dekophony::Status save_master(const std::string& path, dekophony::atmos::Format 
 
 ## 与完整项目配合
 
-完整项目的 `joc_cli` 负责选择上游解码和重建流程。文件任务与独立调用方使用相同的导出接口。下列命令需要在完整项目中构建 `joc_cli`，处理压缩音频默认使用 [FFmpeg 后端](../eac3_decoder/README.md)。
+完整项目的 `dekophony` 负责选择上游解码和重建流程。文件任务与独立调用方使用相同的导出接口。下列命令需要在完整项目中构建 `dekophony`，处理压缩音频默认使用 [FFmpeg 后端](../eac3_decoder/README.md)。
 
 ```sh
-joc_cli input.ec3 -o out/mix.wav
-joc_cli input.ec3 --bed-layout 7.1.2 -o out/legacy.wav
-joc_cli input.ec3 --damf -o out/mix.atmos
-joc_cli input.ec3 --damf --bed-layout 5.1 -o out/compat.atmos
+dekophony input.ec3 -o out/mix.wav
+dekophony input.ec3 --bed-layout 7.1.2 -o out/legacy.wav
+dekophony input.ec3 --damf -o out/mix.atmos
+dekophony input.ec3 --damf --bed-layout 5.1 -o out/compat.atmos
 ```
 
 - [导出接口与轨道映射](docs/object-export.md)说明选项、时间对齐、文件生命周期及如何接入其他导出器。第 6 节说明 0.1 DAMF 的实测范围及 ADM 严格校验的限制。

@@ -1,9 +1,4 @@
-// joc_cli -- E-AC-3 JOC master export or direct speaker/binaural rendering.
-// The positional input and default output directory follow the reference CLI.
-//
-// Options that exist only because this build has no Python side or no Rosella
-// import chain (--backend python, --personalized-headphone,
-// metadata sidecars) fail with an explicit message instead of being ignored.
+// dekophony -- E-AC-3 JOC master export or direct speaker/binaural rendering.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -71,7 +66,7 @@ struct Options {
     bool keep_raw = false;
     bool skip_sha256 = false;
     int progress_every = 1000;
-    // C++-side additions (documented as such; the Python CLI has no equivalent).
+    // File handling and diagnostics.
     std::string bed;
     std::string work_dir;
     std::string report_json;
@@ -87,11 +82,11 @@ const char* kLayoutChoices =
 
 void print_usage() {
     std::printf(
-        "usage: joc_cli [options] input\n"
+        "usage: dekophony [options] input\n"
         "  -h, --help            显示本帮助\n"
         "  --version             显示版本并退出\n"
         "\n"
-        "JustOneCacophony (JOC)：E-AC-3 JOC → ADM BWF、DAMF、扬声器 WAV 或双耳 WAV\n"
+        DEKOPHONY_PRODUCT_NAME "：E-AC-3 JOC → ADM BWF、DAMF、扬声器 WAV 或双耳 WAV\n"
         "\n"
         "位置参数:\n"
         "  input                 输入 .m4a/.eac3/.ec3\n"
@@ -137,7 +132,7 @@ void print_usage() {
         "                        再在 PATH 中查找\n"
         "  --eac3-drc-scale X    E-AC-3 解码器 -drc_scale，0=关闭码流 dynrng，默认 0\n"
         "  --eac3-target-level N E-AC-3 解码器 -target_level，0=不施加，默认 0\n"
-        "  --backend B           JOC/扬声器 DSP 后端 auto|native；本构建无 python 后端\n"
+        "  --backend B           JOC/扬声器 DSP 后端 auto|native\n"
         "  --native-threads N    原生 DSP 总线程数；默认在 4 核以上使用 2\n"
         "\n"
         "诊断:\n"
@@ -148,7 +143,7 @@ void print_usage() {
         "  --skip-sha256         跳过最终文件 SHA-256 全量复扫\n"
         "  --progress-every N    进度输出间隔，默认 1000 帧（渲染与收尾写盘同一节奏）\n"
         "\n"
-        "本构建特有（Python 版没有对应参数）:\n"
+        "文件与运行选项:\n"
         "  --bed PATH            已解码的 6 或 8 通道 float32 PCM；给出后不调用 ffmpeg 解码\n"
         "  --work-dir DIR        临时目录\n"
         "  --report-json PATH    结果 JSON 路径；默认 <输出>.report.json\n"
@@ -419,11 +414,11 @@ int main(int argc, char** argv) {
     try {
         parse_args(arguments, &options);
     } catch (const std::exception& error) {
-        std::fprintf(stderr, "joc_cli: error: %s\n", error.what());
+        std::fprintf(stderr, "dekophony: error: %s\n", error.what());
         return 2;
     }
     if (options.version) {
-        std::printf("joc_cli %s (dekophony_core ABI %u)\n", dekophony_version_string(),
+        std::printf("dekophony %s (dekophony_core ABI %u)\n", dekophony_version_string(),
                     static_cast<unsigned>(dekophony_abi_version()));
         return 0;
     }
@@ -511,7 +506,7 @@ int main(int argc, char** argv) {
         }
         // Options this build cannot honour: fail loudly instead of ignoring them.
         if (options.backend == "python") {
-            fail("--backend python 在本构建中不可用（已无 Python 后端）；请使用 auto 或 native");
+            fail("--backend python 不可用，请使用 auto 或 native");
         }
         if (options.metadata_backend == "sidecar" || !options.metadata_dir.empty() ||
             !options.metadata_cache.empty()) {
@@ -524,7 +519,7 @@ int main(int argc, char** argv) {
             fail("输入文件不存在: " + options.input);
         }
     } catch (const std::exception& error) {
-        std::fprintf(stderr, "joc_cli: error: %s\n", error.what());
+        std::fprintf(stderr, "dekophony: error: %s\n", error.what());
         return 2;
     }
 
@@ -534,7 +529,7 @@ int main(int argc, char** argv) {
         executable_dir(arguments.empty() ? std::string() : arguments.front());
     const std::string output_path = resolve_output(options, options.input, project_directory);
     if (options.damf && dekophony::atmos::is_damf_member(output_path, options.report_json)) {
-        std::fprintf(stderr, "joc_cli: --report-json would overwrite part of the DAMF master\n");
+        std::fprintf(stderr, "dekophony: --report-json would overwrite part of the DAMF master\n");
         return 2;
     }
     std::error_code directory_error;
@@ -595,7 +590,7 @@ int main(int argc, char** argv) {
         try {
             personalized_path = resolve_headphone_model(options, project_directory);
         } catch (const std::exception& error) {
-            std::fprintf(stderr, "joc_cli: error: %s\n", error.what());
+            std::fprintf(stderr, "dekophony: error: %s\n", error.what());
             return 2;
         }
         config.personalized_headphone_path = personalized_path.c_str();
@@ -618,7 +613,7 @@ int main(int argc, char** argv) {
         }
     }
     if (!validated.ok()) {
-        std::fprintf(stderr, "joc_cli: error: configuration rejected (%u issue(s))\n", issue_count);
+        std::fprintf(stderr, "dekophony: error: configuration rejected (%u issue(s))\n", issue_count);
         return 2;
     }
     if (options.dry_run) {
@@ -683,7 +678,7 @@ int main(int argc, char** argv) {
                 result.t_decode_bed, result.t_render, result.t_render_dsp, result.t_write_file,
                 result.t_total);
     if (status != DEKOPHONY_OK) {
-        std::fprintf(stderr, "joc_cli: error: %s: %s\n", result.error_stage, result.error_message);
+        std::fprintf(stderr, "dekophony: error: %s: %s\n", result.error_stage, result.error_message);
     }
     return status == DEKOPHONY_OK ? 0 : 1;
 }

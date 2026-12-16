@@ -6,8 +6,6 @@ Dekophony 是一个开源的 C++20 对象音频解码与渲染框架。它可以
 
 各组件通过内存中的 [`ObjectAudioFrame`](include/dekophony/object_audio.h) 交换音频、场景和采样时间。你可以直接使用命令行处理文件，也可以单独链接所需组件，接入自己的音源或渲染算法。
 
-> 当前构建仍使用 `joc_cli`、`dekophony_core` 和 `dekophony::` 等名称。`--help` 中的项目名为 JustOneCacophony。
-
 ## 构建与运行
 
 需要 CMake 3.20 或更高版本、C 和 C++20 编译器，以及支持 `std::barrier` 的标准库。以下命令在仓库根目录执行，使用 Ninja。Windows 可在 Visual Studio 2022 的 x64 开发者 PowerShell 中运行。
@@ -16,10 +14,12 @@ Dekophony 是一个开源的 C++20 对象音频解码与渲染框架。它可以
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
-./build/joc_cli --help
+./build/dekophony --help
 ```
 
-Windows 下可直接运行 `.\build\joc_cli.exe`。使用 Visual Studio 等多配置生成器时，构建加 `--config Release`，测试加 `-C Release`，可执行文件通常位于 `build/Release/`。[持续集成](.github/workflows/ci.yml)包含 Windows、Linux 和 macOS 的构建与测试配置。
+Windows 下可直接运行 `.\build\dekophony.exe`。使用 Visual Studio 等多配置生成器时，构建加 `--config Release`，测试加 `-C Release`，可执行文件通常位于 `build/Release/`。[持续集成](.github/workflows/ci.yml)包含 Windows、Linux 和 macOS 的构建与测试配置。
+
+发布包分别为 `dekophony_windows.zip`、`dekophony_linux.zip` 和 `dekophony_macos.zip`。解压后在包的根目录运行版本检查，Windows 下使用 `.\dekophony.exe --version`，Linux 和 macOS 使用 `./dekophony --version`。保留随附的 `dekophony_core` 共享库和 `lib/` 目录。下文以本地构建路径为例。
 
 - **解码 E-AC-3** 需要 FFmpeg。当前 [E-AC-3 Decoder](module/eac3_decoder/README.md) 封装 FFmpeg 命令行，项目尚未自主实现基础 E-AC-3 解码算法。CLI 依次使用 `--ffmpeg PATH`、环境变量 `FFMPEG` 和 `PATH` 中的 `ffmpeg`。容器输入会提取第一条音轨。
 - **双耳渲染** 需要自备 `.personalized_headphone` 文件。Rosella 从中读取听者的方向响应、距离参数和房间模型。其他输出无需此文件。
@@ -31,10 +31,10 @@ Windows 下可直接运行 `.\build\joc_cli.exe`。使用 Visual Studio 等多�
 假设 `input.m4a` 的第一条音轨为 E-AC-3 JOC。以下每条命令独立运行，每次选择一种输出。双耳示例使用你提供的模型文件。
 
 ```sh
-./build/joc_cli input.m4a -o song.adm.wav
-./build/joc_cli input.m4a --damf --bed-layout 5.1 -o song.atmos
-./build/joc_cli input.m4a --speaker-layout 7.1.2 -o speakers.wav
-./build/joc_cli input.m4a --binaural --personalized-headphone "listener.personalized_headphone" -o headphones.wav
+./build/dekophony input.m4a -o song.adm.wav
+./build/dekophony input.m4a --damf --bed-layout 5.1 -o song.atmos
+./build/dekophony input.m4a --speaker-layout 7.1.2 -o speakers.wav
+./build/dekophony input.m4a --binaural --personalized-headphone "listener.personalized_headphone" -o headphones.wav
 ```
 
 | 输出 | 选择方式 | 得到的内容 |
@@ -59,12 +59,12 @@ Bed 是一组带固定扬声器标签的音轨。JOC 的全频段声音保存在
 - 扬声器和双耳 WAV 默认为 `float32`。可用 `--speaker-format int24` 或 `--binaural-format int24`。超出满刻度时由 `--clip-action` 决定处理方式，默认 `ask`。非交互运行建议显式选 `float32`、`abort` 或允许截断的 `continue`。多声道 WAV 的声道掩码为 0，请按布局表映射输出。
 - `--duration 30` 处理开头约 30 秒，向上取整到完整音频帧。`--gain-db -3` 对重建波形应用统一增益。`--dry-run` 只校验配置。更多参数见 `--help`。
 - `--bed PATH` 提供与码流对齐的[基础载体 PCM](module/eac3_decoder/docs/eac3-decoder.md)，仍需输入 JOC 码流。`--bed-layout` 选择母版声床。`--keep-raw` 另存母版衰减前的 16 路交错 float32，顺序为 LFE、对象 1 至 15。
-- 已混好的 2.0、5.1 或 7.1 节目可用 [Multichannel PCM Source](module/multichannel_pcm/README.md) 接入两种渲染器。启用测试构建时还会生成 `joc_multichannel`，可直接把多声道 WAV 转为双耳 WAV。
+- 已混好的 2.0、5.1 或 7.1 节目可用 [Multichannel PCM Source](module/multichannel_pcm/README.md) 接入两种渲染器。启用测试构建时还会生成 `dekophony_multichannel`，可直接把多声道 WAV 转为双耳 WAV。这个辅助工具仅在源码构建时提供。
 
 ```sh
-./build/joc_cli input.eac3 --metadata-only --print-metadata summary --report-json inspection.json
-./build/joc_cli input.eac3 --bed core.f32le --duration 30 --speaker-layout 5.1 -o preview.wav
-./build/joc_multichannel mix.wav --layout 5.1 --model "listener.personalized_headphone" -o mix-headphones.wav
+./build/dekophony input.eac3 --metadata-only --print-metadata summary --report-json inspection.json
+./build/dekophony input.eac3 --bed core.f32le --duration 30 --speaker-layout 5.1 -o preview.wav
+./build/dekophony_multichannel mix.wav --layout 5.1 --model "listener.personalized_headphone" -o mix-headphones.wav
 ```
 
 元数据诊断使用单位置块、最多 16 槽的兼容视图。实际重建支持多位置块。诊断限制、损坏帧处理和跨层检查见 [JOC 接口](module/joc_rebuilder/docs/joc-rebuilder.md)。

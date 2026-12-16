@@ -74,6 +74,6 @@ ffmpeg -hide_banner -loglevel error [-target_level LEVEL] -drc_scale SCALE -y -i
 
 每次操作检查 `dekophony::Status::ok()`。错误包含 `code()`、`stage()`、`message()`。参数有误返回 `DEKOPHONY_ERR_INVALID_ARGUMENT`，未打开读取返回 `DEKOPHONY_ERR_STATE`，缺少执行文件为 `DEKOPHONY_ERR_LIBRARY_MISSING`，输入不存在为 `DEKOPHONY_ERR_INPUT_NOT_FOUND`，长度错误、短读或解码失败通常为 `DEKOPHONY_ERR_INPUT_FORMAT`。失败不产生有效输出。关闭或重新打开后再读。文件任务还会在预期帧数之前收到 EOF 时失败。
 
-自编实现继承 `Decoder`，实现 `open/read/close`，按需实现 `check`。在 [CLI](../../../core/cli/joc_cli.cpp) 创建后端的位置改为自己的工厂，把实例引用传给 `task::validate` 和 `task::run`，并在构建时链接实现。文件任务负责准备输入、根据布局打开后端并逐帧调用。`--backend` 保持原有 DSP 含义。兼容 C API 在 [dekophony_task_api.cpp](../../../core/api/dekophony_task_api.cpp) 自行选择原有默认实现。若希望这个入口也切换，只需改其工厂。容器提取可继续独立使用。重建、渲染和 ADM 不参与选择。
+自编实现继承 `Decoder`，实现 `open/read/close`，按需实现 `check`。在 [CLI](../../../core/cli/dekophony.cpp) 创建后端的位置改为自己的工厂，把实例引用传给 `task::validate` 和 `task::run`，并在构建时链接实现。文件任务负责准备输入、根据布局打开后端并逐帧调用。`--backend` 保持原有 DSP 含义。兼容 C API 在 [dekophony_task_api.cpp](../../../core/api/dekophony_task_api.cpp) 自行选择原有默认实现。若希望这个入口也切换，只需改其工厂。容器提取可继续独立使用。重建、渲染和 ADM 不参与选择。
 
 [集成测试](../../../tests/test_core.cpp)中的 `test_injected_pcm_decoder` 给出可运行的最小后端。它只接受一帧 5.1 的请求，在内存中产生一个 LFE 脉冲并交给文件任务。测试显式指定不存在的 FFmpeg，不给 `--bed` 文件，核对输出中唯一非零样本的平面、采样号和幅度。

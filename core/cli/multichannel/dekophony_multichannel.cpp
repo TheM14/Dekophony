@@ -17,7 +17,7 @@ constexpr auto kTargetRate = dekophony::audio::kSampleRate;
 
 void usage() {
     std::printf(
-        "usage: joc_multichannel INPUT.wav -o OUTPUT.wav [options]\n"
+        "usage: dekophony_multichannel INPUT.wav -o OUTPUT.wav [options]\n"
         "  --layout auto|2.0|5.1|7.1   WAV channel layout (auto by channel count)\n"
         "  --model PATH                 Rosella .personalized_headphone model\n"
         "  --mode near|mid|far          Rosella binaural profile (default mid)\n"
