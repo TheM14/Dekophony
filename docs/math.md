@@ -1,5 +1,7 @@
 # JustOneCacophony — E-AC-3 JOC 解码与渲染数学
 
+[Rosella 双耳渲染数学模型](rosella-binaural-math.md)
+
 对象重建的详细推导和异常状态见[独立数学说明](joc-rebuilder-math.md)。本页第 7、8 节取用户增益为 0 dB。
 
 [English](math.en.md) · [返回 README](../README.md)

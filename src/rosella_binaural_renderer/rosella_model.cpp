@@ -1,4 +1,4 @@
-#include "hrtf/rosella_model.h"
+#include "rosella_binaural_renderer/rosella_model.h"
 
 #include <algorithm>
 #include <cmath>
@@ -127,6 +127,12 @@ Status inspect_rp(const std::vector<std::int32_t>& lanes, RpHeader* out) {
     out->table_a_present = low16(lanes[2]) != 0u;
     out->table_b_present = low16(lanes[3]) != 0u;
     out->table_c_present = low16(lanes[4]) != 0u;
+    const std::size_t header_size = 5u + (out->table_a_present ? 5u : 0u) +
+                                    (out->table_b_present ? 3u : 0u) +
+                                    (out->table_c_present ? 1u : 0u);
+    if (lanes.size() < header_size) {
+        return model_fail(JOC_ERR_HRTF_FORMAT, "truncated Rosella rp header");
+    }
     std::size_t index = 5u;
     if (out->table_a_present) {
         out->table_a_dimension = low16(lanes[index]);
@@ -388,6 +394,16 @@ Status load_personalized_headphone(const std::string& path, RosellaModel* out) {
             low16(values[position + static_cast<std::size_t>(index)]);
     }
     position += static_cast<std::size_t>(extra);
+    // Validate the indices before the room constructor reads its circular buffers.
+    const auto& delays = model.table_a_four_integers;
+    const int capacity = *std::max_element(delays.begin(), delays.end());
+    if (*std::min_element(delays.begin(), delays.end()) <= 0 ||
+        *std::min_element(model.table_a_option_ids.begin(), model.table_a_option_ids.end()) <= 0 ||
+        model.table_a_integer > capacity ||
+        std::any_of(model.table_a_extra_indices.begin(), model.table_a_extra_indices.end(),
+                    [capacity](int delay) { return delay > capacity; })) {
+        return model_fail(JOC_ERR_HRTF_FORMAT, "invalid Rosella room delay");
+    }
     model.table_a_extra_fields_padded.assign(static_cast<std::size_t>(extra) * 160u, 0.0f);
     std::vector<float> unpacked;
     for (int index = 0; index < extra; ++index) {

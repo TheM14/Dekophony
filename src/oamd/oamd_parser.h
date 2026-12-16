@@ -105,23 +105,6 @@ public:
 
     std::int16_t q(int slot, int axis) const { return q_[slot][axis]; }
 
-    // Resolves one frame-state position block for one object.  The legacy
-    // apply() entry above keeps the reference frame_update() view (16 slots,
-    // block 0); the binaural position timeline uses this entry so a frame may
-    // carry more objects and more blocks than that view can express.  Callers
-    // skip inactive and non-dynamic objects themselves, exactly like the
-    // reference's frame_update() value construction.
-    void apply_render_state(int object_index, const ObjectRenderState& render) {
-        if (object_index < 0 || object_index >= kMaxObjects) {
-            return;
-        }
-        q_[object_index][0] = static_cast<std::int16_t>(render.qx);
-        q_[object_index][1] = static_cast<std::int16_t>(render.qy);
-        const std::int32_t elevation = render.enable_elevation ? render.qz : 0;
-        q_[object_index][2] =
-            static_cast<std::int16_t>(elevation > 0 ? elevation : 0);
-    }
-
     // Objects 1..15 as q15 triples, the layout the speaker renderer consumes.
     void object_positions_q15(std::uint16_t out[kObjects][kAxes]) const {
         for (int object = 0; object < kObjects; ++object) {

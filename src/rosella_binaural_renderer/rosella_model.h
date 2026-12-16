@@ -5,7 +5,8 @@
 #include <string>
 #include <vector>
 
-#include "foundation/status.h"
+#include "foundation/stages.h"
+#include "joc/status.h"
 
 // Parser for the Dolby ".personalized_headphone" model (upstream rosella_model.py).
 // The file is JSON whose virtualizer_parameters carry the raw "rp" coefficient

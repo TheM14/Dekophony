@@ -33,9 +33,7 @@
 #include "foundation/mini_json.h"
 #include "foundation/sha256.h"
 #include "hrtf/jochrtf.h"
-#include "hrtf/rosella_bank.h"
-#include "hrtf/rosella_model.h"
-#include "hrtf/rosella_renderer.h"
+#include "joc/rosella_binaural.h"
 #include "io/wav_writer.h"
 #include "joc_bitstream/joc_parser.h"
 #include "joc_bitstream/bed_layout.h"
@@ -1233,43 +1231,29 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
     }
 
     ::joc::binaural::JochrtfRuntime binaural;
-    ::joc::hrtf::RosellaRuntime rosella;
+    std::unique_ptr<binaural::Renderer> headphones;
+    std::vector<double> stereo;
     const bool binaural_enabled = cfg.operation == JOC_OP_BINAURAL;
     const bool rosella_enabled = !cfg.personalized_headphone_path.empty();
     if (binaural_enabled) {
         if (rosella_enabled) {
-            ::joc::hrtf::RosellaModel model;
-            Status status =
-                ::joc::hrtf::load_personalized_headphone(cfg.personalized_headphone_path, &model);
-            ::joc::hrtf::RosellaRenderOptions render_options;
-            if (cfg.binaural_mode == JOC_BINAURAL_NEAR) {
-                render_options.profile = ::joc::hrtf::RosellaProfile::Near;
-            } else if (cfg.binaural_mode == JOC_BINAURAL_FAR) {
-                render_options.profile = ::joc::hrtf::RosellaProfile::Far;
-            }
-            render_options.object_delay_samples = cfg.object_delay_samples;
-            render_options.tail_seconds = cfg.tail_seconds;
-            render_options.bank =
-                cfg.rosella_filterbank == JOC_ROSELLA_FILTERBANK_CAPTURED
-                    ? ::joc::hrtf::RosellaBankKind::Captured
-                    : ::joc::hrtf::RosellaBankKind::Public;
-            if (status.ok()) {
-                status = rosella.open(model, render_options);
-            }
-            if (status.ok()) {
-                bus.emit(JOC_EV_HRTF_LOADED, JOC_STAGE_RENDER, JOC_LOG_INFO, model.summary());
-                bus.emit(JOC_EV_RENDERER_INITIALIZED, JOC_STAGE_RENDER, JOC_LOG_INFO,
-                         fmt("Rosella binaural runtime ready (%s filterbank, the first %u "
-                             "samples are the filterbank latency)",
-                             render_options.bank == ::joc::hrtf::RosellaBankKind::Captured
-                                 ? "captured"
-                                 : "public",
-                             ::joc::hrtf::rosella_bank_latency(render_options.bank)));
-            }
+            rosella::Options options;
+            options.model_path = cfg.personalized_headphone_path;
+            options.profile = static_cast<rosella::Profile>(cfg.binaural_mode);
+            options.filterbank = cfg.rosella_filterbank == JOC_ROSELLA_FILTERBANK_CAPTURED
+                                     ? rosella::Filterbank::Captured : rosella::Filterbank::Public;
+            options.tail_seconds = cfg.tail_seconds;
+            std::string summary;
+            const auto status = rosella::create(options, headphones, &summary);
             if (!status.ok()) {
                 return finalize_with_error(status.code(), "render",
                                            "binaural setup failed: " + status.message());
             }
+            bus.emit(JOC_EV_HRTF_LOADED, JOC_STAGE_RENDER, JOC_LOG_INFO, summary);
+            bus.emit(JOC_EV_RENDERER_INITIALIZED, JOC_STAGE_RENDER, JOC_LOG_INFO,
+                     fmt("Rosella Binaural Renderer ready (%s filterbank, latency %u samples)",
+                         options.filterbank == rosella::Filterbank::Captured ? "captured" : "public",
+                         headphones->stats().latency_samples));
         }
         if (!rosella_enabled) {
         ::joc::hrtf::Field field;
@@ -1305,6 +1289,14 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
                  "binaural runtime ready (the first 961 samples are the kernel latency)");
         }
     }
+
+    const auto binaural_stats = [&] {
+        if (headphones) { return headphones->stats(); }
+        binaural::Stats stats;
+        stats.metadata_updates = binaural.timeline().payload_count();
+        stats.transitions = binaural.timeline().transition_count();
+        return stats;
+    };
 
     atmos::MasterExporter exporter;
     const bool master = is_master(cfg.operation);
@@ -1523,23 +1515,12 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
                              *bed.name ? bed.name : "custom",
                              static_cast<unsigned>(bed.channels.size())));
             }
-            if (binaural_enabled && bed.bed_only) {
-                for (std::size_t slot = 0; slot < bed.channels.size() && slot < JOC_MAX_OBJECTS;
-                     ++slot) {
-                    double xyz[3]{};
-                    if (joc::bed_channel_adm_position(bed.channels[slot], xyz)) {
-                        const int id = static_cast<int>(slot) + 1;
-                        if (rosella_enabled) { rosella.set_fixed_position(id, xyz); }
-                        else { binaural.set_fixed_position(id, xyz); }
-                    }
-                }
-            }
         }
         oamd::OamdUpdate update;
-        if (binaural_enabled && audio.metadata) {
+        if (binaural_enabled && !headphones && audio.metadata) {
             update = oamd::make_update(std::move(*audio.metadata));
         }
-        const auto* metadata = binaural_enabled && audio.metadata ? &update : nullptr;
+        const auto* metadata = binaural_enabled && !headphones && audio.metadata ? &update : nullptr;
 
         // The DSP and the output write are timed apart: the DSP dominates the
         // frame loop, so charging it to the write made that number meaningless.
@@ -1556,12 +1537,8 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
                 }
             } else {
                 const Status submitted =
-                    rosella_enabled
-                        ? rosella.submit_frame(audio.pcm_planar.data(),
-                                               metadata,
-                                               static_cast<std::int64_t>(frame.index),
-                                               audio.outer_offset,
-                                               static_cast<std::int64_t>(audio.object_delay_samples))
+                    headphones
+                        ? headphones->render(audio, stereo)
                         : binaural.submit_frame(audio.pcm_planar.data(),
                                                 metadata,
                                                 static_cast<std::int64_t>(frame.index),
@@ -1602,8 +1579,8 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
                 pending.dsp.swap(speaker_output);
                 pending.dsp_frames = audio.frame_samples;
             } else {
-                if (rosella_enabled) {
-                    rosella.take_output(&pending.dsp);
+                if (headphones) {
+                    pending.dsp.swap(stereo);
                 } else {
                     binaural.take_output(&pending.dsp);
                 }
@@ -1638,15 +1615,11 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
             bus.progress(processed, processed * static_cast<std::uint64_t>(JOC_FRAME_SAMPLES),
                          written_samples, file_bytes,
                          static_cast<double>(written_samples) / 48000.0);
+            const auto render_stats = binaural_stats();
             bus.emit(JOC_EV_OAMD_STATS, JOC_STAGE_METADATA, JOC_LOG_DEBUG,
                      fmt("oamd payloads=%llu transitions=%llu",
-                         static_cast<unsigned long long>(binaural_enabled
-                                                             ? binaural.timeline().payload_count()
-                                                             : 0ull),
-                         static_cast<unsigned long long>(binaural_enabled
-                                                             ? binaural.timeline()
-                                                                   .transition_count()
-                                                             : 0ull)));
+                         static_cast<unsigned long long>(render_stats.metadata_updates),
+                         static_cast<unsigned long long>(render_stats.transitions)));
         }
     }
 
@@ -1755,8 +1728,8 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         if (binaural_enabled) {
             std::vector<double> tail;
             const Status drained_tail =
-                rosella_enabled
-                    ? rosella.finish(rosella.finish_capacity(cfg.tail_seconds), &tail)
+                headphones
+                    ? headphones->finish(tail)
                     : binaural.finish(binaural.finish_capacity(cfg.tail_seconds), &tail);
             if (!drained_tail.ok()) {
                 return finalize_with_error(drained_tail.code(), "output",
@@ -1864,9 +1837,11 @@ Status run(const joc_task_config& raw, const joc_event_sink* sink, joc_task_resu
         out->output_over_unity_values = over_unity;
         out->output_file_bytes = file_bytes;
         std::snprintf(out->output_sha256, sizeof(out->output_sha256), "%s", digest.c_str());
-        out->oamd_payloads = binaural_enabled ? binaural.timeline().payload_count() : out->oamd_payloads;
-        out->oamd_transitions =
-            binaural_enabled ? binaural.timeline().transition_count() : out->oamd_transitions;
+        if (binaural_enabled) {
+            const auto render_stats = binaural_stats();
+            out->oamd_payloads = render_stats.metadata_updates;
+            out->oamd_transitions = render_stats.transitions;
+        }
         out->t_decode_bed = t_decode;
         out->t_render = t_render;
         out->t_write = write_seconds;

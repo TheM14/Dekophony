@@ -5,7 +5,8 @@
 #include <memory>
 #include <vector>
 
-#include "hrtf/public_filterbank.h"
+#include "joc/rosella_binaural.h"
+#include "rosella_binaural_renderer/public_filterbank.h"
 
 namespace joc::hrtf {
 
@@ -13,10 +14,7 @@ namespace joc::hrtf {
 // interchangeable: the QMF prototype, the hybrid tap count, the high-band slot
 // delay and the analysis/synthesis latency all differ, so each bank keeps its own
 // tables and its own state.
-enum class RosellaBankKind : std::int32_t {
-    Public = 1,    // shared bank: 13-tap hybrid, 6-slot delay, 961 samples
-    Captured = 2,  // Rosella bank: 11-tap hybrid, 3-slot delay, 448 samples
-};
+using RosellaBankKind = rosella::Filterbank;
 
 // Analysis/synthesis latency of `kind` at 48 kHz, in samples.
 std::uint32_t rosella_bank_latency(RosellaBankKind kind);

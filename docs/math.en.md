@@ -1,5 +1,7 @@
 # JustOneCacophony — E-AC-3 JOC decoding and rendering mathematics
 
+[Rosella binaural signal model (Chinese)](rosella-binaural-math.md)
+
 See the [reconstruction guide in Chinese](joc-rebuilder-math.md) for the derivation and recovery states. Sections 7 and 8 assume 0 dB of user gain.
 
 [中文](math.md) · [Back to README](../README.en.md)

@@ -5,7 +5,7 @@
 #include <memory>
 #include <vector>
 
-#include "hrtf/jochrtf.h"
+#include "rosella_binaural_renderer/kernel_tables.h"
 
 namespace joc::hrtf {
 

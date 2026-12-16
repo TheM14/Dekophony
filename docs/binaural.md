@@ -1,5 +1,7 @@
 # Rosella Binaural Renderer
 
+[独立组件](../src/rosella_binaural_renderer/README.md) · [C++ 接口](rosella-binaural.md) · [数学模型](rosella-binaural-math.md)
+
 [English](binaural.en.md) · [返回 README](../README.md)
 
 Rosella Binaural Renderer 是项目当前的双耳渲染实现。Binaural Renderer 指双耳渲染组件这一角色。

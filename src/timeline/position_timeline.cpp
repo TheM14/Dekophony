@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cstring>
+#include <limits>
 
+#include "foundation/bed_channels.h"
 #include "foundation/geometry.h"
 #include "foundation/metadata_timing.h"
 
@@ -96,42 +98,29 @@ Status ObjectPositionTrack::position_at(std::int64_t sample, double out[3]) {
 }
 
 OamdPositionTimeline::OamdPositionTimeline(int object_count)
-    : object_count_(std::clamp(object_count, 1, oamd::kMaxObjects - 1)) {
+    : object_count_(std::max(object_count, 1)) {
     const std::size_t count = static_cast<std::size_t>(object_count_);
     tracks_.resize(count);
     previous_targets_.resize(count);
     has_previous_.assign(count, false);
-    fixed_.assign(count, false);
-    fixed_xyz_.resize(count);
+    targets_.resize(count, {-1.0, 1.0, 0.0});
 }
 
 void OamdPositionTimeline::ensure_tracks(int count) {
-    const int capped = std::clamp(count, 1, oamd::kMaxObjects - 1);
-    if (capped <= object_count_) {
+    const int requested = std::max(count, 1);
+    if (requested <= object_count_) {
         return;
     }
-    const std::size_t size = static_cast<std::size_t>(capped);
-    object_count_ = capped;
+    const std::size_t size = static_cast<std::size_t>(requested);
+    object_count_ = requested;
     tracks_.resize(size);
     previous_targets_.resize(size);
     has_previous_.resize(size, false);
-    fixed_.resize(size, false);
-    fixed_xyz_.resize(size);
-}
-
-void OamdPositionTimeline::set_fixed_position(int object_index, const double position[3]) {
-    if (object_index < 1 || object_index > object_count_) {
-        return;
-    }
-    const std::size_t index = static_cast<std::size_t>(object_index - 1);
-    fixed_[index] = true;
-    for (int axis = 0; axis < 3; ++axis) {
-        fixed_xyz_[index][static_cast<std::size_t>(axis)] = position[axis];
-    }
+    targets_.resize(size, {-1.0, 1.0, 0.0});
 }
 
 void OamdPositionTimeline::reset() {
-    state_.reset();
+    targets_.assign(tracks_.size(), {-1.0, 1.0, 0.0});
     for (int index = 0; index < object_count_; ++index) {
         tracks_[static_cast<std::size_t>(index)] = ObjectPositionTrack();
         has_previous_[static_cast<std::size_t>(index)] = false;
@@ -143,44 +132,25 @@ void OamdPositionTimeline::reset() {
     last_coded_event_sample_ = -1;
 }
 
-void OamdPositionTimeline::apply_block(const oamd::FrameState& state,
-                                       std::uint32_t block_index) {
-    // Map each non-LFE track to its OAMD declaration index by skipping LFE/LFE2
-    // bed entries (matching MetaRenderer::init_meta).  Bed and ISF objects carry
-    // no position field, and an inactive block keeps the previous position.
-    const std::vector<std::uint32_t> oamd_indices = oamd::non_lfe_oamd_indices(state);
-    for (int track = 0; track < object_count_; ++track) {
-        if (static_cast<std::size_t>(track) >= oamd_indices.size()) {
-            break;
+void OamdPositionTimeline::apply_block(const audio::Scene& state, std::uint32_t block_index) {
+    const auto indices = audio::object_indices(state);
+    const auto& program = state.program;
+    for (std::size_t track = 0; track < indices.size(); ++track) {
+        const auto index = indices[track];
+        const auto& object = state.objects[index];
+        auto& xyz = targets_[track];
+        if (object.kind == audio::ObjectKind::kBed && !program.content_dynamic &&
+            !program.content_isf && index < program.bed_labels.size()) {
+            bed::bed_channel_adm_position(program.bed_labels[index], xyz.data());
         }
-        const std::uint32_t object_index = oamd_indices[static_cast<std::size_t>(track)];
-        const oamd::ObjectElementState& element = state.objects[object_index];
-        if (block_index >= element.blocks.size()) {
+        if (object.kind != audio::ObjectKind::kDynamic || block_index >= object.blocks.size()) {
             continue;
         }
-        const oamd::ObjectRenderState& render =
-            element.blocks[static_cast<std::size_t>(block_index)].render;
-        if (render.not_active || element.kind != oamd::ObjectKind::kDynamic) {
-            continue;
+        const auto& render = object.blocks[block_index].render;
+        if (!render.not_active) {
+            const int elevation = render.enable_elevation ? std::max(0, render.qz) : 0;
+            geometry::q_to_adm_xyz(render.qx, render.qy, elevation, &xyz[0], &xyz[1], &xyz[2]);
         }
-        state_.apply_render_state(track + 1, render);
-    }
-}
-
-void OamdPositionTimeline::targets(std::vector<std::array<double, 3>>* out) const {
-    out->resize(static_cast<std::size_t>(object_count_));
-    for (int index = 0; index < object_count_; ++index) {
-        const std::size_t slot = static_cast<std::size_t>(index);
-        if (fixed_[slot]) {
-            (*out)[slot] = fixed_xyz_[slot];
-            continue;
-        }
-        double x = 0.0;
-        double y = 0.0;
-        double z = 0.0;
-        geometry::q_to_adm_xyz(state_.q(index + 1, 0), state_.q(index + 1, 1),
-                               state_.q(index + 1, 2), &x, &y, &z);
-        (*out)[slot] = {x, y, z};
     }
 }
 
@@ -238,7 +208,7 @@ Status OamdPositionTimeline::schedule(const std::vector<std::array<double, 3>>& 
     return Status::success();
 }
 
-Status OamdPositionTimeline::submit_update(const oamd::OamdUpdate& update,
+Status OamdPositionTimeline::submit_update(const audio::Scene& state,
                                            std::int64_t frame_start_sample,
                                            std::int64_t outer_sample_offset,
                                            std::int64_t object_delay_samples,
@@ -247,34 +217,27 @@ Status OamdPositionTimeline::submit_update(const oamd::OamdUpdate& update,
         return Status::fail(JOC_ERR_INVALID_ARGUMENT, stage::kOamd,
                             "OAMD frame, outer offset and object delay must be non-negative");
     }
-    if (!update.has_frame_state) {
-        state_.apply(update);
-        targets(&targets_);
-        const std::int64_t coded_event =
-            frame_start_sample + outer_sample_offset +
-            static_cast<std::int64_t>(update.block_offset_samples);
-        const Status status =
-            schedule(targets_, coded_event, update.ramp_duration_samples, object_delay_samples,
-                     processed_sample);
-        if (status.ok()) {
-            ++payload_count_;
-        }
-        return status;
+    const auto count = audio::object_indices(state).size();
+    if (count > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
+        return timeline_fail(JOC_ERR_INVALID_ARGUMENT, "too many position tracks");
     }
-
-    const oamd::FrameState& state = update.frame_state;
-    const std::vector<std::uint32_t> oamd_indices = oamd::non_lfe_oamd_indices(state);
-    ensure_tracks(static_cast<int>(oamd_indices.size()));
+    ensure_tracks(static_cast<int>(count));
     const std::uint32_t block_count =
         state.blocks.empty() ? 1u : static_cast<std::uint32_t>(state.blocks.size());
     for (std::uint32_t block = 0; block < block_count; ++block) {
         apply_block(state, block);
-        targets(&targets_);
         std::int64_t block_offset = 0;
         std::int64_t ramp_samples = 0;
         if (block < state.blocks.size()) {
             block_offset = static_cast<std::int64_t>(state.blocks[block].block_offset_samples);
             ramp_samples = static_cast<std::int64_t>(state.blocks[block].ramp_duration_samples);
+        }
+        // Reserve space for rounding, the ramp end and both unsigned block fields.
+        const auto limit = std::numeric_limits<std::int64_t>::max() -
+                           timing::kMetadataBlockSamples - block_offset - ramp_samples;
+        if (object_delay_samples > limit || outer_sample_offset > limit - object_delay_samples ||
+            frame_start_sample > limit - object_delay_samples - outer_sample_offset) {
+            return timeline_fail(JOC_ERR_INVALID_ARGUMENT, "position timing exceeds the sample clock");
         }
         const std::int64_t coded_event =
             frame_start_sample + outer_sample_offset + block_offset;

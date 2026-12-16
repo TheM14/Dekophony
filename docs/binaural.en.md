@@ -1,5 +1,7 @@
 # Rosella Binaural Renderer
 
+[Standalone component](../src/rosella_binaural_renderer/README.md) · [C++ API](rosella-binaural.md) · [Signal model](rosella-binaural-math.md) (Chinese)
+
 [中文](binaural.md) · [Back to README](../README.en.md)
 
 Rosella Binaural Renderer is the project's current implementation of the Binaural Renderer

@@ -1,4 +1,4 @@
-#include "hrtf/rosella_renderer.h"
+#include "joc/rosella_binaural.h"
 
 #include "simd/simd.h"
 
@@ -12,13 +12,15 @@
 #include <vector>
 
 #include "foundation/fft.h"
-#include "hrtf/rosella_bank.h"
+#include "rosella_binaural_renderer/rosella_bank.h"
+#include "rosella_binaural_renderer/rosella_model.h"
+#include "timeline/position_timeline.h"
 
 namespace joc::hrtf {
 
 namespace {
 
-constexpr int kSourceChannels = 16;
+using RosellaProfile = rosella::Profile;
 constexpr int kOutputChannels = 2;
 constexpr int kDirectionTerms = 36;
 constexpr int kBlockSamples = 512;
@@ -876,11 +878,16 @@ public:
         if (!room_->valid()) {
             return render_fail(JOC_ERR_NOT_SUPPORTED, "alternate Rosella table-A room mode");
         }
-        gains_.assign(static_cast<std::size_t>(kSourceChannels) * 2u * kHybridBands,
+        return Status::success();
+    }
+
+    Status set_channel_count(int count) {
+        source_channels_ = count;
+        gains_.assign(static_cast<std::size_t>(source_channels_) * 2u * kHybridBands,
                       Complex(0.0, 0.0));
-        room_sends_.assign(kSourceChannels, 0.0);
-        keys_.assign(kSourceChannels, Key{});
-        for (int source = 0; source < kSourceChannels; ++source) {
+        room_sends_.assign(source_channels_, 0.0);
+        keys_.assign(source_channels_, Key{});
+        for (int source = 0; source < source_channels_; ++source) {
             const double position[3] = {0.0, 1.0, 0.0};
             Status status = set_source(source, position,
                                        static_cast<int>(RosellaProfile::Mid), false);
@@ -929,10 +936,10 @@ public:
                                 std::vector<Complex>* direct, std::vector<Complex>* room_send) {
         direct->assign(slots * 2u * kHybridBands, Complex(0.0, 0.0));
         room_send->assign(slots * kHybridBands, Complex(0.0, 0.0));
-        for (int source = kSourceChannels - 1; source >= 0; --source) {
+        for (int source = source_channels_ - 1; source >= 0; --source) {
             const std::size_t base = static_cast<std::size_t>(source) * kHybridBands;
             for (std::size_t slot = 0u; slot < slots; ++slot) {
-                const std::size_t input = slot * kSourceChannels * kHybridBands + base;
+                const std::size_t input = slot * source_channels_ * kHybridBands + base;
                 const std::size_t room_target = slot * kHybridBands;
                 for (int band = 0; band < kHybridBands; ++band) {
                     const Complex value = hybrid[input + static_cast<std::size_t>(band)];
@@ -989,17 +996,16 @@ private:
     const RosellaModel* model_ = nullptr;
     const std::vector<double>* field_left_ = nullptr;
     const std::vector<double>* field_right_ = nullptr;
+    int source_channels_ = 0;
     std::unique_ptr<RoomFir> room_;
     std::vector<Complex> gains_;
     std::vector<double> room_sends_;
     std::vector<Key> keys_;
 };
 
-}  // namespace
-
-struct RosellaRuntime::Impl {
+class RosellaRenderer final : public binaural::Renderer {
     RosellaModel model;
-    RosellaRenderOptions options;
+    rosella::Options options;
     std::vector<double> field_left;
     std::vector<double> field_right;
     Core core;
@@ -1007,18 +1013,20 @@ struct RosellaRuntime::Impl {
     std::unique_ptr<RosellaBank> synthesis_bank;
     timeline::OamdPositionTimeline timeline{timeline::kTimelineObjects};
 
-    std::vector<double> buffer;  // [chunk_samples][16]
+    std::size_t source_channels = 0;
+    std::vector<double> positions;
+    std::vector<double> buffer;  // [chunk_samples][source_channels]
     std::size_t buffer_used = 0;
     std::vector<double> output;
     std::uint64_t input_samples = 0;
     std::uint64_t processed_input_samples = 0;
     std::uint64_t raw_output_samples = 0;
-    std::uint64_t metadata_block_updates = 0;
-    bool open = false;
+    std::uint32_t flush_samples = 0;
+    bool failed = false;
     bool finished = false;
 
     std::size_t chunk_samples() const {
-        return static_cast<std::size_t>(options.chunk_frames) * kFrameSamples;
+        return 64u * kFrameSamples;
     }
 
     // rosella_binaural_renderer._process_samples.
@@ -1028,21 +1036,21 @@ struct RosellaRuntime::Impl {
         // Every plane below is written in full before it is read, so they live as
         // reusable buffers rather than as per-chunk allocations: the chunk geometry is
         // constant, which turns each one into a no-op size check after the first chunk.
-        const std::size_t hops_size = slots * kSourceChannels * kQmfHop;
+        const std::size_t hops_size = slots * source_channels * kQmfHop;
         if (hops_.size() < hops_size) {
             hops_.resize(hops_size);
         }
         for (std::size_t block = 0u; block < blocks; ++block) {
             for (std::size_t hop = 0u; hop < kBlockSamples / kQmfHop; ++hop) {
-                for (std::size_t channel = 0u; channel < kSourceChannels; ++channel) {
+                for (std::size_t channel = 0u; channel < source_channels; ++channel) {
                     for (int index = 0; index < kQmfHop; ++index) {
-                        hops_[((block * (kBlockSamples / kQmfHop) + hop) * kSourceChannels +
+                        hops_[((block * (kBlockSamples / kQmfHop) + hop) * source_channels +
                                channel) *
                                   kQmfHop +
                               static_cast<std::size_t>(index)] =
                             values[(block * kBlockSamples + hop * kQmfHop +
                                     static_cast<std::size_t>(index)) *
-                                       kSourceChannels +
+                                       source_channels +
                                    channel];
                     }
                 }
@@ -1066,10 +1074,10 @@ struct RosellaRuntime::Impl {
                 return status;
             }
             std::vector<Complex> block_hybrid(
-                hybrid_.begin() + static_cast<std::ptrdiff_t>(first_slot * kSourceChannels *
+                hybrid_.begin() + static_cast<std::ptrdiff_t>(first_slot * source_channels *
                                                               kHybridBands),
                 hybrid_.begin() + static_cast<std::ptrdiff_t>((first_slot + block_slots) *
-                                                              kSourceChannels * kHybridBands));
+                                                              source_channels * kHybridBands));
             std::vector<Complex> direct;
             std::vector<Complex> room_send;
             core.direct_and_send_static(block_hybrid, block_slots, &direct, &room_send);
@@ -1107,11 +1115,6 @@ struct RosellaRuntime::Impl {
                 }
             }
         }
-        for (std::size_t sample = 0u; sample < produced; ++sample) {
-            for (std::size_t channel = 0u; channel < kOutputChannels; ++channel) {
-                time_[sample * kOutputChannels + channel] *= options.output_gain;
-            }
-        }
         append_output(time_.data(), produced);
         processed_input_samples += count;
         return Status::success();
@@ -1119,9 +1122,8 @@ struct RosellaRuntime::Impl {
 
     // rosella_binaural_renderer._set_block_parameters.
     Status set_block_parameters(std::int64_t sample) {
-        double positions[timeline::kTimelineObjects][3] = {};
-        Status status = timeline.positions_at(sample, &positions[0][0],
-                                              timeline::kTimelineObjects);
+        const int objects = static_cast<int>(source_channels - 1);
+        Status status = timeline.positions_at(sample, positions.data(), objects);
         if (!status.ok()) {
             return status;
         }
@@ -1130,8 +1132,8 @@ struct RosellaRuntime::Impl {
         if (!status.ok()) {
             return status;
         }
-        for (int object = 0; object < timeline::kTimelineObjects; ++object) {
-            status = core.set_source(object + 1, positions[object],
+        for (int object = 0; object < objects; ++object) {
+            status = core.set_source(object + 1, positions.data() + 3u * static_cast<std::size_t>(object),
                                      static_cast<int>(options.profile), false);
             if (!status.ok()) {
                 return status;
@@ -1145,7 +1147,7 @@ struct RosellaRuntime::Impl {
     // the selected bank's, so the two banks start at different sample offsets.
     void append_output(const double* stereo, std::size_t count) {
         const std::int64_t remaining =
-            static_cast<std::int64_t>(rosella_bank_latency(options.bank)) -
+            static_cast<std::int64_t>(rosella_bank_latency(options.filterbank)) -
             static_cast<std::int64_t>(raw_output_samples);
         const std::size_t skip = static_cast<std::size_t>(
             std::max<std::int64_t>(0, std::min<std::int64_t>(static_cast<std::int64_t>(count),
@@ -1159,209 +1161,168 @@ struct RosellaRuntime::Impl {
 
     // Per-chunk scratch.  Every one of these planes is written in full before it is
     // read, so they are sized once and reused instead of being allocated per chunk.
-    std::vector<double> hops_;          // [slots][kSourceChannels][64]
-    std::vector<Complex> qmf_;          // [slots][kSourceChannels][64]
-    std::vector<Complex> hybrid_;       // [slots][kSourceChannels][77]
+    std::vector<double> hops_;          // [slots][source_channels][64]
+    std::vector<Complex> qmf_;          // [slots][source_channels][64]
+    std::vector<Complex> hybrid_;       // [slots][source_channels][77]
     std::vector<Complex> rendered_;     // [slots][2][77]
     std::vector<Complex> room_out_;     // [slots][2][77], partially written (see above)
     std::vector<Complex> qmf_out_;      // [slots][2][64]
     std::vector<double> bands_;         // [slots][2][64]
     std::vector<double> time_;          // [produced][2]
     std::vector<Complex> room_sends_buffer_;
-};
 
-RosellaRuntime::RosellaRuntime() : impl_(std::make_unique<Impl>()) {}
-RosellaRuntime::~RosellaRuntime() = default;
-
-Status RosellaRuntime::open(const RosellaModel& model, const RosellaRenderOptions& options) {
-    if (impl_->open) {
-        return render_fail(JOC_ERR_STATE, "Rosella runtime is already open");
-    }
-    if (options.chunk_frames <= 0) {
-        return render_fail(JOC_ERR_INVALID_ARGUMENT, "chunk_frames must be positive");
-    }
-    if (options.room_impulse_slots <= 0) {
-        return render_fail(JOC_ERR_INVALID_ARGUMENT, "room_impulse_slots must be positive");
-    }
-    if (!(options.tail_seconds >= 0.0)) {
-        return render_fail(JOC_ERR_INVALID_ARGUMENT, "tail_seconds must be non-negative");
-    }
-    if (!std::isfinite(options.output_gain)) {
-        return render_fail(JOC_ERR_INVALID_ARGUMENT, "output_gain must be finite");
-    }
-    if (options.object_delay_samples < 0) {
-        return render_fail(JOC_ERR_INVALID_ARGUMENT, "object_delay_samples must be non-negative");
-    }
-    if (options.bank != RosellaBankKind::Public && options.bank != RosellaBankKind::Captured) {
-        return render_fail(JOC_ERR_INVALID_ARGUMENT, "unknown Rosella filterbank");
-    }
-    impl_->model = model;
-    impl_->options = options;
-    logical_field(impl_->model.field_left_padded, &impl_->field_left);
-    logical_field(impl_->model.field_right_padded, &impl_->field_right);
-    // The core and the room keep references, so they must point at this runtime's
-    // own copy of the model rather than at the caller's.
-    Status status = impl_->core.configure(impl_->model, impl_->field_left, impl_->field_right,
-                                          options.room_impulse_slots);
-    if (!status.ok()) {
-        return status;
-    }
-    // The analysis bank runs sixteen sources, the synthesis bank two output ears.
-    impl_->analysis_bank = RosellaBank::create(options.bank, kSourceChannels);
-    impl_->synthesis_bank = RosellaBank::create(options.bank, kOutputChannels);
-    impl_->buffer.assign(impl_->chunk_samples() * kSourceChannels, 0.0);
-    impl_->room_sends_buffer_.assign(
-        (impl_->chunk_samples() / kQmfHop) * kHybridBands, Complex(0.0, 0.0));
-    impl_->buffer_used = 0;
-    impl_->output.clear();
-    impl_->input_samples = 0u;
-    impl_->processed_input_samples = 0u;
-    impl_->raw_output_samples = 0u;
-    impl_->metadata_block_updates = 0u;
-    impl_->finished = false;
-    impl_->open = true;
-    return Status::success();
-}
-
-Status RosellaRuntime::submit_frame(const float* objects16_planar, const oamd::OamdUpdate* update,
-                                    std::int64_t frame_index, std::int64_t outer_sample_offset,
-                                    std::int64_t object_delay_samples) {
-    // The timeline is addressed by the number of samples submitted so far, exactly as
-    // the reference addresses it, rather than by the caller's frame index.
-    (void)frame_index;
-    if (!impl_->open) {
-        return render_fail(JOC_ERR_STATE, "Rosella runtime is not open");
-    }
-    if (impl_->finished) {
-        return render_fail(JOC_ERR_STATE, "Rosella runtime is already finished");
-    }
-    if (objects16_planar == nullptr) {
-        return render_fail(JOC_ERR_INVALID_ARGUMENT, "null frame");
-    }
-    if (update != nullptr) {
-        const Status submitted = impl_->timeline.submit_update(
-            *update, static_cast<std::int64_t>(impl_->input_samples), outer_sample_offset,
-            object_delay_samples, static_cast<std::int64_t>(impl_->processed_input_samples));
-        if (!submitted.ok()) {
-            return submitted;
+public:
+    Status open(const rosella::Options& config, std::string* summary) {
+        if (config.profile != RosellaProfile::Near && config.profile != RosellaProfile::Mid &&
+            config.profile != RosellaProfile::Far) {
+            return render_fail(JOC_ERR_INVALID_ARGUMENT, "unknown Rosella profile");
         }
-        ++impl_->metadata_block_updates;
-    }
-    const std::size_t chunk = impl_->chunk_samples();
-    std::size_t offset = 0u;
-    while (offset < kFrameSamples) {
-        const std::size_t room = chunk - impl_->buffer_used;
-        const std::size_t count = std::min<std::size_t>(room, kFrameSamples - offset);
-        for (std::size_t sample = 0u; sample < count; ++sample) {
-            double* row = impl_->buffer.data() + (impl_->buffer_used + sample) * kSourceChannels;
-            for (std::size_t channel = 0u; channel < kSourceChannels; ++channel) {
-                row[channel] = static_cast<double>(
-                    objects16_planar[channel * kFrameSamples + offset + sample]);
-            }
+        if (config.filterbank != RosellaBankKind::Public &&
+            config.filterbank != RosellaBankKind::Captured) {
+            return render_fail(JOC_ERR_INVALID_ARGUMENT, "unknown Rosella filterbank");
         }
-        impl_->buffer_used += count;
-        offset += count;
-        if (impl_->buffer_used == chunk) {
-            const Status status = impl_->process_samples(impl_->buffer.data(), chunk);
-            if (!status.ok()) {
-                return status;
-            }
-            impl_->buffer_used = 0u;
+        const double samples = config.tail_seconds * audio::kSampleRate +
+                               rosella_bank_latency(config.filterbank) + kBlockSamples;
+        const double blocks = std::ceil(samples / kBlockSamples);
+        if (!std::isfinite(samples) || config.tail_seconds < 0.0 ||
+            blocks > std::numeric_limits<std::uint32_t>::max() / kBlockSamples) {
+            return render_fail(JOC_ERR_INVALID_ARGUMENT, "invalid Rosella tail length");
         }
-    }
-    impl_->input_samples += kFrameSamples;
-    return Status::success();
-}
-
-Status RosellaRuntime::finish(std::uint32_t flush_samples, std::vector<double>* out) {
-    if (!impl_->open) {
-        return render_fail(JOC_ERR_STATE, "Rosella runtime is not open");
-    }
-    if (out != nullptr) {
-        out->clear();
-    }
-    if (impl_->finished) {
+        if (config.model_path.empty()) {
+            return render_fail(JOC_ERR_INVALID_ARGUMENT, "a personalized headphone model is required");
+        }
+        Status status = load_personalized_headphone(config.model_path, &model);
+        if (!status.ok()) { return status; }
+        options = config;
+        flush_samples = static_cast<std::uint32_t>(blocks) * kBlockSamples;
+        logical_field(model.field_left_padded, &field_left);
+        logical_field(model.field_right_padded, &field_right);
+        // The room and direct field keep references to this instance's model.
+        status = core.configure(model, field_left, field_right, 4096);
+        if (!status.ok()) { return status; }
+        synthesis_bank = RosellaBank::create(options.filterbank, kOutputChannels);
+        if (summary) { *summary = model.summary(); }
         return Status::success();
     }
-    // Only the flush tail is returned: the caller has already taken the program.
-    const std::size_t program_end = impl_->output.size();
-    if (impl_->buffer_used != 0u) {
-        const Status status = impl_->process_samples(impl_->buffer.data(), impl_->buffer_used);
-        if (!status.ok()) {
-            return status;
+
+    Status render(const audio::ObjectAudioFrame& frame, std::vector<double>& stereo) override {
+        stereo.clear();
+        if (finished || failed) {
+            return render_fail(JOC_ERR_STATE, "reset Rosella before starting a new programme");
         }
-        impl_->buffer_used = 0u;
-    }
-    const std::size_t chunk = impl_->chunk_samples();
-    std::vector<double> silence;
-    std::uint32_t remaining = flush_samples;
-    while (remaining > 0u) {
-        const std::size_t count = std::min<std::size_t>(remaining, chunk);
-        silence.assign(count * kSourceChannels, 0.0);
-        const Status status = impl_->process_samples(silence.data(), count);
-        if (!status.ok()) {
-            return status;
+        const std::size_t channels = static_cast<std::size_t>(frame.object_count) + 1u;
+        const auto max_sample = static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
+        if (!frame.valid() || frame.pts_samples != input_samples ||
+            input_samples > max_sample - frame.frame_samples - flush_samples - kBlockSamples ||
+            channels > static_cast<std::size_t>(std::numeric_limits<int>::max()) ||
+            channels > buffer.max_size() / chunk_samples() ||
+            (source_channels != 0 && source_channels != channels)) {
+            return render_fail(JOC_ERR_INVALID_ARGUMENT,
+                               "expected consecutive 48 kHz frames with a stable plane count");
         }
-        remaining -= static_cast<std::uint32_t>(count);
+        if (!analysis_bank) {
+            source_channels = channels;
+            const auto status = core.set_channel_count(static_cast<int>(channels));
+            if (!status.ok()) { return status; }
+            analysis_bank = RosellaBank::create(options.filterbank, channels);
+            timeline = timeline::OamdPositionTimeline(static_cast<int>(frame.object_count));
+            positions.resize(std::max<std::size_t>(1u, frame.object_count) * 3u);
+            buffer.resize(chunk_samples() * channels);
+        }
+        if (frame.metadata) {
+            const auto submitted = timeline.submit_update(
+                *frame.metadata, static_cast<std::int64_t>(input_samples), frame.outer_offset,
+                frame.object_delay_samples, static_cast<std::int64_t>(processed_input_samples));
+            if (!submitted.ok()) {
+                failed = true;
+                return submitted;
+            }
+        }
+        const std::size_t chunk = chunk_samples();
+        std::size_t offset = 0;
+        while (offset < frame.frame_samples) {
+            const auto count = std::min(chunk - buffer_used, frame.frame_samples - offset);
+            for (std::size_t sample = 0; sample < count; ++sample) {
+                double* row = buffer.data() + (buffer_used + sample) * channels;
+                for (std::size_t channel = 0; channel < channels; ++channel) {
+                    row[channel] = frame.pcm_planar[channel * frame.frame_samples + offset + sample];
+                }
+            }
+            buffer_used += count;
+            offset += count;
+            if (buffer_used == chunk) {
+                const auto status = process_samples(buffer.data(), chunk);
+                if (!status.ok()) {
+                    failed = true;
+                    return status;
+                }
+                buffer_used = 0;
+            }
+        }
+        input_samples += frame.frame_samples;
+        stereo.swap(output);
+        return Status::success();
     }
-    impl_->finished = true;
-    if (out != nullptr) {
-        out->assign(impl_->output.begin() + static_cast<std::ptrdiff_t>(program_end),
-                    impl_->output.end());
+
+    Status finish(std::vector<double>& stereo) override {
+        stereo.clear();
+        if (failed) { return render_fail(JOC_ERR_STATE, "reset Rosella after a rendering error"); }
+        if (finished) { return Status::success(); }
+        finished = true;
+        if (!input_samples) { return Status::success(); }
+
+        // Round only the internal block. Remove this padding at the very end
+        // so that neither the delayed signal nor the room response has a gap.
+        const auto padding = (kBlockSamples - buffer_used % kBlockSamples) % kBlockSamples;
+        if (buffer_used) {
+            std::fill_n(buffer.data() + buffer_used * source_channels, padding * source_channels, 0.0);
+            const auto status = process_samples(buffer.data(), buffer_used + padding);
+            if (!status.ok()) { return status; }
+            buffer_used = 0;
+        }
+        std::size_t remaining = flush_samples;
+        std::fill_n(buffer.data(), std::min(remaining, chunk_samples()) * source_channels, 0.0);
+        while (remaining) {
+            const auto count = std::min(remaining, chunk_samples());
+            const auto status = process_samples(buffer.data(), count);
+            if (!status.ok()) { return status; }
+            remaining -= count;
+        }
+        output.resize(output.size() - padding * kOutputChannels);
+        stereo.swap(output);
+        return Status::success();
     }
-    return Status::success();
-}
 
-std::uint32_t RosellaRuntime::finish_capacity(double tail_seconds) const {
-    const double samples = tail_seconds * 48000.0 +
-                           static_cast<double>(rosella_bank_latency(impl_->options.bank)) +
-                           static_cast<double>(kBlockSamples);
-    const double blocks = std::ceil(samples / static_cast<double>(kBlockSamples));
-    return static_cast<std::uint32_t>(blocks) * kBlockSamples;
-}
-
-Status RosellaRuntime::reset() {
-    if (!impl_->open) {
-        return render_fail(JOC_ERR_STATE, "Rosella runtime is not open");
+    Status reset() override {
+        core.reset();
+        analysis_bank.reset();
+        synthesis_bank->reset();
+        timeline.reset();
+        source_channels = 0;
+        buffer_used = 0;
+        output.clear();
+        input_samples = processed_input_samples = raw_output_samples = 0;
+        finished = failed = false;
+        return Status::success();
     }
-    impl_->core.reset();
-    impl_->analysis_bank->reset();
-    impl_->synthesis_bank->reset();
-    impl_->buffer_used = 0u;
-    impl_->output.clear();
-    impl_->input_samples = 0u;
-    impl_->processed_input_samples = 0u;
-    impl_->raw_output_samples = 0u;
-    impl_->metadata_block_updates = 0u;
-    impl_->finished = false;
-    impl_->timeline.reset();
-    return Status::success();
-}
 
-const std::vector<double>& RosellaRuntime::output() const { return impl_->output; }
-
-void RosellaRuntime::take_output(std::vector<double>* out) {
-    if (out == nullptr) {
-        return;
+    binaural::Stats stats() const override {
+        return {input_samples, timeline.payload_count(), timeline.transition_count(),
+                rosella_bank_latency(options.filterbank)};
     }
-    // Replace semantics, exactly like JochrtfRuntime::take_output: the caller's
-    // previous contents are discarded, and the internal buffer is emptied afterwards
-    // because the swap leaves it holding whatever the caller had.
-    out->swap(impl_->output);
-    impl_->output.clear();
-}
+};
 
-std::uint64_t RosellaRuntime::input_samples() const { return impl_->input_samples; }
-std::uint64_t RosellaRuntime::processed_input_samples() const {
-    return impl_->processed_input_samples;
-}
-std::uint64_t RosellaRuntime::metadata_block_updates() const {
-    return impl_->metadata_block_updates;
-}
-const timeline::OamdPositionTimeline& RosellaRuntime::timeline() const { return impl_->timeline; }
-
-void RosellaRuntime::set_fixed_position(int object_index, const double position[3]) {
-    impl_->timeline.set_fixed_position(object_index, position);
-}
-
+}  // namespace
 }  // namespace joc::hrtf
+
+namespace joc::rosella {
+
+Status create(const Options& options, std::unique_ptr<binaural::Renderer>& renderer,
+              std::string* model_summary) {
+    auto result = std::make_unique<hrtf::RosellaRenderer>();
+    const auto status = result->open(options, model_summary);
+    if (status.ok()) { renderer = std::move(result); }
+    return status;
+}
+
+}  // namespace joc::rosella

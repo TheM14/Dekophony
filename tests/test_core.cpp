@@ -19,8 +19,7 @@
 #include "foundation/fs_utf8.h"
 #include "foundation/geometry.h"
 #include "hrtf/jochrtf.h"
-#include "hrtf/rosella_model.h"
-#include "hrtf/rosella_renderer.h"
+#include "rosella_binaural_renderer/rosella_model.h"
 #include "joc_bitstream/joc_huffman_tables.h"
 #include "joc_bitstream/joc_parser.h"
 #include "joc/speaker_renderer.h"
@@ -2467,7 +2466,7 @@ void test_binaural_timeline_full_frame_state() {
     CHECK(update.has_frame_state);
     CHECK(update.frame_state.block_count == 2);
     joc::timeline::OamdPositionTimeline timeline;
-    CHECK(timeline.submit_update(update, 0, 0, 1473, 0).ok());
+    CHECK(timeline.submit_update(update.frame_state, 0, 0, 1473, 0).ok());
     CHECK(timeline.initialized());
     CHECK(timeline.payload_count() == 1);
     double positions[joc::timeline::kTimelineObjects][3] = {};
@@ -2502,7 +2501,7 @@ void test_binaural_timeline_full_frame_state() {
     CHECK(joc::oamd::parse_id11_state(many_objects.data(), many_objects.size(), &many).ok());
     CHECK(many.frame_state.object_count == 17);
     joc::timeline::OamdPositionTimeline wide;
-    CHECK(wide.submit_update(many, 0, 0, 1473, 0).ok());
+    CHECK(wide.submit_update(many.frame_state, 0, 0, 1473, 0).ok());
     CHECK(wide.object_count() == 17);
     double wide_positions[17][3] = {};
     CHECK(wide.positions_at(0, &wide_positions[0][0], 17).ok());
@@ -2515,7 +2514,7 @@ void test_binaural_timeline_full_frame_state() {
     joc::oamd::OamdUpdate parsed;
     CHECK(joc::oamd::parse_id11_state(single.data(), single.size(), &parsed).ok());
     joc::timeline::OamdPositionTimeline full;
-    CHECK(full.submit_update(parsed, 0, 0, 1473, 0).ok());
+    CHECK(full.submit_update(parsed.frame_state, 0, 0, 1473, 0).ok());
     double frame_position[3] = {};
     CHECK(full.positions_at(0, frame_position, 1).ok());
     double single_x = 0.0;

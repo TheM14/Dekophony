@@ -10,7 +10,7 @@
 #include "joc/multichannel_pcm.h"
 #include "joc/rebuilder.h"
 #include "foundation/status.h"
-#include "hrtf/rosella_renderer.h"
+#include "joc/binaural_renderer.h"
 #include "joc_core.h"
 #include "joc_stream.h"
 #include "oamd/oamd_parser.h"
@@ -102,16 +102,13 @@ private:
     Status process_pcm_layout_frames(bool drain_all);
     Status render_object_frame();
     Status render_objects16(const std::vector<float>& objects16);
-    Status render_rosella_objects16(const std::vector<float>& objects16);
     // Moves at most `limit` rendered stereo samples per channel out of the FIFO
     // into output_, oldest sample first.
     void release_rosella_output(std::size_t limit);
     std::size_t rosella_pending_samples() const {
-        return rosella_ready_ ? (rosella_pending_.size() - rosella_read_offset_) / 2u : 0u;
+        return headphones_ ? (rosella_pending_.size() - rosella_read_offset_) / 2u : 0u;
     }
     void reset_state();
-    // The existing binaural runtimes need explicit positions for bed-only input.
-    void apply_bed_positions(const audio::ProgramState& program);
     // Drops the bed samples that have already been rendered, keeping the rest.
     void compact_bed_pending();
     // Renders the queued objects16 frames, bounded by kMaxRenderAheadSamples.
@@ -136,15 +133,13 @@ private:
 
     speaker::Renderer speaker_;
     binaural::JochrtfRuntime binaural_;
-    hrtf::RosellaRuntime rosella_;
+    std::unique_ptr<binaural::Renderer> headphones_;
     std::vector<double> rosella_pending_;
     std::size_t rosella_read_offset_ = 0;
     std::vector<double> produced_;
     bool speaker_enabled_ = false;
     bool binaural_enabled_ = false;
     bool binaural_ready_ = false;
-    bool bed_positions_ready_ = false;
-    bool rosella_ready_ = false;
 };
 
 }  // namespace joc::stream

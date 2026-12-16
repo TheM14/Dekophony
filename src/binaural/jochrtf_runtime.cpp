@@ -156,7 +156,8 @@ Status JochrtfRuntime::submit_frame(const float* objects16_planar,
     // A frame without an ID11 payload submits nothing at all (the reference only
     if (update != nullptr) {
         const Status submitted = timeline_.submit_update(
-            *update, frame_index * JOC_FRAME_SAMPLES, outer_sample_offset, object_delay_samples,
+            update->frame_state, frame_index * JOC_FRAME_SAMPLES, outer_sample_offset,
+            object_delay_samples,
             static_cast<std::int64_t>(input_samples_));
         if (!submitted.ok()) {
             return submitted;
