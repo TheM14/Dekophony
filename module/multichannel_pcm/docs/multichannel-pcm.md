@@ -22,7 +22,7 @@
 | 5.1 | FL FR FC LFE BL BR | 5 | LFE FL FR FC BL BR |
 | 7.1 | FL FR FC LFE BL BR SL SR | 7 | LFE FL FR FC BL BR SL SR |
 
-自动选择只检查声道数。6 声道沿用项目的后环绕约定，无法仅凭数量区分后环绕和侧环绕。若左右环绕位于正侧方，可以覆盖位置。声道顺序不同的输入须先重排。
+自动选择只检查声道数。6 声道沿用项目的后环绕约定，无法仅凭数量区分后环绕和侧环绕。若左右环绕位于正侧方，可以覆盖位置。声道顺序不同的输入须先重排。尤其要区分这里的 5.1 节目声道 BL/BR 和 [Decoder 的 5.1 载体](../../eac3_decoder/docs/eac3-decoder.md) Ls/Rs。前者直接映射到左后、右后位置，后者要结合 JOC 矩阵重建对象。
 
 ```cpp
 joc::multichannel::Options options;
