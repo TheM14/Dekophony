@@ -1,5 +1,4 @@
-// Minimal RIFF/WAVE reader and float32 writer for the multichannel binaural
-// frontend.  It accepts the formats ffmpeg writes for PCM input: 16/24/32-bit
+// RIFF/WAVE reader for PCM input to either renderer. Supports 16/24/32-bit
 // integer, 32/64-bit float, including WAVE_FORMAT_EXTENSIBLE.
 #pragma once
 
@@ -18,8 +17,5 @@ struct WavAudio {
 };
 
 Status read_wav_file(const std::string& path, WavAudio* out);
-
-Status write_wav_float32(const std::string& path, std::uint32_t sample_rate,
-                         std::uint16_t channels, const float* interleaved, std::size_t frames);
 
 }  // namespace dekophony::io

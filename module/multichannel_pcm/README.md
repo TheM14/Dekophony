@@ -4,6 +4,15 @@
 
 输入为 48 kHz、交错排列的 float32 PCM。模块按布局生成空间元数据，支持自定义位置和统一增益。它不做声源分离、上混或渲染。WAV 读写与重采样由调用方负责。
 
+## 从 WAV 渲染
+
+在仓库根目录[构建主程序](../../README.md)后可直接处理 WAV。输入布局与目标布局分别指定，第一条命令只需要 WAV，第二条还需要耳机模型。
+
+```sh
+./build/dekophony mix.wav --input-layout 5.1 --speaker-layout 7.1.2 -o speakers.wav
+./build/dekophony mix.wav --input-layout 5.1 --binaural --personalized-headphone listener.personalized_headphone -o headphones.wav
+```
+
 ## 独立构建
 
 在仓库根目录执行以下命令。需要 CMake 3.20 或更高版本、C++20 编译器和仓库公共头文件。无需 FFmpeg、JOC 码流、渲染器或 HRTF 资源。
@@ -38,6 +47,6 @@ int main() {
 
 在长流中，每次 `push` 后循环读取就绪帧，输入结束时再调用一次 `finish` 并读完余量。要换用自己的输入组件，只需在组装层提供相同的对象音频帧和采样时钟。
 
-- [接口与分块规则](docs/multichannel-pcm.md)涵盖布局、坐标、首帧与尾帧、C 流接口和 WAV 工具。
+- [接口与分块规则](docs/multichannel-pcm.md)涵盖布局、坐标、首帧与尾帧、C 流接口和主 CLI 的 WAV 入口。
 - [数学说明](docs/multichannel-pcm-math.md)推导声道置换、坐标量化与帧时间。
 - [公共头文件](include/dekophony/multichannel_pcm.h)和[独立测试](tests/test_multichannel_pcm.cpp)给出完整的调用约定和示例。

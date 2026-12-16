@@ -991,6 +991,56 @@ void test_wav_input() {
     CHECK(dekophony::fs_utf8::remove(path) == 0);
 }
 
+void test_wav_cli(const std::string& cli, const std::string& model) {
+    const std::string input = "pcm 输入.WAV";
+    const std::string output = "pcm output.wav";
+    constexpr std::size_t frames = 8 * DEKOPHONY_FRAME_SAMPLES + 37;
+    std::vector<float> pcm(frames * 6);
+    pcm[0] = 0.25f;
+    pcm[(frames - 1) * 6 + 3] = 0.5f;
+    dekophony::io::WavWriter writer;
+    CHECK(writer.open(input, 6, 48000, dekophony::io::SampleFormat::Float32, frames).ok());
+    CHECK(writer.write(pcm.data(), frames).ok());
+    CHECK(writer.finalize().ok());
+
+    auto run = [&](std::initializer_list<std::string> args, unsigned expected = 0) {
+        std::vector<std::string> command{cli, input};
+        command.insert(command.end(), args);
+        dekophony::decoder::ProcessResult result;
+        const auto status = dekophony::decoder::run_process(command, &result);
+        if (result.exit_code != expected) { std::printf("%s\n", result.output.c_str()); }
+        CHECK(status.ok() == (expected == 0));
+        CHECK(result.exit_code == expected);
+    };
+    run({"--speaker-layout", "7.1", "--dry-run", "-o", output});
+    run({"--speaker-layout", "7.1", "--input-layout", "2.0", "-o", output}, 2);
+    run({"--speaker-layout", "7.1", "--bed", input, "-o", output}, 2);
+    run({"--speaker-layout", "7.1", "--output-rate", "0", "-o", output}, 2);
+    run({"--speaker-layout", "7.1", "--speaker-metadata-offset", "1537", "--dry-run"}, 2);
+    run({"--speaker-layout", "7.1", "-o", input}, 2);
+    run({"--damf", "-o", output}, 2);
+    CHECK(!dekophony::fs_utf8::exists(output));
+
+    run({"--speaker-layout", "7.1", "-o", output});
+    dekophony::io::WavAudio wav;
+    CHECK(dekophony::io::read_wav_file(output, &wav).ok());
+    CHECK(wav.channels == 8 && wav.sample_rate == 48000 && wav.samples.size() == frames * 8);
+    if (wav.samples.size() == frames * 8) {
+        CHECK(wav.samples[0] != 0.0f);  // The WAV scene starts without the JOC offset.
+        CHECK(wav.samples[(frames - 1) * 8 + 3] == 0.5f);
+    }
+    CHECK(dekophony::fs_utf8::remove(output) == 0);
+
+    if (!model.empty()) {
+        run({"--input-layout", "5.1", "--binaural", "--personalized-headphone", model,
+             "-o", output});
+        CHECK(dekophony::io::read_wav_file(output, &wav).ok());
+        CHECK(wav.channels == 2 && wav.sample_rate == 48000 && wav.samples.size() > 2 * frames);
+        CHECK(dekophony::fs_utf8::remove(output) == 0);
+    }
+    CHECK(dekophony::fs_utf8::remove(input) == 0);
+}
+
 void test_int24_packing() {
     // Interleaved (L,R) for two frames: 0.0, +1.0, -1.0, +2.0 (clips).
     const float values[4] = {0.0f, 1.0f, -1.0f, 2.0f};
@@ -2982,6 +3032,11 @@ void test_binaural_stream_reset(const char* model_path) {
 }
 
 int main(int argc, char** argv) {
+    if ((argc == 3 || argc == 4) && std::strcmp(argv[1], "--wav-cli") == 0) {
+        const auto args = dekophony::fs_utf8::command_line_arguments(argc, argv);
+        test_wav_cli(args[2], argc == 4 ? args[3] : "");
+        return g_failures == 0 ? 0 : 1;
+    }
     if (argc == 3 && std::strcmp(argv[1], "--binaural-reset") == 0) {
         test_binaural_stream_reset(argv[2]);
         return g_failures == 0 ? 0 : 1;

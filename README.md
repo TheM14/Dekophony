@@ -44,7 +44,7 @@ Windows 下可直接运行 `.\build\dekophony.exe`。使用 Visual Studio 等多
 | 扬声器 WAV | `--speaker-layout` | 按[布局和声道顺序表](module/dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer.md)生成 2.0 至 9.1.6 共 12 种布局之一 |
 | 双耳 WAV | `--binaural` | 48 kHz 立体声，默认 Mid 距离、Public 滤波器组。未指定模型路径时查找可执行文件旁的 `HRTF/binaural.personalized_headphone` |
 
-未指定 `-o` 时，CLI 将成品写入可执行文件旁的 `output/`。文件任务的 JSON 报告默认路径为 `<输出>.report.json`，可用 `--report-json PATH` 指定。路径使用 UTF-8。
+未指定 `-o` 时，CLI 将成品写入可执行文件旁的 `output/`。JOC 文件任务的 JSON 报告默认路径为 `<输出>.report.json`，可用 `--report-json PATH` 指定。路径使用 UTF-8。
 
 ### 母版的 Bed、峰值与兼容性
 
@@ -59,13 +59,16 @@ Bed 是一组带固定扬声器标签的音轨。JOC 的全频段声音保存在
 - 扬声器和双耳 WAV 默认为 `float32`。可用 `--speaker-format int24` 或 `--binaural-format int24`。超出满刻度时由 `--clip-action` 决定处理方式，默认 `ask`。非交互运行建议显式选 `float32`、`abort` 或允许截断的 `continue`。多声道 WAV 的声道掩码为 0，请按布局表映射输出。
 - `--duration 30` 处理开头约 30 秒，向上取整到完整音频帧。`--gain-db -3` 对重建波形应用统一增益。`--dry-run` 只校验配置。更多参数见 `--help`。
 - `--bed PATH` 提供与码流对齐的[基础载体 PCM](module/eac3_decoder/docs/eac3-decoder.md)，仍需输入 JOC 码流。`--bed-layout` 选择母版声床。`--keep-raw` 另存母版衰减前的 16 路交错 float32，顺序为 LFE、对象 1 至 15。
-- 已混好的 2.0、5.1 或 7.1 节目可用 [Multichannel PCM Source](module/multichannel_pcm/README.md) 接入两种渲染器。启用测试构建时还会生成 `dekophony_multichannel`，可直接把多声道 WAV 转为双耳 WAV。这个辅助工具仅在源码构建时提供。
+- 普通 2.0、5.1 或 7.1 WAV 可通过 [Multichannel PCM Source](module/multichannel_pcm/README.md) 直接渲染，无需 FFmpeg。`--input-layout` 指定输入布局，省略时按声道数推断。`--speaker-layout` 选择目标扬声器布局。WAV 默认输出双耳音频，需要 Rosella 模型。
 
 ```sh
 ./build/dekophony input.eac3 --metadata-only --print-metadata summary --report-json inspection.json
 ./build/dekophony input.eac3 --bed core.f32le --duration 30 --speaker-layout 5.1 -o preview.wav
-./build/dekophony_multichannel mix.wav --layout 5.1 --model "listener.personalized_headphone" -o mix-headphones.wav
+./build/dekophony mix.wav --input-layout 5.1 --binaural --personalized-headphone "listener.personalized_headphone" -o mix-headphones.wav
+./build/dekophony mix.wav --input-layout 5.1 --speaker-layout 7.1.2 -o mix-speakers.wav
 ```
+
+WAV 输入按 48 kHz 渲染，默认保留该采样率。`--output-rate input` 将结果转回原采样率。运行 `--list-input-layouts` 查看支持的输入布局。请核对[声道顺序与 WAV 选项](module/multichannel_pcm/docs/multichannel-pcm.md)，尤其是 5.1 的后环绕位置。此路径仅输出渲染后的 WAV。
 
 元数据诊断使用单位置块、最多 16 槽的兼容视图。实际重建支持多位置块。诊断限制、损坏帧处理和跨层检查见 [JOC 接口](module/joc_rebuilder/docs/joc-rebuilder.md)。
 

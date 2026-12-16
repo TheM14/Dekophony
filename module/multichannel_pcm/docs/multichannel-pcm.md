@@ -53,10 +53,25 @@ options.positions = {{-1, 1, 0}, {1, 1, 0}, {0, 1, 0},
 
 - [C 流接口](../../../include/dekophony_stream.h)选择 `DEKOPHONY_STREAM_IN_PCM_LAYOUT`。`pcm_layout` 描述输入，`speaker_layout_name` 描述扬声器输出。每次推送填写 `channels`、`sample_rate = 48000` 和每声道的 `sample_count`。`consumed_samples` 计入本次已接收但尚未组成整帧的采样。自定义位置目前通过 C++ 接口提供。
 - [流适配层](../../../core/stream/stream.cpp)将短尾帧的各平面补至 1536 点再交给[杜比等功率扬声器渲染器](../../dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer.md)，因此元数据偏移可以落在补零段。[Rosella 双耳渲染器](../../rosella_binaural_renderer/docs/rosella-binaural.md)使用实际平面数，C 流同样补齐尾帧。`DEKOPHONY_STREAM_OUT_PCM_OBJECTS16` 按固定的 `[16][1536]` 适配，未用平面和尾帧余量补零。`samples_in` 在排空后只计真实输入。固定 PCM 位置的两项默认元数据延迟均为 0，显式非零配置仍生效。
-- 开启 `DEKOPHONY_BUILD_TESTS` 或 `DEKOPHONY_BUILD_DEVTOOLS` 时，根工程可构建 [`dekophony_multichannel`](../../../core/cli/multichannel/dekophony_multichannel.cpp)。此 WAV 工具通过同一条流路径调用 Rosella Binaural Renderer，需要 `.personalized_headphone` 模型。非 48 kHz 文件的[重采样](../../../core/cli/multichannel/pcm_resampler.cpp)由该工具完成，核心库和 PCM 音源均不包含 WAV 输入适配代码。
+
+## 主 CLI 的 WAV 输入
+
+[主 CLI](../../../core/cli/dekophony.cpp) 对扩展名为 `.wav`、`.wave` 的文件自动启用 [WAV 输入路径](../../../core/cli/multichannel/render_wav.cpp)，大小写均可。显式给出 `--input-layout` 也会选择该路径。发布包和关闭测试的构建均可使用。输入须为 RIFF/WAVE 中的 16、24、32 位整数或 32、64 位浮点 PCM，支持 WAVE_FORMAT_EXTENSIBLE。读取与[重采样](../../../core/cli/multichannel/pcm_resampler.cpp)由 CLI 完成。
 
 ```sh
-dekophony_multichannel input.wav --layout 5.1 --model model.personalized_headphone -o stereo.wav
+dekophony --list-input-layouts
+dekophony input.wav --input-layout 5.1 --speaker-layout 7.1.2 -o speakers.wav
+dekophony input.wav --binaural --personalized-headphone model.personalized_headphone -o stereo.wav
 ```
 
-本组件只生成内存中的场景与声音，不生成 OAMD 二进制载荷。当前文件任务与母版导出器的入口保持原样。
+| 项目 | 处理规则 |
+|---|---|
+| 输入声道 | `--input-layout auto` 按声道数推断，也可以显式指定 `2.0`、`5.1`、`7.1`。声道数必须与布局一致。按上表的顺序读取，不根据 WAV 声道掩码重排。 |
+| 目标扬声器 | `--speaker-layout` 选择[目标布局](../../dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer.md)。输出保留 48 kHz 节目的实际长度，移除末帧的对齐补零。 |
+| 双耳 | `--binaural` 是 WAV 的默认输出。用 `--personalized-headphone PATH` 指定模型，默认查找可执行文件旁的 `HRTF/binaural.personalized_headphone`。默认 Mid、Public 滤波器组，尾声上限为 2 秒。保留原 WAV 工具的末帧补齐和 Rosella 排空结果。 |
+| 采样率与增益 | 渲染时钟为 48 kHz。输入采样率不同会先重采样。`--output-rate` 接受 Hz 整数或 `input`，默认 48000。输出采样率与渲染时钟不同时再转换一次。`--gain-db` 应用于固定位置音源。 |
+| 时间与写盘 | 扬声器元数据偏移和双耳对象延迟均默认为 0。`--duration` 按 48 kHz 下的 1536 点块向上取整。默认写 float32，可选 `--speaker-format int24` 或 `--binaural-format int24`。`--clip-action` 和输出路径遵循[主 CLI 规则](../../../README.md)。`--dry-run` 校验输入与渲染配置，不写文件。 |
+
+旧 WAV 工具的 `--layout`、`--model`、`--mode`、`--filterbank`、`--tail-seconds`、`--list-layouts` 仍可作为 `--input-layout`、`--personalized-headphone`、`--binaural-mode`、`--rosella-filterbank`、`--binaural-tail-seconds`、`--list-input-layouts` 的别名。原脚本可将程序名换成 `dekophony`。如需指定模型或成品位置，建议显式传入路径。
+
+这条路径跳过基础解码和 JOC 重建，直接将内存中的对象帧送入渲染器。它只输出 WAV，不生成 OAMD 二进制载荷、母版或文件任务 JSON 报告。`--bed` 仅用于给 JOC 码流提供对齐的基础 PCM。当前 WAV 入口整段读取文件，长节目和高声道数输出需要相应的内存。

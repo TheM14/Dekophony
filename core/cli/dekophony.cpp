@@ -1,16 +1,20 @@
-// dekophony -- E-AC-3 JOC master export or direct speaker/binaural rendering.
+// dekophony -- E-AC-3 JOC master export or rendering from JOC and WAV inputs.
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <limits>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "foundation/fs_utf8.h"
+#include "multichannel/render_wav.h"
 #include "dekophony_core.h"
 #include "dekophony/eac3_file_input.h"
 #include "task/task.h"
@@ -26,6 +30,10 @@ constexpr int kFrameSamples = 1536;
 
 struct Options {
     std::string input;
+    bool wav = false;
+    bool list_input_layouts = false;
+    std::string input_layout = "auto";
+    std::uint32_t output_rate = 48000;
     std::string output;
     std::string speaker_output;
     std::string binaural_output;
@@ -89,9 +97,15 @@ void print_usage() {
         DEKOPHONY_PRODUCT_NAME "：E-AC-3 JOC → ADM BWF、DAMF、扬声器 WAV 或双耳 WAV\n"
         "\n"
         "位置参数:\n"
-        "  input                 输入 .m4a/.eac3/.ec3\n"
+        "  input                 输入 .m4a/.eac3/.ec3 或普通多声道 .wav\n"
         "\n"
-        "模式（默认输出 ADM BWF）:\n"
+        "多声道 WAV（默认双耳，也可指定 --speaker-layout）:\n"
+        "  --input-layout L      输入 auto|2.0|5.1|7.1，默认按声道数推断\n"
+        "  --list-input-layouts  列出输入布局并退出\n"
+        "  --output-rate R       输出采样率，默认 48000，input 保持输入采样率，也可指定 Hz\n"
+        "                        内部渲染为 48 kHz，WAV 的两项元数据偏移默认为 0\n"
+        "\n"
+        "模式（JOC 默认输出 ADM BWF）:\n"
         "  --damf                导出 .atmos、.atmos.audio 和 .atmos.metadata\n"
         "  --bed-layout L        导出 Bed 可选 5.1、7.1、7.1.2，DAMF 还支持 0.1\n"
         "                        ADM BWF 默认 5.1，DAMF 默认 0.1（仅 LFE）\n"
@@ -110,7 +124,7 @@ void print_usage() {
         "  --clip-action A       仅直接渲染的 int24 WAV，ask|continue|float32|abort，默认 ask\n"
         "\n"
         "渲染:\n"
-        "  --speaker-metadata-offset N  扬声器渲染 metadata 相对帧偏移，默认 1473 samples\n"
+        "  --speaker-metadata-offset N  扬声器渲染 metadata 相对帧偏移，JOC 默认 1473 samples\n"
         "  --binaural-mode M     双耳渲染模式 off|near|mid|far，默认 mid\n"
         "                        导出 ADM BWF 和 DAMF 时，对象和声床声道共用此设置，LFE 固定为 off\n"
         "                        仅导出母版时可选择 off\n"
@@ -119,12 +133,12 @@ void print_usage() {
         "HRTF/binaural.personalized_headphone\n"
         "  --rosella-filterbank N  Rosella 模型滤波器组：1=13 taps/6 slots（默认），\n"
         "                        2=11 taps/3 slots\n"
-        "  --binaural-tail-seconds S    双耳 room/filterbank flush 上限，默认 5 秒\n"
-        "  --binaural-tail-threshold T  双耳尾声裁切阈值，默认 1e-8\n"
+        "  --binaural-tail-seconds S    双耳尾声上限，JOC 默认 5 秒，WAV 默认 2 秒\n"
+        "  --binaural-tail-threshold T  JOC 双耳尾声裁切阈值，默认 1e-8\n"
         "  --binaural-chunk-frames N    兼容参数，当前每批固定 98304 点\n"
         "  --gain-db X           增益 dB，默认 0，母版导出时在峰值检测前应用\n"
         "  --duration S          只处理开头指定秒数\n"
-        "  --object-delay-samples N     对象 PCM/OAMD 时间补偿，默认 1473 samples\n"
+        "  --object-delay-samples N     对象 PCM/OAMD 时间补偿，JOC 默认 1473 samples\n"
         "  --trajectory-mode M   ADM 对象轨迹表示 compact|dense64，默认 compact\n"
         "\n"
         "输入与解码:\n"
@@ -146,7 +160,7 @@ void print_usage() {
         "文件与运行选项:\n"
         "  --bed PATH            已解码的 6 或 8 通道 float32 PCM；给出后不调用 ffmpeg 解码\n"
         "  --work-dir DIR        临时目录\n"
-        "  --report-json PATH    结果 JSON 路径；默认 <输出>.report.json\n"
+        "  --report-json PATH    JOC 任务结果 JSON 路径；默认 <输出>.report.json\n"
         "  --dry-run             只校验配置\n"
         "  --quiet               只输出警告与错误\n",
         kLayoutChoices);
@@ -202,13 +216,80 @@ void check_choice(const std::string& value, const char* name,
     fail(std::string(name) + ": invalid choice: '" + value + "' (choose from " + list + ")");
 }
 
+void configure_input(Options* options, const std::set<std::string>& supplied) {
+    auto ext = fs_utf8::from_path(fs_utf8::to_path(options->input).extension());
+    std::transform(ext.begin(), ext.end(), ext.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    options->wav = ext == ".wav" || ext == ".wave" || supplied.contains("--input-layout");
+    if (!options->wav) {
+        if (supplied.contains("--output-rate")) { fail("--output-rate requires WAV input"); }
+        return;
+    }
+    if (supplied.contains("--speaker-layout") && options->speaker_layout.empty()) {
+        fail("--speaker-layout cannot be empty");
+    }
+    if (options->speaker_metadata_offset > kFrameSamples) {
+        fail("--speaker-metadata-offset exceeds the WAV processing block");
+    }
+    for (const char* arg : {"--damf", "--bed-layout", "--bed", "--ffmpeg", "--eac3-drc-scale",
+                            "--eac3-target-level", "--trajectory-mode", "--metadata-dir",
+                            "--metadata-cache", "--metadata-backend", "--metadata-only",
+                            "--print-metadata", "--metadata-json", "--keep-raw", "--work-dir",
+                            "--report-json", "--skip-sha256", "--progress-every", "--native-threads",
+                            "--native-library", "--binaural-tail-threshold", "--binaural-chunk-frames"}) {
+        if (supplied.contains(arg)) { fail(std::string(arg) + " is unavailable for WAV input"); }
+    }
+    // A WAV source knows the positions at sample zero. Keep the previous
+    // two-second tail setting unless the caller selects a different duration.
+    if (options->speaker_layout.empty()) { options->binaural = true; }
+    if (!supplied.contains("--speaker-metadata-offset")) { options->speaker_metadata_offset = 0; }
+    if (!supplied.contains("--object-delay-samples")) { options->object_delay_samples = 0; }
+    if (!supplied.contains("--binaural-tail-seconds")) { options->binaural_tail_seconds = 2.0; }
+    for (const char* arg : {"--speaker-format", "--speaker-metadata-offset"}) {
+        if (options->binaural && supplied.contains(arg)) {
+            fail(std::string(arg) + " requires --speaker-layout");
+        }
+    }
+    for (const char* arg : {"--binaural-format", "--binaural-mode",
+                            "--binaural-tail-seconds", "--object-delay-samples"}) {
+        if (!options->binaural && supplied.contains(arg)) {
+            fail(std::string(arg) + " requires binaural output");
+        }
+    }
+}
+
 void parse_args(const std::vector<std::string>& arguments, Options* options) {
     std::vector<std::string> positional;
+    std::set<std::string> supplied;
     const int argc = static_cast<int>(arguments.size());
     for (int index = 1; index < argc; ++index) {
-        const std::string arg = arguments[static_cast<std::size_t>(index)];
+        std::string arg = arguments[static_cast<std::size_t>(index)];
+        // Accept the former WAV utility's spellings in the same argument parser.
+        if (arg == "--layout") { arg = "--input-layout"; }
+        else if (arg == "--list-layouts") { arg = "--list-input-layouts"; }
+        else if (arg == "--model") { arg = "--personalized-headphone"; }
+        else if (arg == "--mode") { arg = "--binaural-mode"; }
+        else if (arg == "--filterbank") { arg = "--rosella-filterbank"; }
+        else if (arg == "--tail-seconds") { arg = "--binaural-tail-seconds"; }
+        if (arg.starts_with("--")) { supplied.insert(arg); }
         if (arg == "-h" || arg == "--help") { options->help = true; }
         else if (arg == "--version") { options->version = true; }
+        else if (arg == "--list-input-layouts") { options->list_input_layouts = true; }
+        else if (arg == "--input-layout") {
+            options->input_layout = require_value(arguments, &index);
+            if (options->input_layout.empty()) { fail("--input-layout cannot be empty"); }
+        }
+        else if (arg == "--output-rate") {
+            const auto value = require_value(arguments, &index);
+            if (value == "input") { options->output_rate = 0; }
+            else {
+                const auto rate = value == "48k" ? 48000 : to_int(value, "--output-rate");
+                if (rate <= 0 || rate > std::numeric_limits<std::uint32_t>::max()) {
+                    fail("--output-rate: expected input or a positive sample rate in Hz");
+                }
+                options->output_rate = static_cast<std::uint32_t>(rate);
+            }
+        }
         else if (arg == "-o" || arg == "--output") { options->output = require_value(arguments, &index); }
         else if (arg == "--speaker-output") { options->speaker_output = require_value(arguments, &index); }
         else if (arg == "--binaural-output") { options->binaural_output = require_value(arguments, &index); }
@@ -275,9 +356,11 @@ void parse_args(const std::vector<std::string>& arguments, Options* options) {
         fail("unrecognized extra arguments: " + positional[1] +
              (positional.size() > 2u ? " ..." : ""));
     }
-    if (!positional.empty()) {
-        options->input = positional.front();
+    if (positional.empty() || options->help || options->version || options->list_input_layouts) {
+        return;
     }
+    options->input = positional.front();
+    configure_input(options, supplied);
 }
 
 // Mirrors the reference resolve_output(): <project>/output plus a mode-specific
@@ -426,6 +509,10 @@ int main(int argc, char** argv) {
         print_usage();
         return 0;
     }
+    if (options.list_input_layouts) {
+        dekophony::cli::list_input_layouts();
+        return 0;
+    }
     if (options.input.empty()) {
         print_usage();
         return 2;
@@ -492,8 +579,11 @@ int main(int argc, char** argv) {
         if (options.binaural_chunk_frames <= 0) {
             fail("binaural-chunk-frames 必须大于 0");
         }
-        if (options.duration_set && options.duration <= 0.0) {
-            fail("duration 必须大于 0");
+        if (options.duration_set &&
+            (!std::isfinite(options.duration) || options.duration <= 0.0 ||
+             options.duration * kRate / kFrameSamples >=
+                 static_cast<double>(std::numeric_limits<std::uint64_t>::max()))) {
+            fail("duration 必须为可表示的正数");
         }
         if (options.object_delay_samples < 0) {
             fail("object-delay-samples 不能为负数");
@@ -532,9 +622,6 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "dekophony: --report-json would overwrite part of the DAMF master\n");
         return 2;
     }
-    std::error_code directory_error;
-    fs::create_directories(fs_utf8::to_path(output_path).parent_path(), directory_error);
-
     dekophony_task_config config{};
     config.struct_size = sizeof(config);
     config.struct_version = DEKOPHONY_TASK_CONFIG_VERSION;
@@ -595,6 +682,19 @@ int main(int argc, char** argv) {
         }
         config.personalized_headphone_path = personalized_path.c_str();
     }
+
+    if (options.wav) {
+        try {
+            return dekophony::cli::render_wav(config, options.input_layout, options.output_rate,
+                                              options.dry_run);
+        } catch (const std::exception& error) {
+            std::fprintf(stderr, "dekophony: error: %s\n", error.what());
+            return 1;
+        }
+    }
+
+    std::error_code directory_error;
+    fs::create_directories(fs_utf8::to_path(output_path).parent_path(), directory_error);
 
     // Select the PCM provider here. The file pipeline only calls Decoder.
     auto decoder = options.bed.empty()

@@ -4,7 +4,6 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
-#include <limits>
 
 namespace dekophony::io {
 
@@ -19,18 +18,6 @@ std::uint32_t read_u32(const std::uint8_t* data) {
            (static_cast<std::uint32_t>(data[1]) << 8) |
            (static_cast<std::uint32_t>(data[2]) << 16) |
            (static_cast<std::uint32_t>(data[3]) << 24);
-}
-
-void write_u16(std::vector<std::uint8_t>* out, std::uint16_t value) {
-    out->push_back(static_cast<std::uint8_t>(value & 0xFFu));
-    out->push_back(static_cast<std::uint8_t>((value >> 8) & 0xFFu));
-}
-
-void write_u32(std::vector<std::uint8_t>* out, std::uint32_t value) {
-    out->push_back(static_cast<std::uint8_t>(value & 0xFFu));
-    out->push_back(static_cast<std::uint8_t>((value >> 8) & 0xFFu));
-    out->push_back(static_cast<std::uint8_t>((value >> 16) & 0xFFu));
-    out->push_back(static_cast<std::uint8_t>((value >> 24) & 0xFFu));
 }
 
 std::string fourcc(const std::uint8_t* data) {
@@ -158,51 +145,6 @@ Status read_wav_file(const std::string& path, WavAudio* out) {
             out->samples[frame * channels + channel] = sample_to_float(
                 source + frame * block_align + channel * bytes_per_sample, format, bits);
         }
-    }
-    return Status::success();
-}
-
-Status write_wav_float32(const std::string& path, std::uint32_t sample_rate,
-                         std::uint16_t channels, const float* interleaved, std::size_t frames) {
-    if (channels == 0u || sample_rate == 0u || interleaved == nullptr) {
-        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOutput,
-                            "WAV writer needs channels, a sample rate and samples");
-    }
-    if (frames > (std::numeric_limits<std::uint32_t>::max() - 36u) /
-                     (channels * sizeof(float))) {
-        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOutput,
-                            "WAV output is too large for RIFF");
-    }
-    const std::uint32_t data_bytes =
-        static_cast<std::uint32_t>(frames * channels * sizeof(float));
-    std::vector<std::uint8_t> header;
-    header.reserve(44);
-    header.insert(header.end(), {'R', 'I', 'F', 'F'});
-    write_u32(&header, 36u + data_bytes);
-    header.insert(header.end(), {'W', 'A', 'V', 'E'});
-    header.insert(header.end(), {'f', 'm', 't', ' '});
-    write_u32(&header, 16u);
-    write_u16(&header, 3u);  // IEEE float
-    write_u16(&header, channels);
-    write_u32(&header, sample_rate);
-    write_u32(&header, sample_rate * static_cast<std::uint32_t>(channels * sizeof(float)));
-    write_u16(&header, static_cast<std::uint16_t>(channels * sizeof(float)));
-    write_u16(&header, 32u);
-    header.insert(header.end(), {'d', 'a', 't', 'a'});
-    write_u32(&header, data_bytes);
-
-    std::ofstream stream(path, std::ios::binary);
-    if (!stream) {
-        return Status::fail(DEKOPHONY_ERR_IO, stage::kOutput,
-                            "cannot open WAV output: " + path);
-    }
-    stream.write(reinterpret_cast<const char*>(header.data()),
-                 static_cast<std::streamsize>(header.size()));
-    stream.write(reinterpret_cast<const char*>(interleaved),
-                 static_cast<std::streamsize>(data_bytes));
-    if (!stream) {
-        return Status::fail(DEKOPHONY_ERR_IO, stage::kOutput,
-                            "cannot write WAV output: " + path);
     }
     return Status::success();
 }

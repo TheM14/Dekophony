@@ -44,7 +44,7 @@ The examples assume the first audio track in `input.m4a` contains E-AC-3 JOC. Ea
 | Speaker WAV | `--speaker-layout` | One of 12 layouts from 2.0 to 9.1.6. See the [layout and channel order table](module/dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer.md). |
 | Headphone WAV | `--binaural` | Stereo at 48 kHz. Defaults to Mid distance and the Public filter bank. Without an explicit path, the CLI looks for `HRTF/binaural.personalized_headphone` next to the executable. |
 
-Without `-o`, the CLI writes to an `output/` directory next to the executable. The file task writes a JSON report to `<output>.report.json` by default. Use `--report-json PATH` to choose a different location. Paths use UTF-8.
+Without `-o`, the CLI writes to an `output/` directory next to the executable. The JOC file task writes a JSON report to `<output>.report.json` by default. Use `--report-json PATH` to choose a different location. Paths use UTF-8.
 
 ### Master beds, levels and compatibility
 
@@ -59,13 +59,16 @@ Support for a 0.1 bed varies across applications. Select 5.1 explicitly if the r
 - Speaker and headphone WAVs default to `float32`. Select `--speaker-format int24` or `--binaural-format int24` for integer output. On overload, `--clip-action` defaults to `ask`. For unattended runs choose `float32` to switch formats, `abort` to stop, or `continue` to allow clipping. The multichannel WAV channel mask is zero. Assign channels in layout order.
 - `--duration 30` processes about 30 seconds from the start, rounding up to whole frames. `--gain-db -3` adjusts the reconstructed audio level. `--dry-run` validates the configuration. See `--help` for all options.
 - `--bed PATH` supplies [decoded core PCM](module/eac3_decoder/docs/eac3-decoder.md) aligned to the input JOC stream. You still supply that stream. `--bed-layout` selects the master bed. `--keep-raw` saves 16 interleaved float32 channels before master attenuation, starting with LFE followed by objects 1 through 15.
-- For an existing 2.0, 5.1 or 7.1 mix, use the [Multichannel PCM Source](module/multichannel_pcm/README.md) with either renderer. Test builds include `dekophony_multichannel` for converting a multichannel WAV to a headphone WAV. This utility is available only when building from source.
+- The CLI renders an existing 2.0, 5.1 or 7.1 WAV through the [Multichannel PCM Source](module/multichannel_pcm/README.md) without FFmpeg. `--input-layout` specifies the input layout, inferred from the channel count by default. `--speaker-layout` selects the target speakers. WAV input defaults to headphone output and requires a Rosella model in that mode.
 
 ```sh
 ./build/dekophony input.eac3 --metadata-only --print-metadata summary --report-json inspection.json
 ./build/dekophony input.eac3 --bed core.f32le --duration 30 --speaker-layout 5.1 -o preview.wav
-./build/dekophony_multichannel mix.wav --layout 5.1 --model "listener.personalized_headphone" -o mix-headphones.wav
+./build/dekophony mix.wav --input-layout 5.1 --binaural --personalized-headphone "listener.personalized_headphone" -o mix-headphones.wav
+./build/dekophony mix.wav --input-layout 5.1 --speaker-layout 7.1.2 -o mix-speakers.wav
 ```
+
+WAV rendering runs at 48 kHz and defaults to that output rate. Use `--output-rate input` to convert back to the original rate. Run `--list-input-layouts` to list supported input layouts. Check the [channel order and WAV options](module/multichannel_pcm/docs/multichannel-pcm.md), especially the rear surrounds in 5.1. This path produces rendered WAV files only.
 
 The diagnostic metadata view is limited to one position block and up to 16 slots. Reconstruction handles multiple position blocks. See the [JOC interface](module/joc_rebuilder/docs/joc-rebuilder.md) for diagnostic limits, damaged frames and consistency checks.
 

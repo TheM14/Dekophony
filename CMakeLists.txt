@@ -101,22 +101,6 @@ target_link_libraries(dekophony_core_impl PUBLIC joc_rebuilder eac3_decoder mult
     dolby_equal_power_speaker_renderer rosella_binaural_renderer atmos_master_exporter Threads::Threads)
 target_compile_definitions(dekophony_core_impl PUBLIC EJOC_STATIC)
 
-if(DEKOPHONY_BUILD_TESTS OR DEKOPHONY_BUILD_DEVTOOLS)
-    # WAV input and resampling belong to the optional PCM tool.
-    add_library(dekophony_wav_io OBJECT
-        core/cli/multichannel/pcm_resampler.cpp
-        core/cli/multichannel/wav_pcm.cpp)
-    dekophony_component(dekophony_wav_io)
-    add_executable(dekophony_multichannel
-        core/cli/multichannel/dekophony_multichannel.cpp
-        $<TARGET_OBJECTS:dekophony_wav_io>)
-    dekophony_component(dekophony_multichannel)
-    target_link_libraries(dekophony_multichannel PRIVATE dekophony_core_impl)
-    if(WIN32)
-        target_link_libraries(dekophony_multichannel PRIVATE shell32)
-    endif()
-endif()
-
 add_library(dekophony_core SHARED
     core/api/dekophony_api.cpp
     core/api/dekophony_stream_api.cpp
@@ -151,7 +135,16 @@ foreach(target IN ITEMS dekophony_core_impl dekophony_core)
     dekophony_use_shared_object(${target} dekophony_sha256 core/foundation/sha256.cpp)
 endforeach()
 
-add_executable(dekophony core/cli/dekophony.cpp)
+# WAV input and resampling live at the CLI boundary, outside the audio components.
+add_library(dekophony_wav_io OBJECT
+    core/cli/multichannel/pcm_resampler.cpp
+    core/cli/multichannel/wav_pcm.cpp)
+dekophony_component(dekophony_wav_io)
+
+add_executable(dekophony
+    core/cli/dekophony.cpp
+    core/cli/multichannel/render_wav.cpp
+    $<TARGET_OBJECTS:dekophony_wav_io>)
 target_link_libraries(dekophony PRIVATE dekophony_core_impl joc_rebuilder
     dolby_equal_power_speaker_renderer dekophony_core)
 target_include_directories(dekophony PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
@@ -192,6 +185,8 @@ if(DEKOPHONY_BUILD_TESTS)
         module/emdf/include module/oamd/include)
     add_test(NAME core COMMAND dekophony_tests)
     add_test(NAME cli_version COMMAND dekophony --version)
+    add_test(NAME cli_wav COMMAND dekophony_tests --wav-cli "$<TARGET_FILE:dekophony>"
+        "${DEKOPHONY_TEST_ROSELLA_MODEL}")
     set_tests_properties(cli_version PROPERTIES PASS_REGULAR_EXPRESSION
         "^dekophony ${PROJECT_VERSION} [(]dekophony_core ABI [0-9]+[)]")
     if(DEKOPHONY_TEST_ROSELLA_MODEL)
