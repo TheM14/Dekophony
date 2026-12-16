@@ -1,4 +1,5 @@
 #include "wav_pcm.h"
+#include "foundation/fs_utf8.h"
 
 #include <cstring>
 #include <fstream>
@@ -74,7 +75,7 @@ Status read_wav_file(const std::string& path, WavAudio* out) {
         return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kFoundation,
                             "WAV output pointer is null");
     }
-    std::ifstream stream(path, std::ios::binary);
+    auto stream = fs_utf8::open_input(path);
     if (!stream) {
         return Status::fail(DEKOPHONY_ERR_IO, stage::kFoundation,
                             "cannot open WAV file: " + path);
@@ -102,7 +103,7 @@ Status read_wav_file(const std::string& path, WavAudio* out) {
         const std::string id = fourcc(bytes.data() + offset);
         const std::uint32_t size = read_u32(bytes.data() + offset + 4);
         const std::size_t payload = offset + 8u;
-        if (payload + size > bytes.size()) {
+        if (size > bytes.size() - payload) {
             return Status::fail(DEKOPHONY_ERR_INPUT_FORMAT, stage::kFoundation,
                                 "truncated WAV chunk: " + id);
         }
@@ -133,17 +134,19 @@ Status read_wav_file(const std::string& path, WavAudio* out) {
         return Status::fail(DEKOPHONY_ERR_INPUT_FORMAT, stage::kFoundation,
                             "unsupported WAV sample format");
     }
-    const std::uint16_t bytes_per_sample = static_cast<std::uint16_t>(bits / 8u);
-    if (bytes_per_sample == 0u) {
+    // Validate the storage width before sample_to_float reads a complete value.
+    if ((format == 1u && bits != 16u && bits != 24u && bits != 32u) ||
+        (format == 3u && bits != 32u && bits != 64u)) {
         return Status::fail(DEKOPHONY_ERR_INPUT_FORMAT, stage::kFoundation,
                             "unsupported WAV bit depth");
     }
-    if (block_align == 0u) {
-        block_align = static_cast<std::uint16_t>(channels * bytes_per_sample);
-    }
-    if (block_align < channels * bytes_per_sample) {
+    const std::uint16_t bytes_per_sample = static_cast<std::uint16_t>(bits / 8u);
+    if (block_align != channels * bytes_per_sample || data_size % block_align != 0u) {
         return Status::fail(DEKOPHONY_ERR_INPUT_FORMAT, stage::kFoundation,
                             "invalid WAV block alignment");
+    }
+    if (data_size == 0u) {
+        return Status::fail(DEKOPHONY_ERR_INPUT_FORMAT, stage::kFoundation, "empty WAV data");
     }
     const std::size_t frames = data_size / block_align;
     out->sample_rate = sample_rate;

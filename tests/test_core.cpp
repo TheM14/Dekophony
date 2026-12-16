@@ -15,6 +15,7 @@
 #include "adm_metadata.h"
 #include "adm_tracks.h"
 #include "cli/multichannel/pcm_resampler.h"
+#include "cli/multichannel/wav_pcm.h"
 #include "eac3joc_core.h"
 #include "foundation/bit_reader.h"
 #include "foundation/fs_utf8.h"
@@ -964,6 +965,30 @@ void test_pcm_resampler() {
         CHECK(output.size() == expected * 2);
         CHECK(std::fabs(output[output.size() / 2] - 0.5f) < 1.0e-3f);
     }
+}
+
+void test_wav_input() {
+    const std::string path = "dekophony_输入_テスト.wav";
+    dekophony::io::WavWriter writer;
+    const std::vector<float> samples{0.25f, -0.5f};
+    CHECK(writer.open(path, 2, 48000, dekophony::io::SampleFormat::Float32, 1).ok());
+    CHECK(writer.write(samples.data(), 1).ok());
+    CHECK(writer.finalize().ok());
+    dekophony::io::WavAudio wav;
+    CHECK(dekophony::io::read_wav_file(path, &wav).ok());
+    CHECK(wav.channels == 2 && wav.sample_rate == 48000 && wav.samples == samples);
+
+    // A two-channel IEEE float WAV must not decode 16-bit words as doubles.
+    std::FILE* file = dekophony::fs_utf8::fopen(path, "r+b");
+    CHECK(file != nullptr);
+    if (file) {
+        std::fseek(file, 32, SEEK_SET);
+        const unsigned char invalid_format[] = {4, 0, 16, 0};
+        CHECK(std::fwrite(invalid_format, 1, sizeof(invalid_format), file) == sizeof(invalid_format));
+        std::fclose(file);
+        CHECK(dekophony::io::read_wav_file(path, &wav).code() == DEKOPHONY_ERR_INPUT_FORMAT);
+    }
+    CHECK(dekophony::fs_utf8::remove(path) == 0);
 }
 
 void test_int24_packing() {
@@ -2981,6 +3006,7 @@ int main(int argc, char** argv) {
     test_dbmd_and_axml_trim();
     test_adm_object_metadata();
     test_pcm_resampler();
+    test_wav_input();
     test_int24_packing();
     test_utf8_paths();
     test_process_runner();

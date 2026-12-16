@@ -103,12 +103,13 @@ target_compile_definitions(dekophony_core_impl PUBLIC EJOC_STATIC)
 
 if(DEKOPHONY_BUILD_TESTS OR DEKOPHONY_BUILD_DEVTOOLS)
     # WAV input and resampling belong to the optional PCM tool.
-    add_library(dekophony_pcm_resampler OBJECT core/cli/multichannel/pcm_resampler.cpp)
-    dekophony_component(dekophony_pcm_resampler)
+    add_library(dekophony_wav_io OBJECT
+        core/cli/multichannel/pcm_resampler.cpp
+        core/cli/multichannel/wav_pcm.cpp)
+    dekophony_component(dekophony_wav_io)
     add_executable(dekophony_multichannel
         core/cli/multichannel/dekophony_multichannel.cpp
-        core/cli/multichannel/wav_pcm.cpp
-        $<TARGET_OBJECTS:dekophony_pcm_resampler>)
+        $<TARGET_OBJECTS:dekophony_wav_io>)
     dekophony_component(dekophony_multichannel)
     target_link_libraries(dekophony_multichannel PRIVATE dekophony_core_impl)
     if(WIN32)
@@ -176,7 +177,7 @@ if(DEKOPHONY_BUILD_TESTS)
         tests/support/io/npy.cpp
         tests/support/io/npy_writer.cpp
         tests/support/io/zip_reader.cpp
-        $<TARGET_OBJECTS:dekophony_pcm_resampler>)
+        $<TARGET_OBJECTS:dekophony_wav_io>)
     # The stream tests reach the core the shared library exports, so the static
     # library alone is not enough to link them.
     # Resolve the low-level C kernels from the static archives before the DLL import library.
