@@ -31,7 +31,7 @@
 #include "support/io/hdf5.h"
 #include "support/io/npy_writer.h"
 #include "support/io/npy.h"
-#include "eac3_decoder/process.h"
+#include "ffmpeg/process.h"
 #include "task/wav_writer.h"
 #include "support/io/zip_reader.h"
 #include "oamd_parser.h"

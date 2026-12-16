@@ -139,7 +139,7 @@ PLIIx（同侧和对侧）或 Standard（Lo/Ro，仅同侧）下混。校准参�
 
 ## 库集成
 
-C++20 可单独构建 [E-AC-3 Decoder](src/eac3_decoder/README.md) 和 [JOC Rebuilder](src/joc_rebuilder/README.md)。前者目前封装 FFmpeg 命令行，后者通过内存接收基础 PCM，输出[对象音频帧](docs/object-audio.md)。[重建数学](docs/joc-rebuilder-math.md)给出帧和子带定义、逐项公式、频带分配表和从输入到输出的算例。
+C++20 可单独构建 [E-AC-3 Decoder](module/eac3_decoder/README.md) 和 [JOC Rebuilder](src/joc_rebuilder/README.md)。前者目前封装 FFmpeg 命令行，后者通过内存接收基础 PCM，输出[对象音频帧](docs/object-audio.md)。[重建数学](docs/joc-rebuilder-math.md)给出帧和子带定义、逐项公式、频带分配表和从输入到输出的算例。
 
 独立的 [Rosella Binaural Renderer](src/rosella_binaural_renderer/README.md) 通过[双耳渲染接口](docs/rosella-binaural.md)接收对象帧，输出左右耳交错 PCM。详见[双耳数学模型](docs/rosella-binaural-math.md)。
 

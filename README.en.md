@@ -165,7 +165,7 @@ for successive blocks. Both export the same 15 full-range object slots.
 
 ## Library integration
 
-The [E-AC-3 Decoder](src/eac3_decoder/README.md) and [JOC Rebuilder](src/joc_rebuilder/README.md) can be built independently with C++20. The current decoder wraps the FFmpeg command line. The rebuilder accepts in-memory PCM and returns [object audio frames](docs/object-audio.md). The [reconstruction guide](docs/joc-rebuilder-math.md) explains the math in Chinese.
+The [E-AC-3 Decoder](module/eac3_decoder/README.md) and [JOC Rebuilder](src/joc_rebuilder/README.md) can be built independently with C++20. The current decoder wraps the FFmpeg command line. The rebuilder accepts in-memory PCM and returns [object audio frames](docs/object-audio.md). The [reconstruction guide](docs/joc-rebuilder-math.md) explains the math in Chinese.
 
 The standalone [Rosella Binaural Renderer](src/rosella_binaural_renderer/README.md) accepts the same object frames and returns interleaved stereo. See the [interface](docs/rosella-binaural.md) and [mathematics](docs/rosella-binaural-math.md) in Chinese.
 

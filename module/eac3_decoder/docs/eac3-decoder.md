@@ -1,12 +1,12 @@
 # E-AC-3 解码接口
 
-[模块入口](../src/eac3_decoder/README.md) · [公共声明](../include/joc/eac3_decoder.h) · [PCM 类型](../include/joc/core_pcm.h) · [重建接口](joc-rebuilder.md)
+[模块入口](../README.md) · [公共声明](../include/joc/eac3_decoder.h) · [PCM 类型](../../../include/joc/core_pcm.h) · [重建接口](../../../docs/joc-rebuilder.md)
 
 ## 数据从哪里来
 
-文件前端取得一条从开头开始的 E-AC-3 基本流。该流有两个用途。Decoder 负责还原作为载体的声音，Rebuilder 从同一条流中读取 JOC 和对象元数据。二者按同一音频帧号会合。输入含独立和依赖子流时，一个音频帧可以有多个同步帧，两个同步帧也可能只对应 1536 个采样。分组规则见[重建接口](joc-rebuilder.md)。
+文件前端取得一条从开头开始的 E-AC-3 基本流。该流有两个用途。Decoder 负责还原作为载体的声音，Rebuilder 从同一条流中读取 JOC 和对象元数据。二者按同一音频帧号会合。输入含独立和依赖子流时，一个音频帧可以有多个同步帧，两个同步帧也可能只对应 1536 个采样。分组规则见[重建接口](../../../docs/joc-rebuilder.md)。
 
-Decoder 内部的[同步帧读取器](../src/eac3_decoder/eac3_reader.cpp)从连续字节中切出 AC-3 和 E-AC-3 同步帧，解析帧长、子流标识和声道配置。读取器从 0 开始编号。在当前组内再次遇到相同的 `(codec, strmtyp, substreamid)` 时，新同步帧开始下一组，音频帧号加一。[文件读取](../src/eac3_decoder/file_input.h)、Trim 探测、元数据报告与 Rebuilder 共用这个帧号。读取器只跨输入块保存子流标识，调用方必须在下次追加字节前消费当前同步帧的借用数据。两者均可在 PCM 解码后端启动前完成这些工作。替换后端时只需遵循下述 PCM 契约，无需实现读取器的内部接口。
+Decoder 内部的[同步帧读取器](../src/eac3_reader.cpp)从连续字节中切出 AC-3 和 E-AC-3 同步帧，解析帧长、子流标识和声道配置。读取器从 0 开始编号。在当前组内再次遇到相同的 `(codec, strmtyp, substreamid)` 时，新同步帧开始下一组，音频帧号加一。[文件读取](../src/file_input.h)、Trim 探测、元数据报告与 Rebuilder 共用这个帧号。读取器只跨输入块保存子流标识，调用方必须在下次追加字节前消费当前同步帧的借用数据。两者均可在 PCM 解码后端启动前完成这些工作。替换后端时只需遵循下述 PCM 契约，无需实现读取器的内部接口。
 
 当前公开接口是 C++20 源码接口，供同一工具链下编译链接。头文件不需要媒体库头文件。原有 `joc_task_execute`、`joc_stream_push` 等 C ABI 继续可用。
 
@@ -51,7 +51,7 @@ L、R、C 是前左、前右和中置，Ls/Rs 是侧环绕，Lrs/Rrs 是后环�
 
 ## 当前占位实现
 
-项目尚未自主实现 E-AC-3 解码。`src/eac3_decoder/file_input.cpp` 在内部调用外部进程，保留现有参数。主 CLI 的 `--ffmpeg PATH` 优先于 `FFMPEG` 环境变量，最后查找 PATH 中的 `ffmpeg`。启动时按独立参数传递路径。以下两行用大写单词代表实际路径或数值，方括号表示可选部分。
+项目尚未自主实现 E-AC-3 解码。`module/eac3_decoder/src/file_input.cpp` 在内部调用外部进程，保留现有参数。主 CLI 的 `--ffmpeg PATH` 优先于 `FFMPEG` 环境变量，最后查找 PATH 中的 `ffmpeg`。启动时按独立参数传递路径。以下两行用大写单词代表实际路径或数值，方括号表示可选部分。
 
 ```text
 ffmpeg -hide_banner -loglevel error -y -i INPUT -map 0:a:0 -vn -c:a copy -f eac3 STREAM
@@ -68,6 +68,6 @@ ffmpeg -hide_banner -loglevel error [-target_level LEVEL] -drc_scale SCALE -y -i
 
 每次操作检查 `joc::Status::ok()`。错误包含 `code()`、`stage()`、`message()`。参数有误返回 `JOC_ERR_INVALID_ARGUMENT`，未打开读取返回 `JOC_ERR_STATE`，缺少执行文件为 `JOC_ERR_LIBRARY_MISSING`，输入不存在为 `JOC_ERR_INPUT_NOT_FOUND`，长度错误、短读或解码失败通常为 `JOC_ERR_INPUT_FORMAT`。失败不产生有效输出。关闭或重新打开后再读。文件任务还会在预期帧数之前收到 EOF 时失败。
 
-自编实现继承 `Decoder`，实现 `open/read/close`，按需实现 `check`。在 [CLI](../src/cli/joc_cli.cpp) 创建后端的位置改为自己的工厂，把实例引用传给 `task::validate` 和 `task::run`，并在构建时链接实现。文件任务负责准备输入、根据布局打开后端并逐帧调用。`--backend` 保持原有 DSP 含义。兼容 C API 在 [joc_task_api.cpp](../src/api/joc_task_api.cpp) 自行选择原有默认实现。若希望这个入口也切换，只需改其工厂。容器提取可继续独立使用。重建、渲染和 ADM 不参与选择。
+自编实现继承 `Decoder`，实现 `open/read/close`，按需实现 `check`。在 [CLI](../../../src/cli/joc_cli.cpp) 创建后端的位置改为自己的工厂，把实例引用传给 `task::validate` 和 `task::run`，并在构建时链接实现。文件任务负责准备输入、根据布局打开后端并逐帧调用。`--backend` 保持原有 DSP 含义。兼容 C API 在 [joc_task_api.cpp](../../../src/api/joc_task_api.cpp) 自行选择原有默认实现。若希望这个入口也切换，只需改其工厂。容器提取可继续独立使用。重建、渲染和 ADM 不参与选择。
 
-[集成测试](../tests/test_core.cpp)中的 `test_injected_pcm_decoder` 给出可运行的最小后端。它只接受一帧 5.1 的请求，在内存中产生一个 LFE 脉冲并交给文件任务。测试显式指定不存在的 FFmpeg，不给 `--bed` 文件，核对输出中唯一非零样本的平面、采样号和幅度。
+[集成测试](../../../tests/test_core.cpp)中的 `test_injected_pcm_decoder` 给出可运行的最小后端。它只接受一帧 5.1 的请求，在内存中产生一个 LFE 脉冲并交给文件任务。测试显式指定不存在的 FFmpeg，不给 `--bed` 文件，核对输出中唯一非零样本的平面、采样号和幅度。

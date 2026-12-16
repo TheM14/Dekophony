@@ -17,7 +17,7 @@ endfunction()
 # Compile shared implementation files once and embed them in each standalone archive.
 function(joc_use_shared_object target name source)
     if(NOT TARGET ${name})
-        add_library(${name} OBJECT "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../src/${source}")
+        add_library(${name} OBJECT "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../${source}")
         joc_component(${name})
     endif()
     target_sources(${target} PRIVATE $<TARGET_OBJECTS:${name}>)
@@ -25,11 +25,11 @@ endfunction()
 
 # The rebuilder needs syncframes even when its PCM comes from another backend.
 function(joc_use_eac3_reader target)
-    joc_use_shared_object(${target} joc_eac3_reader eac3_decoder/eac3_reader.cpp)
+    joc_use_shared_object(${target} joc_eac3_reader module/eac3_decoder/src/eac3_reader.cpp)
 endfunction()
 
 function(joc_use_utf8_paths target)
-    joc_use_shared_object(${target} joc_fs_utf8 foundation/fs_utf8.cpp)
+    joc_use_shared_object(${target} joc_fs_utf8 src/foundation/fs_utf8.cpp)
     if(WIN32)
         target_link_libraries(${target} PRIVATE shell32)
     endif()

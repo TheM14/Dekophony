@@ -7,15 +7,15 @@ endif()
 include(../../cmake/JocNative.cmake)
 
 add_library(eac3_decoder STATIC
-    file_input.cpp
-    process.cpp
+    src/file_input.cpp
+    src/ffmpeg/process.cpp
 )
-joc_component(eac3_decoder)
+joc_module(eac3_decoder)
 joc_use_eac3_reader(eac3_decoder)
 joc_use_utf8_paths(eac3_decoder)
 
 if(JOC_BUILD_TESTS)
-    add_executable(eac3_decoder_tests ../../tests/test_decoder.cpp)
+    add_executable(eac3_decoder_tests tests/test_decoder.cpp)
     joc_native_settings(eac3_decoder_tests)
     target_link_libraries(eac3_decoder_tests PRIVATE eac3_decoder)
     add_test(NAME decoder_pcm COMMAND eac3_decoder_tests)

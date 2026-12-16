@@ -17,7 +17,7 @@
 
 #include "foundation/fs_utf8.h"
 #include "joc_core.h"
-#include "eac3_decoder/file_input.h"
+#include "file_input.h"
 #include "task/task.h"
 #include "joc/atmos_master_exporter.h"
 

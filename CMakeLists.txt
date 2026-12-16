@@ -76,7 +76,7 @@ if(JOC_BUILD_TESTS)
     enable_testing()
 endif()
 set(JOC_BUILD_SHARED_KERNEL ON)
-add_subdirectory(src/eac3_decoder)
+add_subdirectory(module/eac3_decoder)
 add_subdirectory(module/emdf)
 add_subdirectory(module/oamd)
 add_subdirectory(src/joc_rebuilder)
@@ -142,14 +142,15 @@ set_target_properties(joc_core PROPERTIES
 
 # File reports use these utilities independently of the chosen renderer.
 foreach(target IN ITEMS joc_core_impl joc_core)
+    target_include_directories(${target} PRIVATE module/eac3_decoder/src)
     joc_use_utf8_paths(${target})
-    joc_use_shared_object(${target} joc_mini_json foundation/mini_json.cpp)
-    joc_use_shared_object(${target} joc_sha256 foundation/sha256.cpp)
+    joc_use_shared_object(${target} joc_mini_json src/foundation/mini_json.cpp)
+    joc_use_shared_object(${target} joc_sha256 src/foundation/sha256.cpp)
 endforeach()
 
 add_executable(joc_cli src/cli/joc_cli.cpp)
 target_link_libraries(joc_cli PRIVATE joc_core_impl joc_rebuilder speaker_renderer joc_core)
-target_include_directories(joc_cli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_include_directories(joc_cli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" module/eac3_decoder/src)
 
 # The install tree keeps the CLI in bin/ with the shared library next to it in
 # lib/, while the packaged archive puts the CLI at its root with the same lib/
@@ -178,6 +179,7 @@ if(JOC_BUILD_TESTS)
     # Resolve the low-level C kernels from the static archives before the DLL import library.
     target_link_libraries(joc_tests PRIVATE joc_core_impl joc_rebuilder speaker_renderer joc_core)
     target_include_directories(joc_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        module/eac3_decoder/src
         module/emdf/include module/oamd/include)
     add_test(NAME core COMMAND joc_tests)
     # The public headers must stay valid C and C++: these targets exist to prove it.

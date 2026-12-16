@@ -39,7 +39,7 @@ $$
 
 ### AC-3 / E-AC-3 传输层与通道码表
 
-`src/eac3_decoder/eac3_reader.cpp` 的 AC-3 同步帧长度表由 A/52 的
+`module/eac3_decoder/src/eac3_reader.cpp` 的 AC-3 同步帧长度表由 A/52 的
 `fscod`/`frmsizecod` 比特率表换算得到（48/44.1/32 kHz 三列），E-AC-3 帧长用标准
 `frmsiz` 字段；`src/joc_rebuilder/bitstream/joc_parser.cpp` 的 16 bit `chanmap` 位表与 A/52
 `acmod` 通道序来自 **ATSC A/52 Annex E**（等同 ETSI TS 102 366 Annex E）的

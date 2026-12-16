@@ -2,7 +2,7 @@
 
 把基础多声道 PCM 和同一时间段的原始同步帧组合成[对象音频帧](../../docs/object-audio.md)。从同步帧中提取 ID14 矩阵和 [ID11 空间元数据](../../module/oamd/README.md)，输出 48 kHz 平面 float32、一路 LFE 和 15 个对象槽。每帧 1536 个采样，未声明或不活动的槽仍占位。
 
-`joc_rebuilder` 静态库包含 E-AC-3 Decoder 的[同步帧读取器](../eac3_decoder/eac3_reader.h)和独立的 [EMDF](../../module/emdf/README.md)、[OAMD](../../module/oamd/README.md) 解析器。[码流解析代码](bitstream/)负责 JOC 容器选择、ID14 矩阵与 Huffman 表、声道布局和跨层检查。调用方可以直接提供 PCM，无需链接解码后端、渲染器或导出器，也无需安装 FFmpeg 或 HRTF 资源。
+`joc_rebuilder` 静态库包含 E-AC-3 Decoder 的[同步帧读取器](../../module/eac3_decoder/src/eac3_reader.h)和独立的 [EMDF](../../module/emdf/README.md)、[OAMD](../../module/oamd/README.md) 解析器。[码流解析代码](bitstream/)负责 JOC 容器选择、ID14 矩阵与 Huffman 表、声道布局和跨层检查。调用方可以直接提供 PCM，无需链接解码后端、渲染器或导出器，也无需安装 FFmpeg 或 HRTF 资源。
 
 需要 CMake 3.20+、支持 `std::barrier` 的 C++20 编译器和线程库。从根目录运行
 
@@ -29,4 +29,4 @@ bool rebuild_one(std::span<const std::uint8_t> bytes,
 
 - [对象重建数学](../../docs/joc-rebuilder-math.md)从码流时间基准出发，按信号流程推导增益、QMF 分析、相移、参数带分配、矩阵插值与合成。第 9.3 节用两帧输入核对对象和 LFE 输出。
 - [接口与连续调用](../../docs/joc-rebuilder.md)说明如何分块喂入、对齐帧和处理错误。文件前端通过[只读元数据接口](metadata.h)获取诊断摘要、节目 Trim 和 Bed 描述，无需先解码 PCM。
-- [独立测试](../../tests/test_rebuilder.cpp)自行构造输入。自编上游只需提供[相同格式的 PCM](../../docs/eac3-decoder.md) 和对应码流。自编重建器可直接产生 `ObjectAudioFrame`，在组装层替换本组件。
+- [独立测试](../../tests/test_rebuilder.cpp)自行构造输入。自编上游只需提供[相同格式的 PCM](../../module/eac3_decoder/docs/eac3-decoder.md) 和对应码流。自编重建器可直接产生 `ObjectAudioFrame`，在组装层替换本组件。

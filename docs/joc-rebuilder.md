@@ -1,6 +1,6 @@
 # JOC Rebuilder 接口
 
-[模块入口](../src/joc_rebuilder/README.md) · [公共头文件](../include/joc/rebuilder.h) · [重建数学](joc-rebuilder-math.md) · [对象帧](object-audio.md) · [基础 PCM](eac3-decoder.md)
+[模块入口](../src/joc_rebuilder/README.md) · [公共头文件](../include/joc/rebuilder.h) · [重建数学](joc-rebuilder-math.md) · [对象帧](object-audio.md) · [基础 PCM](../module/eac3_decoder/docs/eac3-decoder.md)
 
 ## 输入和输出
 

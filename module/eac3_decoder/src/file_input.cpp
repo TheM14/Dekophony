@@ -1,4 +1,4 @@
-#include "eac3_decoder/file_input.h"
+#include "file_input.h"
 
 #include <algorithm>
 #include <bit>
@@ -12,7 +12,7 @@
 
 #include "foundation/fs_utf8.h"
 #include "foundation/stages.h"
-#include "process.h"
+#include "ffmpeg/process.h"
 
 namespace joc::decoder {
 namespace {

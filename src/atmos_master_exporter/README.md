@@ -68,7 +68,7 @@ joc::Status save_master(const std::string& path, joc::atmos::Format format,
 
 ## 与完整项目配合
 
-完整项目的 `joc_cli` 负责选择上游解码和重建流程。文件任务与独立调用方使用相同的导出接口。下列命令需要在完整项目中构建 `joc_cli`，处理压缩音频默认使用 [FFmpeg 后端](../eac3_decoder/README.md)。
+完整项目的 `joc_cli` 负责选择上游解码和重建流程。文件任务与独立调用方使用相同的导出接口。下列命令需要在完整项目中构建 `joc_cli`，处理压缩音频默认使用 [FFmpeg 后端](../../module/eac3_decoder/README.md)。
 
 ```sh
 joc_cli input.ec3 -o out/mix.wav

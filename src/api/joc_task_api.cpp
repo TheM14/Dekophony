@@ -8,7 +8,7 @@
 #include "foundation/status.h"
 #include "joc_core.h"
 #include "task/task.h"
-#include "eac3_decoder/file_input.h"
+#include "file_input.h"
 
 // task and whichever frontend wants to stop it (plan 29.1/29.2).
 struct joc_cancel_token {

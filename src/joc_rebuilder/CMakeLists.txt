@@ -23,6 +23,7 @@ add_library(joc_rebuilder_objects OBJECT
     bitstream/joc_parser.cpp
 )
 joc_component(joc_rebuilder_objects)
+target_include_directories(joc_rebuilder_objects PRIVATE ../../module/eac3_decoder/src)
 target_link_libraries(joc_rebuilder_objects PRIVATE emdf_parser oamd_parser)
 target_compile_definitions(joc_rebuilder_objects PRIVATE EJOC_STATIC)
 
