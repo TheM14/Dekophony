@@ -58,17 +58,18 @@ jobs:
       - name: Package
         shell: bash
         run: |
-          mkdir -p package/lib package/include
+          mkdir -p package/lib
           cp -r stage/bin/. package/
           cp -r stage/lib/. package/lib/
-          cp -r stage/include/. package/include/
+          test ! -e package/include
 
-      # A separate C project consumes only the staged headers and libraries.
+      # Build the external consumer with installed headers and the exact libraries we ship.
       - name: Verify packaged CLI and six independent modules
         shell: bash
         run: |
           cmake -S tests/package -B package-test -DCMAKE_BUILD_TYPE=Release \
-            "-DPACKAGE_DIR:PATH=$GITHUB_WORKSPACE/package"
+            "-DPACKAGE_DIR:PATH=$GITHUB_WORKSPACE/package" \
+            "-DPACKAGE_INCLUDE_DIR:PATH=$GITHUB_WORKSPACE/stage/include"
           cmake --build package-test --config Release --parallel
           ctest --test-dir package-test --output-on-failure -C Release
 
@@ -112,7 +113,7 @@ jobs:
               exit 1
             fi
 
-            test -s "$dir/include/dekophony_object_audio.h"
+            test ! -e "$dir/include"
             test -d "$dir/lib"
             if [ "$platform" = "windows" ]; then
               test -s "$dir/dekophony.exe"

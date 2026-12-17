@@ -21,7 +21,7 @@ Windows 下可直接运行 `.\build\dekophony.exe`。使用 Visual Studio 等多
 
 发布包分别为 `dekophony_windows.zip`、`dekophony_linux.zip` 和 `dekophony_macos.zip`。解压后在包的根目录运行版本检查，Windows 下使用 `.\dekophony.exe --version`，Linux 和 macOS 使用 `./dekophony --version`。下文以本地构建路径为例。
 
-CLI 经 `dekophony_core` 调用[六个独立组件](module/README.md#共享库)。运行 CLI 时请整套部署同一构建的七个共享库。Windows 的 DLL 与 `dekophony.exe` 放在一起，Linux 和 macOS 的共享库位于 `lib/`。应用也可直接链接所需组件，发布包的 `include/` 提供配套 C 头文件。
+CLI 经 `dekophony_core` 调用[六个独立组件](module/README.md#共享库)。运行 CLI 时请整套部署同一构建的七个共享库。Windows 的 DLL 与 `dekophony.exe` 放在一起，Linux 和 macOS 的共享库位于 `lib/`。Windows 的 `lib/` 提供导入库。开发应用时，可从同一版本的源码安装[配套 C 头文件](docs/integration.md#直接调用组件)。
 
 - **解码 E-AC-3** 需要 FFmpeg。当前 [E-AC-3 Decoder](module/eac3_decoder/README.md) 封装 FFmpeg 命令行，项目尚未自主实现基础 E-AC-3 解码算法。CLI 依次使用 `--ffmpeg PATH`、环境变量 `FFMPEG` 和 `PATH` 中的 `ffmpeg`。容器输入会提取第一条音轨。
 - **双耳渲染** 需要自备 `.personalized_headphone` 文件。Rosella 从中读取听者的方向响应、距离参数和房间模型。其他输出无需此文件。

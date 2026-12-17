@@ -35,14 +35,16 @@ endif()
 
 ### 直接调用组件
 
-发布包中的 `include/` 提供[各个组件的 C 头文件](../module/README.md#共享库)。加入包含路径时保留子目录。Windows 下链接 `lib/` 中相应的 `.lib` 并在程序旁放置同名 DLL。Linux 和 macOS 的库名分别形如 `libdekophony_joc.so` 和 `libdekophony_joc.dylib`，宿主需能在运行时找到它们。直接调用单个组件只需部署所选的库及其资源。各组件按自己的 `*_abi_version()` 核对头文件版本，当前均为 1。跨库调用传 C 记录和不透明句柄，释放句柄时调用创建方提供的销毁函数。
+发布包仅含 CLI 和库。使用与发布标签对应的源码执行 `cmake --install`，即可从安装目录的 `include/` 取得[各组件的 C 头文件](../module/README.md#共享库)。加入包含路径时保留子目录。Windows 下链接 `lib/` 中相应的 `.lib` 并在程序旁放置同名 DLL。Linux 和 macOS 的库名分别形如 `libdekophony_joc.so` 和 `libdekophony_joc.dylib`，宿主需能在运行时找到它们。直接调用单个组件只需部署所选的库及其资源。各组件按自己的 `*_abi_version()` 核对头文件版本，当前均为 1。跨库调用传 C 记录和不透明句柄，释放句柄时调用创建方提供的销毁函数。
 
 以已有基础 PCM 的宿主为例，先把相应的同步帧字节送入 `dekophony_joc_push_metadata`，重建器就绪后用 `dekophony_joc_rebuild` 生成一帧。将 `dekophony_joc_output_frame` 的返回值直接交给 `dekophony_equal_power_render` 即可得到扬声器输出。若上游使用 `dekophony_eac3_read`，返回的[基础 PCM 帧](../include/dekophony_core_pcm.h)可以直接作为重建输入。对象帧和基础 PCM 帧的内存寿命分别由两个生产者管理。
 
-[可编译的 C 示例](../tests/test_module_chain.c)检查六个组件的 ABI，并验证两个在途帧互不覆盖。其[外部 CMake 工程](../tests/package/CMakeLists.txt)只使用解压包中的头文件和库。假设发布包已解压到仓库下的 `package/`，从仓库根目录执行以下命令即可复核。
+[可编译的 C 示例](../tests/test_module_chain.c)检查六个组件的 ABI，并验证两个在途帧互不覆盖。其[外部 CMake 工程](../tests/package/CMakeLists.txt)使用安装后的头文件和解压包中的库。假设已按[构建说明](../README.md#构建与运行)编译相同版本，并将发布包解压到仓库下的 `package/`，从仓库根目录执行以下命令即可复核。
 
 ```sh
-cmake -S tests/package -B build/package-test "-DPACKAGE_DIR:PATH=$PWD/package" -DCMAKE_BUILD_TYPE=Release
+cmake --install build --config Release --prefix stage
+cmake -S tests/package -B build/package-test -DCMAKE_BUILD_TYPE=Release \
+  "-DPACKAGE_DIR:PATH=$PWD/package" "-DPACKAGE_INCLUDE_DIR:PATH=$PWD/stage/include"
 cmake --build build/package-test --config Release
 ctest --test-dir build/package-test -C Release --output-on-failure
 ```
@@ -53,7 +55,7 @@ ctest --test-dir build/package-test -C Release --output-on-failure
 
 [主 CLI](../core/cli/dekophony.cpp) 与应用使用同一套文件任务和流式 C 接口。EXE 负责命令行、路径、WAV 读取、采样率转换及报告落盘。解码、对象重建、两种渲染、母版导出和 WAV 写入在共享库中完成。推入和拉取用的缓冲区由宿主提供，对象音源回调中的帧归音源所有，流句柄用 `dekophony_stream_destroy` 释放。C++ 容器和渲染实例始终由创建它们的一侧管理。
 
-请将 CLI 与同一构建的共享库配套部署。新版 CLI 需要完整报告回调以及用于 DAMF 路径检查、PCM 布局查询、WAV 写入的三个内部辅助入口。`dekophony_frontend_*` 仅供配套 CLI 使用。宿主应用请使用 `include/` 中的公共头文件。原有 ABI 8 宿主可继续使用已有函数和结构。
+请将 CLI 与同一构建的共享库配套部署。新版 CLI 需要完整报告回调以及用于 DAMF 路径检查、PCM 布局查询、WAV 写入的三个内部辅助入口。`dekophony_frontend_*` 仅供配套 CLI 使用。宿主应用请使用安装目录 `include/` 中的公共头文件。原有 ABI 8 宿主可继续使用已有函数和结构。
 
 **迁移现有宿主**　从高层 ABI 7 升级时，更新包含路径、类型名、常量与动态符号名，重新编译并链接 `dekophony_core`。文件任务和流接口使用 `dekophony_` 前缀，宏、枚举值和错误名称使用 `DEKOPHONY_` 前缀。错误编号和结构布局保持原值。动态加载库时还要更新文件名与符号查询字符串。低层 `ejoc_*` 函数名不变。
 

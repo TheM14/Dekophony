@@ -21,7 +21,7 @@ On Windows, the explicit executable path is `.\build\dekophony.exe`. With a mult
 
 Release archives are named `dekophony_windows.zip`, `dekophony_linux.zip` and `dekophony_macos.zip`. Extract the archive and run `.\dekophony.exe --version` on Windows or `./dekophony --version` on Linux and macOS from the package root. The examples below use local build paths.
 
-The CLI uses `dekophony_core` and [six component libraries](module/README.md#共享库). Deploy all seven libraries from the same build. Keep the Windows DLLs beside `dekophony.exe` and the Linux or macOS shared libraries in `lib/`. Applications can also link only the components they need. The archive includes the matching C headers in `include/`.
+The CLI uses `dekophony_core` and [six component libraries](module/README.md#共享库). Deploy all seven libraries from the same build. Keep the Windows DLLs beside `dekophony.exe` and the Linux or macOS shared libraries in `lib/`. On Windows, `lib/` contains the import libraries. To link components from your own application, install the C headers from the same source release.
 
 - **E-AC-3 decoding** requires FFmpeg. The [E-AC-3 Decoder](module/eac3_decoder/README.md) wraps the FFmpeg command line. An in-house core decoder has yet to be implemented. The CLI checks `--ffmpeg PATH`, then the `FFMPEG` environment variable, then `ffmpeg` on `PATH`. Container input uses the first audio track.
 - **Binaural rendering** requires a `.personalized_headphone` file. Rosella reads direction-dependent responses, distance parameters and the room model from this file. Other output modes work without it.
