@@ -150,6 +150,7 @@ endif()
 
 add_executable(dekophony
     core/cli/dekophony.cpp
+    core/cli/help.cpp
     core/cli/multichannel/render_wav.cpp)
 target_link_libraries(dekophony PRIVATE dekophony_cli_support dekophony_core)
 target_include_directories(dekophony PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
@@ -193,6 +194,8 @@ if(DEKOPHONY_BUILD_TESTS)
         module/emdf/include module/oamd/include)
     add_test(NAME core COMMAND dekophony_tests)
     add_test(NAME cli_version COMMAND dekophony --version)
+    add_test(NAME cli_help COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:dekophony>"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_help.cmake")
     add_test(NAME cli_wav COMMAND dekophony_tests --wav-cli "$<TARGET_FILE:dekophony>"
         "${DEKOPHONY_TEST_ROSELLA_MODEL}")
     set_tests_properties(cli_version PROPERTIES PASS_REGULAR_EXPRESSION

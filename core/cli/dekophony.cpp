@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "foundation/fs_utf8.h"
+#include "options.h"
 #include "platform.h"
 #include "multichannel/render_wav.h"
 #include "dekophony_core.h"
@@ -28,143 +29,9 @@ namespace fs_utf8 = dekophony::fs_utf8;
 constexpr double kRate = 48000.0;
 constexpr int kFrameSamples = 1536;
 
-struct Options {
-    std::string input;
-    bool wav = false;
-    bool list_input_layouts = false;
-    std::string input_layout = "auto";
-    std::uint32_t output_rate = 48000;
-    std::string output;
-    std::string speaker_output;
-    std::string binaural_output;
-    std::string speaker_layout;
-    bool binaural = false;
-    bool damf = false;
-    std::string bed_layout;
-    std::string speaker_format = "float32";
-    std::string binaural_format = "float32";
-    std::string clip_action = "ask";
-    int speaker_metadata_offset = 1473;
-    std::string binaural_mode = "mid";
-    std::string personalized_headphone;
-    bool personalized_headphone_used = false;
-    int rosella_filterbank = 1;
-    bool rosella_filterbank_set = false;
-    double binaural_tail_seconds = 5.0;
-    double binaural_tail_threshold = 1.0e-8;
-    int binaural_chunk_frames = 64;
-    double gain_db = 0.0;
-    double duration = 0.0;
-    bool duration_set = false;
-    int object_delay_samples = 1473;
-    std::string trajectory_mode = "compact";
-    std::string ffmpeg;
-    double eac3_drc_scale = 0.0;
-    int eac3_target_level = 0;
-    std::string backend = "auto";
-    std::string native_library;
-    int native_threads = 0;
-    bool native_threads_set = false;
-    std::string metadata_dir;
-    std::string metadata_cache;
-    std::string metadata_backend = "auto";
-    std::string print_metadata = "none";
-    std::string metadata_json;
-    bool metadata_only = false;
-    bool keep_raw = false;
-    bool skip_sha256 = false;
-    int progress_every = 1000;
-    // File handling and diagnostics.
-    std::string bed;
-    std::string work_dir;
-    std::string report_json;
-    bool report_json_set = false;
-    bool dry_run = false;
-    bool quiet = false;
-    bool help = false;
-    bool version = false;
-};
-
-const char* kLayoutChoices =
-    "2.0 3.1 4.0 5.1 7.1 5.1.2 5.1.4 7.1.2 7.1.4 9.1.4 9.1.6 6.0";
-
-void print_usage() {
-    std::printf(
-        "usage: dekophony [options] input\n"
-        "  -h, --help            显示本帮助\n"
-        "  --version             显示版本并退出\n"
-        "\n"
-        DEKOPHONY_PRODUCT_NAME "：E-AC-3 JOC → ADM BWF、DAMF、扬声器 WAV 或双耳 WAV\n"
-        "\n"
-        "位置参数:\n"
-        "  input                 输入 .m4a/.eac3/.ec3 或普通多声道 .wav\n"
-        "\n"
-        "多声道 WAV（默认双耳，也可指定 --speaker-layout）:\n"
-        "  --input-layout L      输入 auto|2.0|5.1|7.1，默认按声道数推断\n"
-        "  --list-input-layouts  列出输入布局并退出\n"
-        "  --output-rate R       输出采样率，默认 48000，input 保持输入采样率，也可指定 Hz\n"
-        "                        内部渲染为 48 kHz，WAV 的两项元数据偏移默认为 0\n"
-        "\n"
-        "模式（JOC 默认输出 ADM BWF）:\n"
-        "  --damf                导出 .atmos、.atmos.audio 和 .atmos.metadata\n"
-        "  --bed-layout L        导出 Bed 可选 5.1、7.1、7.1.2，DAMF 还支持 0.1\n"
-        "                        ADM BWF 默认 5.1，DAMF 默认 0.1（仅 LFE）\n"
-        "                        两种母版固定为 48 kHz、24 位 PCM，采样峰值 > 1 时全局衰减至 -0.1 dBFS\n"
-        "  --speaker-layout L    直接扬声器渲染布局，例如 2.0、5.1、6.0、7.1.2\n"
-        "                        可选值: %s\n"
-        "  --binaural            使用 Rosella Binaural Renderer 渲染双耳 WAV\n"
-        "\n"
-        "输出:\n"
-        "  -o, --output PATH     输出文件；默认 output/<名称>.adm.wav、.atmos、\n"
-        "                        output/<名称>.<布局>.wav 或 output/<名称>.binaural.wav\n"
-        "  --speaker-output PATH 扬声器 WAV 路径；仅与 --speaker-layout 一起使用\n"
-        "  --binaural-output PATH 双耳 WAV 路径；仅与 --binaural 一起使用\n"
-        "  --speaker-format F    扬声器 WAV 格式 float32|int24，默认 float32\n"
-        "  --binaural-format F   双耳 WAV 格式 float32|int24，默认 float32\n"
-        "  --clip-action A       仅直接渲染的 int24 WAV，ask|continue|float32|abort，默认 ask\n"
-        "\n"
-        "渲染:\n"
-        "  --speaker-metadata-offset N  扬声器渲染 metadata 相对帧偏移，JOC 默认 1473 samples\n"
-        "  --binaural-mode M     双耳渲染模式 off|near|mid|far，默认 mid\n"
-        "                        导出 ADM BWF 和 DAMF 时，对象和声床声道共用此设置，LFE 固定为 off\n"
-        "                        仅导出母版时可选择 off\n"
-        "                        DAMF 的 mid 写为 undefined，由接收端选择默认模式\n"
-        "  --personalized-headphone [PATH]  Rosella 个性化模型，默认 "
-        "HRTF/binaural.personalized_headphone\n"
-        "  --rosella-filterbank N  Rosella 模型滤波器组：1=13 taps/6 slots（默认），\n"
-        "                        2=11 taps/3 slots\n"
-        "  --binaural-tail-seconds S    双耳尾声上限，JOC 默认 5 秒，WAV 默认 2 秒\n"
-        "  --binaural-tail-threshold T  JOC 双耳尾声裁切阈值，默认 1e-8\n"
-        "  --binaural-chunk-frames N    兼容参数，当前每批固定 98304 点\n"
-        "  --gain-db X           增益 dB，默认 0，母版导出时在峰值检测前应用\n"
-        "  --duration S          只处理开头指定秒数\n"
-        "  --object-delay-samples N     对象 PCM/OAMD 时间补偿，JOC 默认 1473 samples\n"
-        "  --trajectory-mode M   ADM 对象轨迹表示 compact|dense64，默认 compact\n"
-        "\n"
-        "输入与解码:\n"
-        "  --ffmpeg PATH         ffmpeg 可执行文件；本选项优先，默认先取 FFMPEG 环境变量，\n"
-        "                        再在 PATH 中查找\n"
-        "  --eac3-drc-scale X    E-AC-3 解码器 -drc_scale，0=关闭码流 dynrng，默认 0\n"
-        "  --eac3-target-level N E-AC-3 解码器 -target_level，0=不施加，默认 0\n"
-        "  --backend B           JOC/扬声器 DSP 后端 auto|native\n"
-        "  --native-threads N    JOC 重建总线程数（含调用线程），默认 1，超过 15 按 15 处理\n"
-        "\n"
-        "诊断:\n"
-        "  --print-metadata M    诊断元数据输出 none|summary|frames，默认 none\n"
-        "  --metadata-json PATH  元数据汇总 JSON 路径\n"
-        "  --metadata-only       解析/打印元数据后退出\n"
-        "  --keep-raw            额外保留 16ch f32le 对象中间文件（母版衰减前）\n"
-        "  --skip-sha256         跳过最终文件 SHA-256 全量复扫\n"
-        "  --progress-every N    进度输出间隔，默认 1000 帧（渲染与收尾写盘同一节奏）\n"
-        "\n"
-        "文件与运行选项:\n"
-        "  --bed PATH            已解码的 6 或 8 通道 float32 PCM；给出后不调用 ffmpeg 解码\n"
-        "  --work-dir DIR        临时目录\n"
-        "  --report-json PATH    JOC 任务结果 JSON 路径；默认 <输出>.report.json\n"
-        "  --dry-run             只校验配置\n"
-        "  --quiet               只输出警告与错误\n",
-        kLayoutChoices);
-}
+using dekophony::cli::HelpLanguage;
+using dekophony::cli::Options;
+using dekophony::cli::print_usage;
 
 [[noreturn]] void fail(const std::string& message) { throw std::runtime_error(message); }
 
@@ -244,7 +111,9 @@ void configure_input(Options* options, const std::set<std::string>& supplied) {
     if (options->speaker_layout.empty()) { options->binaural = true; }
     if (!supplied.contains("--speaker-metadata-offset")) { options->speaker_metadata_offset = 0; }
     if (!supplied.contains("--object-delay-samples")) { options->object_delay_samples = 0; }
-    if (!supplied.contains("--binaural-tail-seconds")) { options->binaural_tail_seconds = 2.0; }
+    if (!supplied.contains("--binaural-tail-seconds")) {
+        options->binaural_tail_seconds = dekophony::cli::kWavTailSeconds;
+    }
     for (const char* arg : {"--speaker-format", "--speaker-metadata-offset"}) {
         if (options->binaural && supplied.contains(arg)) {
             fail(std::string(arg) + " requires --speaker-layout");
@@ -272,7 +141,14 @@ void parse_args(const std::vector<std::string>& arguments, Options* options) {
         else if (arg == "--filterbank") { arg = "--rosella-filterbank"; }
         else if (arg == "--tail-seconds") { arg = "--binaural-tail-seconds"; }
         if (arg.starts_with("--")) { supplied.insert(arg); }
-        if (arg == "-h" || arg == "--help") { options->help = true; }
+        if (arg == "-h" || arg == "--help") {
+            if (!options->help) { options->help = HelpLanguage::Automatic; }
+        }
+        else if (arg.starts_with("--help=")) {
+            const auto language = arg.substr(7);
+            check_choice(language, "--help", {"zh", "en"});
+            options->help = language == "zh" ? HelpLanguage::Chinese : HelpLanguage::English;
+        }
         else if (arg == "--version") { options->version = true; }
         else if (arg == "--list-input-layouts") { options->list_input_layouts = true; }
         else if (arg == "--input-layout") {
@@ -524,7 +400,7 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (options.help) {
-        print_usage();
+        print_usage(*options.help);
         return 0;
     }
     if (options.list_input_layouts) {

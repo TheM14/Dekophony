@@ -17,6 +17,8 @@ ctest --test-dir build --output-on-failure
 ./build/dekophony --help
 ```
 
+`-h` 和 `--help` 自动选择帮助语言。Windows 使用当前用户的显示语言，Linux 和 macOS 依次读取 `LC_ALL`、`LC_MESSAGES`、`LANG` 中第一个非空值。中文环境显示简体中文，其他环境显示英文。用 `--help=zh` 或 `--help=en` 可直接指定帮助语言。
+
 Windows 下可直接运行 `.\build\dekophony.exe`。使用 Visual Studio 等多配置生成器时，构建加 `--config Release`，测试加 `-C Release`，可执行文件通常位于 `build/Release/`。[持续集成](.github/workflows/ci.yml)包含 Windows、Linux 和 macOS 的构建与测试配置。
 
 发布包分别为 `dekophony_windows.zip`、`dekophony_linux.zip` 和 `dekophony_macos.zip`。解压后在包的根目录运行版本检查，Windows 下使用 `.\dekophony.exe --version`，Linux 和 macOS 使用 `./dekophony --version`。下文以本地构建路径为例。

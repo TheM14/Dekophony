@@ -1,5 +1,6 @@
 #include "platform.h"
 
+#include <cstdlib>
 #include <string_view>
 
 #include "foundation/fs_utf8.h"
@@ -71,6 +72,23 @@ std::vector<std::string> command_line_arguments(int argc, char** argv) {
         arguments.emplace_back(argv[index]);
     }
     return arguments;
+#endif
+}
+
+bool prefers_chinese_help() {
+#if defined(_WIN32)
+    return PRIMARYLANGID(::GetUserDefaultUILanguage()) == LANG_CHINESE;
+#else
+    // Inspect the message locale without changing numeric parsing for the CLI.
+    for (const char* name : {"LC_ALL", "LC_MESSAGES", "LANG"}) {
+        const char* value = std::getenv(name);
+        if (!value || !*value) { continue; }
+        const std::string_view locale(value);
+        const auto language = locale.substr(0, locale.find_first_of("_-.@"));
+        return language.size() == 2 && (language[0] == 'z' || language[0] == 'Z') &&
+               (language[1] == 'h' || language[1] == 'H');
+    }
+    return false;
 #endif
 }
 

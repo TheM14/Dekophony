@@ -17,6 +17,8 @@ ctest --test-dir build --output-on-failure
 ./build/dekophony --help
 ```
 
+`-h` and `--help` show Simplified Chinese in Chinese locales and English otherwise. Windows uses the current user’s display language. Linux and macOS use the first nonempty value of `LC_ALL`, `LC_MESSAGES` and `LANG`, in that order. Use `--help=zh` or `--help=en` to select the help language explicitly.
+
 On Windows, the explicit executable path is `.\build\dekophony.exe`. With a multi-configuration generator such as Visual Studio, add `--config Release` to the build and `-C Release` to CTest. Look for executables under `build/Release/`. The [CI workflow](.github/workflows/ci.yml) covers Windows, Linux and macOS.
 
 Release archives are named `dekophony_windows.zip`, `dekophony_linux.zip` and `dekophony_macos.zip`. Extract the archive and run `.\dekophony.exe --version` on Windows or `./dekophony --version` on Linux and macOS from the package root. The examples below use local build paths.
