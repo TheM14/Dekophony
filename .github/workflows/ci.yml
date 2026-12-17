@@ -91,6 +91,11 @@ jobs:
       contents: write
 
     steps:
+      - name: Check out the tagged source for release notes
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
       # Keep each platform's files in a separate directory.
       - name: Collect build artifacts
         uses: actions/download-artifact@v4
@@ -130,13 +135,50 @@ jobs:
       - name: List release archives
         run: ls -lh dist/*.zip
 
-      # Publish the archives directly to GitHub Releases.
+      # Preserve manually edited release notes when re-uploading assets.
       - name: Publish
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-                 --title "Dekophony $GITHUB_REF_NAME" --generate-notes
+          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # Match the version in a level-two heading, keeping its subsections.
+            # A missing file or an empty entry contributes no language heading.
+            changelog_section() {
+              local file="$1" language="$2"
+              [[ -f "$file" ]] || return 0
+              awk -v tag="$GITHUB_REF_NAME" -v language="$language" '
+                { sub(/\r$/, "") }
+                /^##[[:space:]]+/ {
+                  if (selected) exit
+                  version = $2
+                  sub(/^\[/, "", version)
+                  sub(/\]$/, "", version)
+                  sub(/^v/, "", version)
+                  selected = ("v" version == tag)
+                  next
+                }
+                selected && !started && NF {
+                  print "## " language "\n"
+                  started = 1
+                }
+                started { print }
+                END { if (started) print "" }
+              ' "$file"
+            }
+
+            notes="$RUNNER_TEMP/release-notes.md"
+            {
+              changelog_section CHANGELOG.md 简体中文
+              changelog_section CHANGELOG.en.md English
+            } > "$notes"
+
+            args=(--generate-notes)
+            if [[ -s "$notes" ]]; then
+              args=(--notes-file "$notes")
+            fi
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --title "Dekophony $GITHUB_REF_NAME" "${args[@]}"
+          fi
           gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --clobber dist/*.zip
