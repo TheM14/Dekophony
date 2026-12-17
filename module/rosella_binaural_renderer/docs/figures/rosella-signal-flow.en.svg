@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1010" height="648" viewBox="0 0 1010 648" lang="en" role="img" aria-labelledby="title description">
+  <title id="title">Rosella binaural signal flow</title>
+  <desc id="description">Follow the solid arrows down the left column. QMF analysis and hybrid splitting map the objects and LFE to 77 subbands. Directional gains and room sends drive two weighted sums. The personalized model supplies the directional field, distance parameters and room network. Each ear combines direct sound with the room response before synthesis, delay compensation and interleaving.</desc>
+  <style>
+    text { font: 17px "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", Arial, sans-serif; fill: #405971; text-anchor: middle }
+    .title, .name { font-size: 20px; font-weight: 650; fill: #142d46 }
+    .title { font-size: 24px; text-anchor: start }
+    .key { text-anchor: start }
+    .audio, .control { fill: none; stroke-width: 2.2; stroke-linejoin: round }
+    .audio { stroke: #2f4e69; marker-end: url(#signal) }
+    .control { stroke: #8c5213; stroke-dasharray: 6 4; marker-end: url(#parameter) }
+    .pcm { fill: #f1f6fb; stroke: #adc4d7 }
+    .model { fill: #fff6e6; stroke: #d5b07e }
+    .mix { fill: #e6f5f0; stroke: #81bbaa }
+    .room { fill: #f5f2fc; stroke: #bbacd5 }
+    .bus { fill: #f6fbfa; stroke: #99c8bc }
+  </style>
+  <defs>
+    <marker id="signal" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <path fill="#2f4e69" d="M0 0L7 3.5L0 7Z"/>
+    </marker>
+    <marker id="parameter" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <path fill="#8c5213" d="M0 0L7 3.5L0 7Z"/>
+    </marker>
+  </defs>
+  <rect width="1010" height="648" fill="#fff"/>
+  <text x="24" y="37" class="title">Rosella binaural signal flow</text>
+  <path d="M648 30h42" class="audio"/>
+  <text x="702" y="36" class="key">Audio</text>
+  <path d="M814 30h42" class="control"/>
+  <text x="868" y="36" class="key">Parameters</text>
+
+  <!-- Scene and model parameters -->
+  <rect x="24" y="64" width="250" height="100" rx="9" class="model" stroke-width="1.4"/>
+  <text x="149" y="95.5" class="name">Object scene</text>
+  <text x="149" y="120">Position timeline</text>
+  <text x="149" y="145">Query every 512 samples</text>
+  <rect x="338" y="64" width="304" height="100" rx="9" class="model" stroke-width="1.4"/>
+  <text x="490" y="95.5" class="name">Direction and distance</text>
+  <text x="490" y="120">Position and directional field</text>
+  <text x="490" y="145">Binaural gains G and room send s</text>
+  <rect x="706" y="64" width="280" height="100" rx="9" class="model" stroke-width="1.4"/>
+  <text x="846" y="108" class="name">Personalized model</text>
+  <text x="846" y="132.5">.personalized_headphone</text>
+  <path d="M275 114H335" class="control"/>
+  <path d="M705 114H645" class="control"/>
+  <path d="M490 165V198" class="control"/>
+  <path d="M846 165V198" class="control"/>
+
+  <!-- Analysis and the two parallel sums -->
+  <rect x="24" y="201" width="250" height="80" rx="9" class="pcm" stroke-width="1.4"/>
+  <text x="149" y="235" class="name">PCM input</text>
+  <text x="149" y="259.5">M objects and one LFE plane</text>
+  <rect x="24" y="315" width="250" height="88" rx="9" class="pcm" stroke-width="1.4"/>
+  <text x="149" y="353" class="name">QMF analysis</text>
+  <text x="149" y="377.5">64 bands per 64 samples</text>
+  <rect x="24" y="437" width="250" height="88" rx="9" class="pcm" stroke-width="1.4"/>
+  <text x="149" y="475" class="name">Hybrid splitting</text>
+  <text x="149" y="499.5">Split bands 0–2 → 77 bands</text>
+  <path d="M149 282V312" class="audio"/>
+  <path d="M149 404V434" class="audio"/>
+  <rect x="338" y="201" width="304" height="338" rx="9" class="bus" stroke-width="1.4"/>
+  <text x="490" y="238.5" class="name">Subband mixing</text>
+  <text x="490" y="263">Update weights every 8 slots</text>
+  <rect x="351" y="300" width="278" height="106" rx="9" class="mix" stroke-width="1.4"/>
+  <text x="490" y="334.5" class="name">Shared room input U</text>
+  <text x="490" y="359">Sum signals weighted by s</text>
+  <text x="490" y="384">Zero send for Near and LFE</text>
+  <rect x="351" y="426" width="278" height="100" rx="9" class="mix" stroke-width="1.4"/>
+  <text x="490" y="457.5" class="name">Direct sound D</text>
+  <text x="490" y="482">Apply complex gains G</text>
+  <text x="490" y="507">Sum separately for each ear</text>
+  <path d="M275 481H348" class="audio"/>
+  <path d="M306 481V353H348" class="audio"/>
+  <circle cx="306" cy="481" r="4" fill="#2f4e69"/>
+
+  <!-- Room filters are prepared once, then used for block convolution. -->
+  <rect x="706" y="201" width="280" height="80" rx="9" class="room" stroke-width="1.4"/>
+  <text x="846" y="235" class="name">Room feedback network</text>
+  <text x="846" y="259.5">Generate L/R impulse responses</text>
+  <rect x="706" y="315" width="280" height="88" rx="9" class="room" stroke-width="1.4"/>
+  <text x="846" y="353" class="name">Room convolution R</text>
+  <text x="846" y="377.5">Hybrid bands 0–63 only</text>
+  <rect x="706" y="437" width="280" height="88" rx="9" class="mix" stroke-width="1.4"/>
+  <text x="846" y="475" class="name">Sum per ear Y = D + R</text>
+  <text x="846" y="499.5">77 hybrid bands per ear</text>
+  <path d="M846 282V312" class="control"/>
+  <path d="M630 353H703" class="audio"/>
+  <path d="M630 481H703" class="audio"/>
+  <path d="M846 404V434" class="audio"/>
+
+  <!-- Synthesis and output, from right to left -->
+  <rect x="706" y="560" width="280" height="68" rx="9" class="pcm" stroke-width="1.4"/>
+  <text x="846" y="588" class="name">QMF synthesis</text>
+  <text x="846" y="612.5">77 → 64 bands → PCM</text>
+  <rect x="338" y="560" width="304" height="68" rx="9" class="pcm" stroke-width="1.4"/>
+  <text x="490" y="588" class="name">Startup delay removal</text>
+  <text x="490" y="612.5">Public 961 · Captured 448 samples</text>
+  <rect x="24" y="560" width="250" height="68" rx="9" class="mix" stroke-width="1.4"/>
+  <text x="149" y="588" class="name">Stereo PCM</text>
+  <text x="149" y="612.5">48 kHz · Interleaved L/R</text>
+  <path d="M846 526V557" class="audio"/>
+  <path d="M705 594H645" class="audio"/>
+  <path d="M337 594H277" class="audio"/>
+</svg>

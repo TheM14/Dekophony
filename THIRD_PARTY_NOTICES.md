@@ -8,31 +8,31 @@
 
 64-QMF → 77-hybrid 结构与 13-tap 低带 prototype 定义于
 [3GPP TS 26.405 / ETSI TS 126 405](https://www.etsi.org/deliver/etsi_ts/126400_126499/126405/06.00.00_60/ts_126405v060000p.pdf)
-第 5.2.2 节（Table 1 的 $Q=8$/$Q=4$ 系数，delay 6）：
+第 5.2.2 节（Table 1 的 $Q=8$ / $Q=4$ 系数，delay 6）：
 
 $$
-G_q^p[n] = g^p[n] \cdot \exp\Bigl(j\,\frac{2\pi}{Q^p}\bigl(q + \tfrac{1}{2}\bigr)(n - 6)\Bigr)
+G_q^p[n] = g^p[n] \cdot \exp\Bigl(j\thinspace\frac{2\pi}{Q^p}\bigl(q + \tfrac{1}{2}\bigr)(n - 6)\Bigr)
 $$
 
 64-band QMF analysis 即 ISO/IEC 14496-3/AMD1:2003 第 4.B.18.2 节的 MPEG-4
 AAC/SBR 64 complex QMF bank；打包的 $64 \times 10$ 表是公开 640-tap prototype 的多相重排：
 
 $$
-A_{r,t} = \frac{(-1)^t}{128}\,c_{63 - r + 64t}
+A_{r,t} = \frac{(-1)^t}{128}\thinspace c_{63 - r + 64t}
 $$
 
 QMF synthesis 表为 analysis 多相矩阵 $\mathbf{A}$ 的因果左逆
-$\mathbf{A}\mathbf{W} = \mathbf{P}$（$\mathbf{P}$ 为 577-sample 延迟置换；
+$\mathbf{A}\mathbf{W} = \mathbf{P}$（ $\mathbf{P}$ 为 577-sample 延迟置换；
 全链 $961 = 577 + 6 \times 64$），rank-4 分解存储：
 
 $$
-W_{b,l} = \sum_{r=1}^{4} t_{b,l,r}\,\mathbf{b}_{b,r}^{\top}
+W_{b,l} = \sum_{r=1}^{4} t_{b,l,r}\thinspace\mathbf{b}_{b,r}^{\top}
 $$
 
 hybrid synthesis 表为 77→64 重组：高频带恒等 $Y_{3+b} = X_{16+b}$，低频带：
 
 $$
-Y_p = \sum_{q \in C_p}\Bigl(\mathrm{Re}\,X_q + j\,s_q\,\mathrm{Im}\,X_q\Bigr), \qquad s_q \in \lbrace \pm 1 \rbrace
+Y_p = \sum_{q \in C_p}\Bigl(\mathrm{Re}\thinspace X_q + j\thinspace s_q\thinspace\mathrm{Im}\thinspace X_q\Bigr), \qquad s_q \in \lbrace \pm 1 \rbrace
 $$
 
 相同数值可在 FFmpeg（`aacps_tablegen.h`、`aacsbrdata.h`）等公开实现中查到。
@@ -49,8 +49,8 @@ Table E2.5 / `chanmap` 定义，位置命名沿用 ETSI TS 103 420 的 JOC 名�
 ## Rosella 模型与滤波器组
 
 用户自行提供 `.personalized_headphone` 个性化模型。本仓库不分发听者的 HRTF 或房间参数。
-上述公开原型说明对应 Public 滤波器组。Captured 滤波器组的原型、旋转和混合系数来源及
-验证范围见[滤波器组说明](module/rosella_binaural_renderer/docs/rosella_filterbank.en.md)。
+上述公开原型说明对应 Public 滤波器组。Captured 滤波器组的原型、旋转和混合系数
+采自参考耳机渲染器的运行时缓冲区，保存在[内置系数表](module/rosella_binaural_renderer/src/captured_filterbank_tables.h)中。
 
 ## 专利说明
 

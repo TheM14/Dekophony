@@ -1,5 +1,7 @@
 # Dolby Atmos Master Exporter
 
+[English](README.en.md) · [命令行用法](#命令行用法) · [独立构建](#独立构建) · [C++ 接口](#c20-对象帧接口) · [共享库 C 接口](#共享库-c-abi-v1) · [C 文件任务](#c-文件任务) · [轨道映射与兼容性](docs/object-export.md)
+
 杜比全景声对象音频母版导出器。将内存中的[对象音频帧](../../docs/object-audio.md)写成 ADM BWF 或 DAMF。两种格式共用 [`dekophony::atmos::MasterExporter`](include/dekophony/atmos_master_exporter.h) 和 Bed 布局表。模块负责保存对象波形及空间元数据，不执行解码、对象重建或扬声器、双耳渲染。
 
 | 格式 | 默认 Bed | 其他可选 Bed | 交付文件 |
@@ -7,16 +9,31 @@
 | ADM BWF | 5.1，21 轨 | 7.1、7.1.2 | 单个 RF64 `.wav`，含 AXML、CHNA 和 DBMD |
 | DAMF | 0.1，16 轨 | 5.1、7.1、7.1.2 | `.atmos`、`.atmos.audio`、`.atmos.metadata`，放在同一目录，打开 `.atmos` |
 
-输入为 48 kHz、平面 float32，一路 LFE 加 15 个全频段对象槽。这里要求 `ObjectAudioFrame::object_count == 15`，场景声明数量可不同。直接提交只有 2、5 或 7 个槽的[多声道 PCM 音源](../multichannel_pcm/README.md)会返回参数错误。每个对象保留独立轨道。Bed 只有 LFE 有信号，其他声道写静音，方便后续编辑。对象与非 LFE 声道的双耳提示默认为 Mid，LFE 固定为 Off。DAMF 的 Mid 采用 `undefined`，取决于接收端默认值。
+输入为 48 kHz、平面 float32，一路 LFE 加 15 个全频段对象槽。这里要求 `ObjectAudioFrame::object_count == 15`，场景声明数量可不同。直接提交只有 2、5 或 7 个槽的[多声道 PCM 音源](../multichannel_pcm/README.md)会返回参数错误。每个对象保留独立轨道。Bed 只有 LFE 有信号，其余声道写静音，方便后续编辑。
 
 > [!IMPORTANT]
 > **本导出器将 ADM BWF 和 DAMF 固定写为 48 kHz、24 位有符号整数 PCM。** 这一位深和采样率符合 [Dolby Atmos 音乐交付指南第 7 页](https://www.dolby.com/siteassets/dolby-creator-lab/dolby-atmos-music-accelerator/dolby-atmos-music-delivery-playbook-1.pdf#page=7)对 ADM BWF 的要求。
 >
 > 导出器先扫描整段 LFE 和 15 个对象的采样峰值。**仅当最大绝对值超过 1 时，才对全部轨道统一衰减至峰值 −0.1 dBFS**，保持各轨的相对电平和节目动态。峰值等于或低于 1 时保持原电平。随后[量化为 24 位](../../core/foundation/pcm24.h)，向零截断，不加抖动。
->
-> CLI 会在触发保护时报告输入峰值和衰减量。使用 `--keep-raw` 可另存衰减前的浮点音频。`--clip-action` 只控制直接渲染的 WAV。
 
 导出器在输出目录临时保存 16 路 `float32` PCM，每分钟约需 184 MB，另需预留母版本身的空间。完成、取消或写入失败时自动清理。此保护仅针对各轨的采样峰值，后续渲染混音的峰值和采样间真峰值仍需单独检查。
+
+## 命令行用法
+
+使用[主程序](../../README.md#构建与运行)从 E-AC-3 JOC 文件导出母版。以下命令均可独立运行。
+
+```text
+dekophony input.m4a -o song.adm.wav
+dekophony input.m4a --bed-layout 7.1.2 -o song.legacy.wav
+dekophony input.m4a --damf -o song.atmos
+dekophony input.m4a --damf --bed-layout 7.1 -o song.71.atmos
+```
+
+- 输入文件名是位置参数。不指定输出文件时，在可执行文件旁的 `output/` 下生成 `<名称>.adm.wav` 或 `<名称>.atmos`。DAMF 自定义路径缺少 `.atmos` 时会补上该后缀。
+- `--damf`、`--speaker-layout` 和 `--binaural` 互斥。`--bed-layout` 仅用于母版导出。显式传入空值、不支持的布局或给直接渲染模式指定输出 Bed，配置校验都会失败。CLI 返回 2，不自动改用其他布局。
+- `--bed PATH` 表示外部解码的核心 PCM。它不决定文件 Bed。`--keep-raw` 保存母版衰减和量化前的音频，每个采样时刻写 16 个交错 float32，小端序，首先是 LFE，然后是对象 1 到 15。
+- `--gain-db` 在导出器接收对象帧之前生效。`--clip-action` 只控制直接渲染的 int24 WAV。
+- CLI 在触发峰值保护时报告输入峰值和衰减量。
 
 ## 独立构建
 
@@ -39,7 +56,9 @@ if(MSVC)
 endif()
 ```
 
-## 从对象帧写一份母版
+## C++ 母版导出示例
+
+**注意**　ADM 在打开时会创建或截断目标 WAV。取消导出会删除未完成的 WAV，无法恢复同名旧文件。
 
 下例接收连续对象帧。第一帧的 `pts_samples` 为 0，此后每次加上上一帧的 `frame_samples`。也可以在每帧到达时直接调用 `write`，写完即可复用该帧。
 
@@ -62,25 +81,74 @@ dekophony::Status save_master(const std::string& path, dekophony::atmos::Format 
 }
 ```
 
-选择 `Format::AdmBwf` 或 `Format::Damf`。如需 5.1 DAMF，在 `open` 前设置 `options.bed_layout = "5.1"`。未完成的写入由析构函数清理。ADM 在打开时就会截断目标文件，请使用可覆盖的输出路径。
+选择 `Format::AdmBwf` 或 `Format::Damf`。如需 5.1 DAMF，在 `open` 前设置 `options.bed_layout = "5.1"`。
 
-在 `finalize()` 成功后读取 `writer.stats()`。`input_peak` 和 `output_peak` 分别是衰减前后的线性采样峰值，`attenuation_db` 是衰减的分贝数，未触发时为 0。具体算法和报告字段见[导出接口](docs/object-export.md#母版峰值保护与量化)。
+在 `finalize()` 成功后读取 `writer.stats()`。`input_peak` 和 `output_peak` 分别是衰减前后的线性采样峰值，`attenuation_db` 是衰减的分贝数，未触发时为 0。具体算法和报告字段见[母版峰值保护与量化](docs/object-export.md#母版峰值保护与量化)。
 
-## 与完整项目配合
+## C++20 对象帧接口
 
-完整项目的 `dekophony` 负责选择上游解码和重建流程。文件任务与独立调用方使用相同的导出接口。下列命令需要在完整项目中构建 `dekophony`，处理压缩音频默认使用 [FFmpeg 后端](../eac3_decoder/README.md)。
+下表使用 `dekophony::atmos` 命名空间。静态目标 `atmos_master_exporter` 也可通过 `write_view` 接收只读对象帧。
 
-```sh
-dekophony input.ec3 -o out/mix.wav
-dekophony input.ec3 --bed-layout 7.1.2 -o out/legacy.wav
-dekophony input.ec3 --damf -o out/mix.atmos
-dekophony input.ec3 --damf --bed-layout 5.1 -o out/compat.atmos
+| `Options` 字段 | 取值与默认行为 |
+|---|---|
+| `format` | 默认 `Format::AdmBwf`。选择 `Format::Damf` 写出三文件母版。 |
+| `bed_layout` | 省略时采用[布局表](docs/object-export.md)中的格式默认值。显式空字符串或不支持的布局返回 `DEKOPHONY_ERR_LAYOUT_UNSUPPORTED`。 |
+| `binaural_mode` | `BinauralMode::Mid` 为默认值。另可指定 `Off`、`Near`、`Far`、`Unspecified`。LFE 固定为 Off。 |
+| `trajectory_mode` | 默认 `TrajectoryMode::Compact`。`Dense64` 仅用于 ADM。DAMF 按[格式说明第 5 节](docs/object-export.md)独立生成事件。 |
+| `adm_trim` | 可选的节目级 `audio::ProgramTrim`。ADM 优先采用显式值，否则取提交的前 64 帧中第一次出现的 trim。DAMF 不接受此选项，按场景更新对象的 trim 旁路标志。 |
+
+每个 `MasterExporter` 同时写一份母版。一次调用结束后再从其他线程接手，避免并发调用同一实例。所有路径按 UTF-8 传递。
+
+1. `validation_errors(options)` 不访问文件。返回的每个 `Status` 用 `stage()` 指明无效字段，空列表表示选项可用。`open(path, options)` 也会校验并返回首个错误，成功后保存配置副本。`stats().bed_layout` 和 `stats().tracks` 给出实际布局和轨数。
+2. `write(const audio::ObjectAudioFrame&)` 每次同步借用[一帧](../../include/dekophony/object_audio.h)。要求 48 kHz、15 个对象和一路 LFE，帧满足 `valid()`，PCM 值均为有限数。时间戳从 0 开始，等于已接收的每轨采样数 `stats().samples`。帧长由 `frame_samples` 指定，支持不同长度的连续帧。省略 `metadata` 时沿用上一状态。具有零项声明的 `Scene` 仍是显式快照，不能当作无更新。函数返回后可立即复用输入内存。
+3. 至少写一帧后调用 `finalize()`。此时全局峰值已知，导出器统一调整电平、量化并完成文件。成功后 `stats().transitions` 表示 ADM 对象块总数或 DAMF 对象事件总数，均不含 Bed。完成或取消后可用 `open` 开始下一份母版。
+4. 帧结构错误或 PCM 中含 NaN、无穷大时返回 `DEKOPHONY_ERR_INVALID_ARGUMENT`。未打开、重复打开、时间戳不连续或空母版收尾返回 `DEKOPHONY_ERR_STATE`。这两类错误不消耗帧，也不更新峰值。写入 I/O 失败、已接收音频后的收尾失败或显式 `abort()` 都会关闭本次写入。析构也会清理未完成的输出。检查 `Status::code()`、`stage()` 和 `message()` 获取原因。
+
+DAMF 的发布与回滚规则见[格式说明第 4 节](docs/object-export.md)。`damf_manifest_path(path)` 补全清单后缀，`is_damf_member(manifest, path)` 用于检查其他输出是否占用清单或配套文件的路径。
+
+## 共享库 C ABI v1
+
+链接 `dekophony_atmos_master` 可写出两种母版。
+
+包含 [dekophony_atmos_master.h](include/dekophony_atmos_master.h)，调用 `dekophony_atmos_master_config_init` 设置缺省值。`format` 取 0 导出 ADM BWF，取 1 导出 DAMF。`bed_layout` 留空指针时按格式选默认值。验证函数 `dekophony_atmos_master_validate` 从索引 0 开始逐项返回问题，`issue_count` 给出问题总数。打开时同样检查参数。
+
+用 `dekophony_atmos_master_open(path, &config, &master)` 创建会话。逐帧调用 `dekophony_atmos_master_write(master, &frame)`，仅在调用期间借用[对象帧](../../docs/object-audio-abi.md)，仍要求 15 个对象槽和 LFE。最后调用 `dekophony_atmos_master_finalize`，通过 `dekophony_atmos_master_get_stats` 取得布局、轨数、峰值、衰减和事件统计。布局名由会话持有，继续写入、完成或销毁前应复制。无论成功或失败均用 `dekophony_atmos_master_destroy` 释放，未完成时取消输出。失败后可在同一线程下一次状态调用前复制 `dekophony_atmos_master_last_error(&stage)`。
+
+## C 文件任务
+
+[公共头文件](../../include/dekophony_core.h)中 `dekophony_task_config` 版本为 5，库 ABI 为 8。以下函数使用默认 FFmpeg 后端，处理裸流或容器输入。传入的路径按 UTF-8 编码，字符串必须在同步调用结束前保持有效。
+
+```c
+#include "dekophony_core.h"
+
+dekophony_error export_master(const char *input, const char *output, int damf,
+                        const char *bed, dekophony_task_result *result) {
+    dekophony_task_config cfg = {0};
+    cfg.struct_size = sizeof cfg;
+    cfg.struct_version = DEKOPHONY_TASK_CONFIG_VERSION;
+    cfg.input_path = input;
+    cfg.output_path = output;
+    cfg.operation = damf ? DEKOPHONY_OP_DAMF : DEKOPHONY_OP_ADM_BWF;
+    cfg.bed_layout = bed;
+    cfg.adm_binaural_mode = DEKOPHONY_BINAURAL_MID;
+    return dekophony_task_execute(&cfg, NULL, result);
+}
 ```
 
-- [导出接口与轨道映射](docs/object-export.md)说明选项、时间对齐、文件生命周期及如何接入其他导出器。第 6 节说明 0.1 DAMF 的实测范围及 ADM 严格校验的限制。
+`bed_layout == NULL` 按格式选择默认值。非空指针必须指向表中可用的布局名。可先用 `dekophony_task_validate` 取得具体的字段错误。旧版 v4 结构以其原始大小传入时，库仅读取已存在的字段，布局视为未指定。依赖原来 25 轨输出的程序应升级到 v5 并显式设置 `"7.1.2"`。
+
+`adm_binaural_mode` 为两种母版指定双耳播放提示。CLI 的 `--binaural-mode` 默认为 Mid，也可选择 Off、Near 或 Far。所有对象和非 LFE 的 Bed 轨共用该设置，LFE 固定为 Off。静音轨也预先写入提示，方便在工作站中补录或替换音频。DAMF 的 Mid 写为 `undefined`，取决于接收端默认值。该设置不会改变 PCM。
+
+使用 C 接口时，若要复现 CLI 默认值，请像上例一样显式传入 `DEKOPHONY_BINAURAL_MID`。v5 的零值表示 Off，v4 仍将零值按 Mid 处理。
+
+`dekophony_task_result.output_samples` 是每轨采样数，`output_format_actual` 为 `DEKOPHONY_FORMAT_PCM24`。字节数及 SHA-256 针对主文件，ADM 是整个 WAV，DAMF 仅是清单。核对 DAMF 音频或事件时分别比较两个配套文件。
+
+[文件任务](../../core/task/task.cpp)将对象帧移交写入线程，由这个线程调用 `MasterExporter::write`。任务层保留输入文件读取、进度、取消和报告。为保持短片段导出行为，任务在 ADM 导出前从输入码流的前 64 帧预读节目 trim，通过 `adm_trim` 传入。独立调用方不需要提供码流。既有 JOC 输入每帧 1536 个采样，导出器始终使用帧上的采样时间戳。
+
+## 项目集成与验证
+
+需要接入其他对象音频导出器时，在组装层把同一个 `ObjectAudioFrame` 交给新的组件。新组件负责自己的轨道表、元数据和文件生命周期。无需改动重建器、扬声器或双耳渲染器，也无需依赖本模块的私有写入器。
+
+- [轨道映射与兼容性](docs/object-export.md)说明轨道编号、文件结构、时间对齐及元数据保留范围。第 6 节列出 DAMF 0.1 Bed 的实测范围及 ADM 严格校验的限制。
 - [独立测试](tests/test_master_export.cpp)通过公开接口输入合成对象帧，覆盖七种格式与布局组合，核对轨道顺序、峰值保护、量化和元数据。
 - 两个写入器共用[布局](src/bed_layout.h)和[峰值保护及 PCM 打包](src/master_pcm_spool.cpp)。ADM 的[轨迹](src/adm_tracks.cpp)、[元数据](src/adm_metadata.cpp)和 [RF64 写入](src/adm_writer.cpp)，以及 DAMF 的[事件](src/damf_metadata.cpp)和[三文件写入](src/damf_writer.cpp)都属于本模块。
-
-## 共享库
-
-独立目标 `dekophony_atmos_master` 在同一库中提供 ADM BWF 和 DAMF。用[共享库 C 接口](include/dekophony_atmos_master.h)同步写入[对象帧](../../docs/object-audio-abi.md)。C++ 静态目标 `atmos_master_exporter` 仍可直接使用，`write_view` 可接收只读帧。用法和交付规则见[导出接口](docs/object-export.md)。

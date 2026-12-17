@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1010" height="648" viewBox="0 0 1010 648" lang="zh-CN" role="img" aria-labelledby="title description">
+  <title id="title">Rosella 双耳渲染信号流</title>
+  <desc id="description">沿实线从左列向下读取。对象和 LFE 经 64 带 QMF 分析和 77 带混合子带分解，分别按双耳复增益与房间发送量加权求和。个性化模型提供方向、距离参数和房间网络。每耳的直达声与房间卷积结果相加后，经合成与启动延迟补偿得到交错立体声 PCM。</desc>
+  <style>
+    text { font: 17px "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", Arial, sans-serif; fill: #405971; text-anchor: middle }
+    .title, .name { font-size: 20px; font-weight: 650; fill: #142d46 }
+    .title { font-size: 24px; text-anchor: start }
+    .key { text-anchor: start }
+    .audio, .control { fill: none; stroke-width: 2.2; stroke-linejoin: round }
+    .audio { stroke: #2f4e69; marker-end: url(#signal) }
+    .control { stroke: #8c5213; stroke-dasharray: 6 4; marker-end: url(#parameter) }
+    .pcm { fill: #f1f6fb; stroke: #adc4d7 }
+    .model { fill: #fff6e6; stroke: #d5b07e }
+    .mix { fill: #e6f5f0; stroke: #81bbaa }
+    .room { fill: #f5f2fc; stroke: #bbacd5 }
+    .bus { fill: #f6fbfa; stroke: #99c8bc }
+  </style>
+  <defs>
+    <marker id="signal" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <path fill="#2f4e69" d="M0 0L7 3.5L0 7Z"/>
+    </marker>
+    <marker id="parameter" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <path fill="#8c5213" d="M0 0L7 3.5L0 7Z"/>
+    </marker>
+  </defs>
+  <rect width="1010" height="648" fill="#fff"/>
+  <text x="24" y="37" class="title">Rosella 双耳渲染信号流</text>
+  <path d="M648 30h42" class="audio"/>
+  <text x="702" y="36" class="key">音频信号</text>
+  <path d="M814 30h42" class="control"/>
+  <text x="868" y="36" class="key">控制参数</text>
+
+  <!-- Scene and model parameters -->
+  <rect x="24" y="64" width="250" height="100" rx="9" class="model" stroke-width="1.4"/>
+  <text x="149" y="95.5" class="name">对象场景</text>
+  <text x="149" y="120">位置时间线</text>
+  <text x="149" y="145">每 512 个采样查询一次</text>
+  <rect x="338" y="64" width="304" height="100" rx="9" class="model" stroke-width="1.4"/>
+  <text x="490" y="95.5" class="name">方向场与距离参数</text>
+  <text x="490" y="120">结合对象位置与个性化模型</text>
+  <text x="490" y="145">求双耳复增益 G 和房间发送量 s</text>
+  <rect x="706" y="64" width="280" height="100" rx="9" class="model" stroke-width="1.4"/>
+  <text x="846" y="108" class="name">个性化耳机模型</text>
+  <text x="846" y="132.5">.personalized_headphone</text>
+  <path d="M275 114H335" class="control"/>
+  <path d="M705 114H645" class="control"/>
+  <path d="M490 165V198" class="control"/>
+  <path d="M846 165V198" class="control"/>
+
+  <!-- Analysis and the two parallel sums -->
+  <rect x="24" y="201" width="250" height="80" rx="9" class="pcm" stroke-width="1.4"/>
+  <text x="149" y="235" class="name">输入 PCM</text>
+  <text x="149" y="259.5">M 个对象与 1 路 LFE</text>
+  <rect x="24" y="315" width="250" height="88" rx="9" class="pcm" stroke-width="1.4"/>
+  <text x="149" y="353" class="name">QMF 分析</text>
+  <text x="149" y="377.5">每 64 个采样得到 64 个子带</text>
+  <rect x="24" y="437" width="250" height="88" rx="9" class="pcm" stroke-width="1.4"/>
+  <text x="149" y="475" class="name">混合子带分解</text>
+  <text x="149" y="499.5">细分最低 3 带，得到 77 带</text>
+  <path d="M149 282V312" class="audio"/>
+  <path d="M149 404V434" class="audio"/>
+  <rect x="338" y="201" width="304" height="338" rx="9" class="bus" stroke-width="1.4"/>
+  <text x="490" y="238.5" class="name">逐子带混音</text>
+  <text x="490" y="263">每 8 个时隙更新一次参数</text>
+  <rect x="351" y="300" width="278" height="106" rx="9" class="mix" stroke-width="1.4"/>
+  <text x="490" y="334.5" class="name">共用房间输入 U</text>
+  <text x="490" y="359">按发送量 s 加权求和</text>
+  <text x="490" y="384">Near 和 LFE 的发送量为零</text>
+  <rect x="351" y="426" width="278" height="100" rx="9" class="mix" stroke-width="1.4"/>
+  <text x="490" y="457.5" class="name">双耳直达声 D</text>
+  <text x="490" y="482">各路乘对应的复增益 G</text>
+  <text x="490" y="507">按左、右耳分别求和</text>
+  <path d="M275 481H348" class="audio"/>
+  <path d="M306 481V353H348" class="audio"/>
+  <circle cx="306" cy="481" r="4" fill="#2f4e69"/>
+
+  <!-- Room filters are prepared once, then used for block convolution. -->
+  <rect x="706" y="201" width="280" height="80" rx="9" class="room" stroke-width="1.4"/>
+  <text x="846" y="235" class="name">房间递归网络</text>
+  <text x="846" y="259.5">初始化时生成双耳冲激响应</text>
+  <rect x="706" y="315" width="280" height="88" rx="9" class="room" stroke-width="1.4"/>
+  <text x="846" y="353" class="name">房间卷积 R</text>
+  <text x="846" y="377.5">仅处理混合子带 0–63</text>
+  <rect x="706" y="437" width="280" height="88" rx="9" class="mix" stroke-width="1.4"/>
+  <text x="846" y="475" class="name">逐耳叠加 Y = D + R</text>
+  <text x="846" y="499.5">每耳 77 个混合子带</text>
+  <path d="M846 282V312" class="control"/>
+  <path d="M630 353H703" class="audio"/>
+  <path d="M630 481H703" class="audio"/>
+  <path d="M846 404V434" class="audio"/>
+
+  <!-- Synthesis and output, from right to left -->
+  <rect x="706" y="560" width="280" height="68" rx="9" class="pcm" stroke-width="1.4"/>
+  <text x="846" y="588" class="name">QMF 合成</text>
+  <text x="846" y="612.5">77 带归并为 64 带并还原波形</text>
+  <rect x="338" y="560" width="304" height="68" rx="9" class="pcm" stroke-width="1.4"/>
+  <text x="490" y="588" class="name">启动延迟补偿</text>
+  <text x="490" y="612.5">Public 961 点 · Captured 448 点</text>
+  <rect x="24" y="560" width="250" height="68" rx="9" class="mix" stroke-width="1.4"/>
+  <text x="149" y="588" class="name">立体声 PCM</text>
+  <text x="149" y="612.5">48 kHz · 左右声道交错</text>
+  <path d="M846 526V557" class="audio"/>
+  <path d="M705 594H645" class="audio"/>
+  <path d="M337 594H277" class="audio"/>
+</svg>

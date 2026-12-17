@@ -1,4 +1,4 @@
-# 跨共享库传递对象音频
+# 对象音频 C ABI
 
 [对象帧、坐标与时钟](object-audio.md) · [C 头文件](../include/dekophony_object_audio.h) · [应用集成](integration.md)
 
@@ -49,15 +49,15 @@ int32_t send_frame(dekophony::audio::abi::FrameWriter& writer,
 
 两种内置渲染器都提供 `render_view(view, output)`，与 `render(frame, output)` 进入同一条计算路径。第三方 C++ 实现若只覆盖 `render`，基类会先用 `audio::copy_frame` 建立拥有数据的副本。覆盖 `render_view` 即可避免这次复制。新增虚函数后请重新编译使用这些 C++ 类的程序。跨共享库时只传 C 结构。
 
-## 在组件之间直接传帧
+## 跨组件传递时的对象帧有效期
 
 [六个动态库](../module/README.md#共享库)中，E-AC-3 解码器交付[交错基础 PCM](../include/dekophony_core_pcm.h)，JOC 重建器和多声道 PCM 音源交付本页定义的平面对象帧。后者可直接传给 `dekophony_equal_power_render`、`dekophony_rosella_render` 或 `dekophony_atmos_master_write`。各接收端仍会核对支持的声道数、帧长和时间线。
 
-- **JOC**　从 `dekophony_joc_output_frame` 获取帧。需要排队时，为每个在途帧保留一个[独立输出缓冲区](../module/joc_rebuilder/docs/joc-rebuilder.md#动态库与输出缓冲区)。等所有消费者读完再复用或销毁它。
+- **JOC**　从 `dekophony_joc_output_frame` 获取帧。需要排队时，为每个在途帧保留一个[独立输出缓冲区](../module/joc_rebuilder/README.md#动态库与输出缓冲区)。等所有消费者读完再复用或销毁它。
 - **多声道 PCM**　`dekophony_multichannel_pcm_pull` 在调用方提供的结构中写入借用指针。在下一次 `pull`、`reset` 或销毁音源前消费完该帧。末帧可以短于 1536 点。
 - **核心流**　音源回调期间可以同步调用下游。回调返回后若仍需访问数据，应事先复制所需的 PCM 和元数据。单独复制帧头不能延长其指针的寿命。
 
-## 将自建对象帧交给核心 DLL
+## 核心库的对象帧输入
 
 在[流配置](../include/dekophony_stream.h)中选择 `DEKOPHONY_STREAM_IN_OBJECT_FRAME`，输出选择 `DEKOPHONY_STREAM_OUT_SPEAKER` 或 `DEKOPHONY_STREAM_OUT_BINAURAL`，按原方式指定布局或耳机模型。用 `dekophony_stream_create` 创建后，逐帧调用 `dekophony_stream_push_object_frame(stream, &frame)`。该入口每次同步处理完整的一帧，保留真实帧长。首帧 PTS 必须为零，重复或跳跃的 PTS 会被拒绝。
 
@@ -65,7 +65,7 @@ int32_t send_frame(dekophony::audio::abi::FrameWriter& writer,
 
 每次提交后用 `dekophony_stream_pull` 取出可用的交错 float32。双耳渲染可能延后给出多帧。末尾调用 `dekophony_stream_flush` 再读至空，复用时先 `dekophony_stream_reset`。[可编译的 C 示例](../tests/test_object_stream.c)演示 37 点短帧和沿用前一帧的位置。
 
-## 从核心 DLL 接收重建结果
+## 核心库的对象帧输出
 
 选择 `DEKOPHONY_STREAM_OUT_OBJECT_FRAME`，调用 `dekophony_stream_create_object_source` 创建音源。传入 `DEKOPHONY_STREAM_IN_EAC3` 时仍须由宿主提供相互对齐的码流字节和 5.1 或 7.1 基础 PCM。选择 `DEKOPHONY_STREAM_IN_PCM_LAYOUT` 可将多声道 PCM 映射为固定位置对象。两种音源都用原来的 `dekophony_stream_push` 送入数据。
 

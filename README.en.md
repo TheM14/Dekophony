@@ -1,6 +1,6 @@
 # Dekophony
 
-[简体中文](README.md) · [Modules](module/README.md) · [Application integration](docs/integration.md) · [Object audio](docs/object-audio.md) · [Signal chain and mathematics](docs/math.en.md)
+[简体中文](README.md) · [Modules and mathematics](module/README.md#组件职责与接口) · [Application integration (Chinese)](docs/integration.md) · [Object audio](docs/object-audio.en.md)
 
 Dekophony is an open-source C++20 framework for decoding and rendering object audio. It reconstructs object waveforms and spatial metadata from **E-AC-3 JOC**. You can render the scene to loudspeakers or headphones, or export an **ADM BWF** or **DAMF** master. Both renderers can also play a multichannel PCM mix by placing each channel at a fixed position.
 
@@ -21,17 +21,13 @@ ctest --test-dir build --output-on-failure
 
 On Windows, the explicit executable path is `.\build\dekophony.exe`. With a multi-configuration generator such as Visual Studio, add `--config Release` to the build and `-C Release` to CTest. Look for executables under `build/Release/`. The [CI workflow](.github/workflows/ci.yml) covers Windows, Linux and macOS.
 
-Release archives are named `dekophony_windows.zip`, `dekophony_linux.zip` and `dekophony_macos.zip`. Extract the archive and run `.\dekophony.exe --version` on Windows or `./dekophony --version` on Linux and macOS from the package root. The examples below use local build paths.
+Extract `dekophony_windows.zip`, `dekophony_linux.zip` or `dekophony_macos.zip` with all seven libraries from the same build. Keep the directory structure intact. Run `.\dekophony.exe --version` on Windows or `./dekophony --version` on Linux and macOS from the package root. See [installation](docs/integration.md#直接调用组件) for matching C headers.
 
-The CLI uses `dekophony_core` and [six component libraries](module/README.md#共享库). Deploy all seven libraries from the same build. Keep the Windows DLLs beside `dekophony.exe` and the Linux or macOS shared libraries in `lib/`. On Windows, `lib/` contains the import libraries. To link components from your own application, install the C headers from the same source release.
-
-- **E-AC-3 decoding** requires FFmpeg. The [E-AC-3 Decoder](module/eac3_decoder/README.md) wraps the FFmpeg command line. An in-house core decoder has yet to be implemented. The CLI checks `--ffmpeg PATH`, then the `FFMPEG` environment variable, then `ffmpeg` on `PATH`. Container input uses the first audio track.
+- **E-AC-3 decoding** requires FFmpeg. The [E-AC-3 Decoder](module/eac3_decoder/README.en.md) wraps the FFmpeg command line. An in-house core decoder has yet to be implemented. The CLI checks `--ffmpeg PATH`, then the `FFMPEG` environment variable, then `ffmpeg` on `PATH`. Container input uses the first audio track.
 - **Binaural rendering** requires a `.personalized_headphone` file. Rosella reads direction-dependent responses, distance parameters and the room model from this file. Other output modes work without it.
-- Run `cmake --install build --config Release --prefix stage` to install the CLI, shared libraries and public C headers under `stage/`. Windows installs DLLs in `bin/` and import libraries in `lib/`. To skip tests and their utilities, configure with `-DDEKOPHONY_BUILD_TESTS=OFF`.
-- **Optional tests** exercise decoding when CMake finds FFmpeg. You can specify the executable with `-DDEKOPHONY_TEST_FFMPEG:FILEPATH=...`. Set `-DDEKOPHONY_TEST_ROSELLA_MODEL:FILEPATH=...` to a model file to enable the binaural rendering and stream reset tests.
-- [Component benchmarks](tests/benchmark/README.md) use synthetic signals to check timing, spatial movement and export behavior. Run `ctest --test-dir build -C Release -L benchmark -V` to see per-component timings and the libraries loaded.
+- FFmpeg and a local headphone model enable [additional tests and benchmarks (Chinese)](tests/benchmark/README.md). To skip tests, pass `-DDEKOPHONY_BUILD_TESTS=OFF` at configure time.
 
-## Process a track
+## Command-line usage
 
 The examples assume the first audio track in `input.m4a` contains E-AC-3 JOC. Each command selects a single output. Substitute your model path in the headphone example.
 
@@ -46,38 +42,32 @@ The examples assume the first audio track in `input.m4a` contains E-AC-3 JOC. Ea
 |---|---|---|
 | ADM BWF | Default | One WAV. The default 5.1 bed plus 15 objects gives 21 tracks. |
 | DAMF | `--damf` | Three files with the same base name and extensions `.atmos`, `.atmos.audio` and `.atmos.metadata`. The default 0.1 bed gives 16 tracks. The 5.1 example above gives 21. |
-| Speaker WAV | `--speaker-layout` | One of 12 layouts from 2.0 to 9.1.6. See the [layout and channel order table](module/dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer.md). |
-| Headphone WAV | `--binaural` | Stereo at 48 kHz. Defaults to Mid distance and the Public filter bank. Without an explicit path, the CLI looks for `HRTF/binaural.personalized_headphone` next to the executable. |
+| Speaker WAV | `--speaker-layout` | One of 12 layouts from 2.0 to 9.1.6. See the [layout and channel order table](module/dolby_equal_power_speaker_renderer/README.en.md#output-and-channel-order). |
+| [Headphone WAV](module/rosella_binaural_renderer/README.en.md#file-rendering) | `--binaural` | Stereo at 48 kHz. Defaults to Mid distance and the Public filter bank. Without an explicit path, the CLI looks for `HRTF/binaural.personalized_headphone` next to the executable. |
 
 Without `-o`, the CLI writes to an `output/` directory next to the executable. The JOC file task writes a JSON report to `<output>.report.json` by default. Use `--report-json PATH` to choose a different location. Paths use UTF-8.
 
-### Master beds, levels and compatibility
+**Both master formats use 48 kHz, 24-bit integer PCM.** Only LFE carries audio in the bed. When the absolute sample peak exceeds 1, all tracks are attenuated together to −0.1 dBFS before truncation toward zero without dither. The JSON field `master_attenuation_db` records the positive reduction. Object gain remains in the metadata. Allow about 184 MB per minute for temporary storage.
 
-A bed is a set of tracks with fixed speaker labels. The JOC full-band signals occupy object tracks. Only the low-frequency effects (LFE) channel carries audio in the bed. The exporter writes silence to the other bed channels. Both formats accept `--bed-layout 5.1`, `7.1` and `7.1.2`. DAMF also accepts `0.1`. Changing the bed changes the track mapping and associated metadata. Objects and non-LFE bed channels default to Mid for binaural playback. LFE stays Off. DAMF encodes Mid as `undefined`, leaving the actual default to the receiving application.
-
-**Both master formats use 48 kHz, 24-bit integer PCM.** The exporter scans the whole program. If any sample exceeds 1 in absolute value, it attenuates all tracks by the same amount to reach a sample peak of −0.1 dBFS before quantization. The CLI reports the reduction and the JSON field `master_attenuation_db` records its positive magnitude. Quantization truncates toward zero without dither. Allow about 184 MB per minute for temporary storage in the output directory, in addition to the final files.
-
-Support for a 0.1 bed varies across applications. Select 5.1 explicitly if the receiving application expects a conventional bed. Some strict readers also flag ADM program names or DBMD. The [master export guide](module/atmos_master_exporter/docs/object-export.md) covers track numbering, metadata preservation and tested readers.
+Both formats support 5.1, 7.1 and 7.1.2 beds. DAMF also supports 0.1. Objects and non-LFE bed channels default to Mid, encoded as `undefined` in DAMF. LFE stays Off. Check the [Atmos Master Exporter README](module/atmos_master_exporter/README.en.md) and [export guide (Chinese)](module/atmos_master_exporter/docs/object-export.md) for 0.1 compatibility and strict ADM readers that flag programme names or DBMD.
 
 ### Rendering, diagnostics and external PCM
 
 - Speaker and headphone WAVs default to `float32`. Select `--speaker-format int24` or `--binaural-format int24` for integer output. On overload, `--clip-action` defaults to `ask`. For unattended runs choose `float32` to switch formats, `abort` to stop, or `continue` to allow clipping. The multichannel WAV channel mask is zero. Assign channels in layout order.
 - `--duration 30` processes about 30 seconds from the start, rounding up to whole frames. `--gain-db -3` adjusts the reconstructed audio level. `--dry-run` validates the configuration. See `--help` for all options.
-- `--bed PATH` supplies [decoded core PCM](module/eac3_decoder/docs/eac3-decoder.md) aligned to the input JOC stream. You still supply that stream. `--bed-layout` selects the master bed. `--keep-raw` saves 16 interleaved float32 channels before master attenuation, starting with LFE followed by objects 1 through 15.
-- The CLI renders an existing 2.0, 5.1 or 7.1 WAV through the [Multichannel PCM Source](module/multichannel_pcm/README.md) without FFmpeg. `--input-layout` specifies the input layout, inferred from the channel count by default. `--speaker-layout` selects the target speakers. WAV input defaults to headphone output and requires a Rosella model in that mode.
+- `--bed PATH` supplies [decoded core PCM](module/eac3_decoder/README.en.md#pcm-frame-format-and-channel-order) aligned to the input JOC stream. You still supply that stream. `--bed-layout` selects the master bed. `--keep-raw` saves 16 interleaved float32 channels before master attenuation, starting with LFE followed by objects 1 through 15.
 
 ```sh
 ./build/dekophony input.eac3 --metadata-only --print-metadata summary --report-json inspection.json
 ./build/dekophony input.eac3 --bed core.f32le --duration 30 --speaker-layout 5.1 -o preview.wav
-./build/dekophony mix.wav --input-layout 5.1 --binaural --personalized-headphone "listener.personalized_headphone" -o mix-headphones.wav
 ./build/dekophony mix.wav --input-layout 5.1 --speaker-layout 7.1.2 -o mix-speakers.wav
 ```
 
-WAV rendering runs at 48 kHz and defaults to that output rate. Use `--output-rate input` to convert back to the original rate. Run `--list-input-layouts` to list supported input layouts. Check the [channel order and WAV options](module/multichannel_pcm/docs/multichannel-pcm.md), especially the rear surrounds in 5.1. This path produces rendered WAV files only.
+Render an existing 2.0, 5.1 or 7.1 WAV without FFmpeg. The CLI infers the input layout from the channel count and defaults to headphone output with a Rosella model. Rendering runs at 48 kHz. Use `--output-rate input` to convert back to the original rate. Run `--list-input-layouts` and check [channel order](module/multichannel_pcm/README.en.md#cli-wav-input), especially the rear surrounds in 5.1. This path produces rendered WAV files only.
 
-The diagnostic metadata view is limited to one position block and up to 16 slots. Reconstruction handles multiple position blocks. See the [JOC interface](module/joc_rebuilder/docs/joc-rebuilder.md) for diagnostic limits, damaged frames and consistency checks.
+The diagnostic metadata view is limited to one position block and up to 16 slots. Reconstruction handles multiple position blocks. See the [JOC interface](module/joc_rebuilder/README.en.md#file-tasks-bitstream-validation-and-streaming) for diagnostic limits, damaged frames and consistency checks.
 
-## How the modules connect
+## Modules and data flow
 
 ```mermaid
 flowchart TB
@@ -95,22 +85,11 @@ flowchart TB
     exporter --> master["ADM BWF / DAMF"]
 ```
 
-| Role | Components and further reading |
-|---|---|
-| Generate object audio | [JOC Rebuilder](module/joc_rebuilder/README.md) · [Reconstruction equations](module/joc_rebuilder/docs/joc-rebuilder-math.en.md) · [Multichannel PCM Source](module/multichannel_pcm/README.md) · [Channel mapping](module/multichannel_pcm/docs/multichannel-pcm-math.md) |
-| Render to speakers | [Dolby Equal-Power Speaker Renderer](module/dolby_equal_power_speaker_renderer/README.md) · [Panning, calibration and downmix](module/dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer-math.en.md) |
-| Render to headphones | [Rosella Binaural Renderer](module/rosella_binaural_renderer/README.md) · [Binaural signal path](module/rosella_binaural_renderer/docs/binaural.en.md) · [Spherical harmonics and room convolution](module/rosella_binaural_renderer/docs/rosella-binaural-math.md) · [SIMD](module/rosella_binaural_renderer/docs/simd.en.md) |
-| Export object audio | [Dolby Atmos Master Exporter](module/atmos_master_exporter/README.md) · [ADM and DAMF mapping](module/atmos_master_exporter/docs/object-export.md) |
+The same JOC stream feeds two paths. The [E-AC-3 Decoder](module/eac3_decoder/README.en.md) supplies core PCM. The [JOC Rebuilder](module/joc_rebuilder/README.en.md) reads complete syncframes and extracts ID14 matrix parameters ([EMDF](module/emdf/README.en.md)) and ID11 scene data ([OAMD](module/oamd/README.en.md)), matching them to the PCM by sample time. An ordinary PCM mix takes the separate [Multichannel PCM Source](module/multichannel_pcm/README.en.md) fixed-position path.
 
-The same JOC stream feeds two paths. The decoder supplies core PCM. The rebuilder reads complete syncframes and extracts ID14 matrix parameters and ID11 scene data from EMDF, matching them to the PCM by sample time. An ordinary PCM mix takes the separate fixed-position path.
+Mathematical models: [JOC reconstruction](module/joc_rebuilder/docs/joc-rebuilder-math.en.md), [speaker rendering](module/dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer-math.en.md), [binaural rendering](module/rosella_binaural_renderer/docs/rosella-binaural-math.en.md), and [multichannel PCM channel mapping](module/multichannel_pcm/docs/multichannel-pcm-math.en.md). See [module interfaces (Chinese)](module/README.md) for how to replace a component.
 
-The [E-AC-3 Decoder](module/eac3_decoder/README.md), [EMDF](module/emdf/README.md) and [OAMD](module/oamd/README.md) components support JOC reconstruction. Each builds independently. Implementations live side by side in `module/`. Their interfaces define their role.
-
-## Integrate or replace a component
-
-- **Sources and exporters** share the [object frame contract](docs/object-audio.md). A source supplies contiguous timestamps, planar PCM and a scene. An exporter maps them into a target format. The current master exporter expects 15 full-band slots plus LFE. Both renderers can consume the smaller frames produced by a conventional multichannel source.
-- **Custom renderers** implement [`dekophony::speaker::Renderer`](include/dekophony/speaker_renderer.h) or [`dekophony::binaural::Renderer`](include/dekophony/binaural_renderer.h). A replacement core decoder implements [`dekophony::decoder::Decoder`](module/eac3_decoder/include/dekophony/eac3_decoder.h). Choose your own component name and select the implementation in the calling application. See [module integration](module/README.md).
-- **Host applications** can run file tasks through [`dekophony_core.h`](include/dekophony_core.h) or push compressed data and matched PCM and pull audio through [`dekophony_stream.h`](include/dekophony_stream.h). The [object audio C ABI](docs/object-audio-abi.md) carries both scene metadata and PCM across library boundaries. The [integration guide](docs/integration.md) includes CMake and C examples.
+Host applications can run file tasks through [`dekophony_core.h`](include/dekophony_core.h) or stream audio through [`dekophony_stream.h`](include/dekophony_stream.h). The [object audio C ABI (Chinese)](docs/object-audio-abi.md) carries scene metadata and PCM across library boundaries.
 
 ## License and references
 

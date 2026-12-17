@@ -1,15 +1,15 @@
-# 在应用中使用组件与 C 接口
+# 应用集成指南
 
 [项目主页](../README.md) · [模块与扩展](../module/README.md) · [对象帧与时钟](object-audio.md)
 
-| 应用需要 | 入口 | 谁负责读写 |
+| 应用场景 | 建议入口 | 数据读写职责 |
 |---|---|---|
 | 从文件生成母版、扬声器 WAV 或双耳 WAV | [`dekophony_task_execute`](../include/dekophony_core.h) | 库读取输入、调用已选后端、管理写盘与报告数据 |
 | 播放器自己读取数据并逐批接收 PCM | [`dekophony_stream_*`](../include/dekophony_stream.h) | 宿主推入已匹配的码流与 PCM，或直接提供 PCM |
 | 在共享库间传递完整场景和对象 PCM | [对象音频 C ABI v1](object-audio-abi.md) | 发送方保有数据，接收方在同步调用内读取 |
 | 自制音源、读取场景、替换渲染算法或写出其他格式 | [C++20 组件](../module/README.md) | 调用方选择组件并在内存中交付 `ObjectAudioFrame` |
 
-## 1　按需链接 C++ 组件
+## 1. 按需链接 C++ 组件
 
 各模块可以从仓库根目录单独配置，例如 `cmake -S module/multichannel_pcm -B build/pcm`。保留仓库的相对目录结构，组件会引用公共头文件、CMake 规则以及所需的共享代码。独立构建不要求编译主 CLI。
 
@@ -31,7 +31,7 @@ endif()
 
 两个目标会传递所需的公共头文件目录。MSVC 下示例让应用与静态库使用相同的运行库。把 [PCM 音源](../module/multichannel_pcm/README.md) 的 `pull(frame)` 输出直接传给[扬声器](../module/dolby_equal_power_speaker_renderer/README.md) 的 `render(frame, pcm)`。若还要监听耳机，可把同一个只读帧传给[双耳接口](../include/dekophony/binaural_renderer.h)，并在结束时单独收集 `finish` 的输出。
 
-## 2　共享库和文件任务
+## 2. 共享库与文件任务
 
 ### 直接调用组件
 
@@ -67,13 +67,13 @@ ctest --test-dir build/package-test -C Release --output-on-failure
 
 | `operation` | 关键字段 |
 |---|---|
-| `DEKOPHONY_OP_ADM_BWF`、`DEKOPHONY_OP_DAMF` | `bed_layout = NULL` 选择各自默认 Bed。v5 的 `adm_binaural_mode = 0` 表示 Off，需复现 CLI 默认值时显式写 `DEKOPHONY_BINAURAL_MID`。详见[完整 C 示例](../module/atmos_master_exporter/docs/object-export.md)。 |
+| `DEKOPHONY_OP_ADM_BWF`、`DEKOPHONY_OP_DAMF` | `bed_layout = NULL` 选择各自默认 Bed。v5 的 `adm_binaural_mode = 0` 表示 Off，需复现 CLI 默认值时显式写 `DEKOPHONY_BINAURAL_MID`。详见[完整 C 示例](../module/atmos_master_exporter/README.md#c-文件任务)。 |
 | `DEKOPHONY_OP_SPEAKER` | `speaker_layout_name` 选择输出布局。`speaker_metadata_offset` 为 0 时使用文件默认补偿 1473。 |
 | `DEKOPHONY_OP_BINAURAL` | 填写 `personalized_headphone_path`。`binaural_mode` 和 `rosella_filterbank` 为 0 时分别取 Mid 和 Public。 |
 
-两个 WAV 模式的 `output_format` 默认为 `DEKOPHONY_FORMAT_FLOAT32`。输出整数 WAV 时用 `clip_action` 指定超出满幅后的处理。母版固定写 24 位，使用[导出器的全局衰减规则](../module/atmos_master_exporter/docs/object-export.md)。
+两个 WAV 模式的 `output_format` 默认为 `DEKOPHONY_FORMAT_FLOAT32`。输出整数 WAV 时用 `clip_action` 指定超出满幅后的处理。母版固定写 24 位，使用[导出器的全局衰减规则](../module/atmos_master_exporter/docs/object-export.md#母版峰值保护与量化)。
 
-## 3　C 流的输入和输出
+## 3. C 流式接口的输入与输出
 
 一个 `dekophony_stream` 服务一个顺序播放的节目，同一实例在一个线程中操作。创建配置与缓冲结构均先清零，填 `struct_size = sizeof(...)` 和 `struct_version = DEKOPHONY_ABI_VERSION`。通过 `config.input` 选择路径，推入时由 `buffer.kind` 区分具体数据。
 
@@ -89,8 +89,8 @@ ctest --test-dir build/package-test -C Release --output-on-failure
 C 流将 `binaural_tail_seconds = 0` 解释为默认的 5 秒。需要明确指定 0 秒时，同时设置 `reserved_binaural_flags = DEKOPHONY_STREAM_F_EXPLICIT_TAIL`。该标志只影响流接口，沿用 ABI 8 的配置大小。
 
 - **声道与单位**　`sample_count`、`consumed_samples`、`produced_samples` 均按每声道采样数计。`consumed_bytes` 只计裸流字节。每次检查返回值后再使用相应计数。
-- **读出 PCM**　查询 `dekophony_stream_status` 得到 `output_channels`。调用 `pull` 前设置 `out_pcm` 和每声道容量 `sample_count`。返回时 `sample_count` 会被实际产出数覆盖，下次调用必须重填容量。扬声器和双耳返回交错 float32。双耳可能连续多次返回零对采样，详见[缓冲与排空](../module/rosella_binaural_renderer/docs/rosella-binaural.md)。
-- **接收场景和 PCM**　选择 `DEKOPHONY_STREAM_OUT_OBJECT_FRAME`，用 `dekophony_stream_create_object_source` 为 E-AC-3 或多声道 PCM 注册同步回调。详见[跨库传帧示例](object-audio-abi.md#从核心-dll-接收重建结果)。
+- **读出 PCM**　查询 `dekophony_stream_status` 得到 `output_channels`。调用 `pull` 前设置 `out_pcm` 和每声道容量 `sample_count`。返回时 `sample_count` 会被实际产出数覆盖，下次调用必须重填容量。扬声器和双耳返回交错 float32。双耳可能连续多次返回零对采样，详见[缓冲与排空](../module/rosella_binaural_renderer/README.md#缓冲与宿主适配)。
+- **接收场景和 PCM**　选择 `DEKOPHONY_STREAM_OUT_OBJECT_FRAME`，用 `dekophony_stream_create_object_source` 为 E-AC-3 或多声道 PCM 注册同步回调。详见[跨库传帧示例](object-audio-abi.md#核心库的对象帧输出)。
 - **读出对象**　`DEKOPHONY_STREAM_OUT_PCM_OBJECTS16` 返回连续的 `[16][1536]` 帧，平面 0 为 LFE。这条路径仅传音频。建议以 1536 的整数倍为容量读取。小容量读取会切分线性缓冲，拼齐整帧后再按平面解释。禁止对象 16 路输入再选择相同输出。CLI 的 `--keep-raw` 文件则按采样时刻交错。
 - **结束和复用**　边推边拉。输入结束后调用 `dekophony_stream_flush`，继续读取至空。`ended` 表示已经结束输入，缓冲里仍可能有音频。`dekophony_stream_reset` 丢弃未取走的数据，重置解析、重建、渲染与计数器。复用时从新节目的起点开始。同一实例不支持直接跳到中间。使用完调用 `dekophony_stream_destroy`。
 
