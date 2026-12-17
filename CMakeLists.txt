@@ -212,6 +212,24 @@ if(DEKOPHONY_BUILD_TESTS)
     dekophony_native_settings(dekophony_module_tests)
     target_link_libraries(dekophony_module_tests PRIVATE ${DEKOPHONY_MODULES})
     add_test(NAME module_chain COMMAND dekophony_module_tests)
+    # Exercise the public module ABIs, without linking the orchestration library.
+    add_executable(dekophony_bench tests/benchmark/modules.cpp tests/benchmark/runner.cpp)
+    dekophony_component(dekophony_bench)
+    dekophony_use_shared_object(dekophony_bench dekophony_sha256 core/foundation/sha256.cpp)
+    target_link_libraries(dekophony_bench PRIVATE ${DEKOPHONY_MODULES} ${CMAKE_DL_LIBS})
+    function(dekophony_benchmark name module)
+        add_test(NAME benchmark_${name}
+            COMMAND dekophony_bench ${name} "$<TARGET_FILE:${module}>" ${ARGN})
+        set_tests_properties(benchmark_${name} PROPERTIES LABELS benchmark RUN_SERIAL TRUE)
+    endfunction()
+    dekophony_benchmark(pcm dekophony_multichannel_pcm)
+    dekophony_benchmark(joc dekophony_joc)
+    if(DEKOPHONY_TEST_FFMPEG)
+        dekophony_benchmark(ffmpeg dekophony_eac3)
+        set_tests_properties(benchmark_ffmpeg PROPERTIES FIXTURES_REQUIRED encoded_pcm
+            WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/module/eac3_decoder"
+            ENVIRONMENT "FFMPEG=${DEKOPHONY_TEST_FFMPEG}")
+    endif()
     # The public headers must stay valid C and C++: these targets exist to prove it.
     add_library(dekophony_headers_c OBJECT tests/test_headers.c)
     target_link_libraries(dekophony_headers_c PRIVATE dekophony_core ${DEKOPHONY_MODULES})
