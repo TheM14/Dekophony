@@ -27,6 +27,7 @@ CLI 经 `dekophony_core` 调用[六个独立组件](module/README.md#共享库)�
 - **双耳渲染** 需要自备 `.personalized_headphone` 文件。Rosella 从中读取听者的方向响应、距离参数和房间模型。其他输出无需此文件。
 - **安装**时执行 `cmake --install build --config Release --prefix stage`，程序、库与公共 C 头文件分别放入 `stage/bin/`、`stage/lib/` 和 `stage/include/`。Windows 的 DLL 也位于 `stage/bin/`。跳过测试可在配置时传 `-DDEKOPHONY_BUILD_TESTS=OFF`。
 - **可选测试**随配置启用。CMake 找到 FFmpeg 后，CTest 会验证实际解码。可用 `-DDEKOPHONY_TEST_FFMPEG:FILEPATH=...` 指定可执行文件。另可用 `-DDEKOPHONY_TEST_ROSELLA_MODEL:FILEPATH=...` 指定模型，启用双耳渲染和流复位测试。
+- [组件基准测试](tests/benchmark/README.md)使用合成信号检查帧时序、空间移动和导出行为。运行 `ctest --test-dir build -C Release -L benchmark -V` 可查看各组件的耗时与实际加载的库。
 
 ## 处理一首歌
 

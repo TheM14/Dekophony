@@ -27,6 +27,7 @@ The CLI uses `dekophony_core` and [six component libraries](module/README.md#共
 - **Binaural rendering** requires a `.personalized_headphone` file. Rosella reads direction-dependent responses, distance parameters and the room model from this file. Other output modes work without it.
 - Run `cmake --install build --config Release --prefix stage` to install the CLI, shared libraries and public C headers under `stage/`. Windows installs DLLs in `bin/` and import libraries in `lib/`. To skip tests and their utilities, configure with `-DDEKOPHONY_BUILD_TESTS=OFF`.
 - **Optional tests** exercise decoding when CMake finds FFmpeg. You can specify the executable with `-DDEKOPHONY_TEST_FFMPEG:FILEPATH=...`. Set `-DDEKOPHONY_TEST_ROSELLA_MODEL:FILEPATH=...` to a model file to enable the binaural rendering and stream reset tests.
+- [Component benchmarks](tests/benchmark/README.md) use synthetic signals to check timing, spatial movement and export behavior. Run `ctest --test-dir build -C Release -L benchmark -V` to see per-component timings and the libraries loaded.
 
 ## Process a track
 
