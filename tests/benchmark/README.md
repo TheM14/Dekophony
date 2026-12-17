@@ -15,7 +15,12 @@ ctest --test-dir build -C Release -L benchmark -V
 | `pcm` | 5.1，80 帧另加 37 点。左前为 500 Hz 正弦，LFE 为脉冲 | 平面映射、静音泄漏、PTS 连续、短帧排空 |
 | `joc` | 同一载体的 80 个完整帧，配合连续序号的[双块场景](../support/synthetic_joc.h)，单线程 | 帧时钟、元数据块数、LFE 脉冲延迟、对象能量与有限值 |
 | `ffmpeg` | 由 CTest 现场编码的 4 帧 5.1 左前 440 Hz 正弦 | 帧长、布局、PTS、声道能量与 EOF。计入 FFmpeg 启动和临时文件读写，排除编码 |
+| `speaker` | 一个对象从左前移动到右前，7.1.2 输出 | 左右端对应声道的功率优势、中途的中置声像、持续输出与有限值 |
+| `adm` 和 `damf` | 同一运动轨迹，输入峰值 1.25，分别使用默认 5.1 和 0.1 Bed | 轨道数、样本数、空间更新、文件组成及大小、全局衰减与 −0.1 dBFS 目标，允许 0.01 dB 误差 |
+| `rosella_public` 和 `rosella_captured` | 同一轨迹，每种滤波器组单独计时，尾声预算 0 秒 | 跨 64 帧批次、场景更新、双耳均有有限能量、排空后的总长度 |
 
-CMake 找到 FFmpeg 时启用 `ffmpeg`，也可用 `-DDEKOPHONY_TEST_FFMPEG:FILEPATH=...` 指定。`decoder_fixture` 是生成输入的准备步骤。
+渲染和导出各用 80 帧，每帧每声道 1536 点。在 15 个全频槽中仅第一个携带 500 Hz 正弦，另有独立 LFE 脉冲。渲染输入正弦振幅为 0.2，导出时提高到 1.25 以触发衰减。导出包含写盘和最终封装，测试结束后清理临时输出。
+
+CMake 找到 FFmpeg 时启用 `ffmpeg`，也可用 `-DDEKOPHONY_TEST_FFMPEG:FILEPATH=...` 指定。`decoder_fixture` 是生成输入的准备步骤。Rosella 通过 `-DDEKOPHONY_TEST_ROSELLA_MODEL:FILEPATH=...` 指定本地模型才启用，计时包含模型加载。两类可选资源缺失时仍可运行其余五项。
 
 只比较同一机器、编译配置、输入和资源下的多次结果。耗时用于观察变化，CI 根据行为检查和 API 错误判定成败。算法更新可以改变具体样本，跨版本字节比较仅适合预期计算完全不变的本地重构核验。请勿提交真实音频、个人模型、测试产物或带有本机路径的日志。
