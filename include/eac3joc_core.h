@@ -86,6 +86,7 @@ EJOC_API const char* EJOC_CALL ejoc_build_info(void);
 EJOC_API ejoc_renderer_handle EJOC_CALL ejoc_renderer_create(void);
 EJOC_API void EJOC_CALL ejoc_renderer_destroy(ejoc_renderer_handle handle);
 EJOC_API int EJOC_CALL ejoc_renderer_reset(ejoc_renderer_handle handle);
+/* A new renderer uses only its caller. The total includes the caller and is clamped to [1, 15]. */
 EJOC_API int EJOC_CALL ejoc_renderer_set_threads(ejoc_renderer_handle handle, uint32_t total_threads);
 /*
 core_channel_count comes from joc_dmx_config_idx: 5 for configurations 0 and 3,

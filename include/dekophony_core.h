@@ -380,7 +380,7 @@ typedef struct dekophony_task_config {
     double gain_db;                     /* default 0 */
     uint64_t duration_frames;           /* 0 = the whole stream */
     uint32_t progress_interval_frames;  /* default 1000 */
-    uint32_t native_threads;            /* 0 = automatic */
+    uint32_t native_threads;            /* JOC threads including caller. 0 selects 1, maximum 15. */
 
     /* diagnostics */
     uint32_t print_metadata;            /* 0 none, 1 summary, 2 per frame */

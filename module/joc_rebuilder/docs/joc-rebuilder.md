@@ -22,10 +22,12 @@
 | `Options` 字段 | 默认值 | 说明 |
 |---|---:|---|
 | `gain_db` | 0 | 输出幅度增益，有限且在 −200 到 200 dB 内。 |
-| `native_threads` | 0 | 内核自行选择，非零指定包含调用线程的总数，上限 15。 |
+| `native_threads` | 0 | JOC 重建使用的总线程数，包含调用线程。0 或 1 表示仅在调用线程上执行，超过 15 按 15 处理。 |
 | `object_delay_samples` | 1473 | 传给使用方的元数据补偿，单位为采样。C++ 接口可以显式写 0。原文件任务配置的 0 表示采用默认值。 |
 | `frame_limit` | 0 | 0 为不限，非零为输出前缀长度。达到上限即停止喂入。若前缀全是坏帧，仍需向后查找首个可靠布局。 |
 | `lock_initial_phase` | false | 同一布局内，默认随每个有效 ID14 选择环绕相移，与 C 流式入口一致。文件任务设为 true，沿用首个有效配置的相移选择，保持原有文件处理行为。 |
+
+CLI 省略 `--native-threads` 时使用单线程重建。显式指定时要求正整数，例如 `--native-threads 4` 使用调用线程和 3 个工作线程。此选项只控制 JOC 重建，FFmpeg、渲染及写盘各自调度。
 
 `stats()` 返回只读引用。`frames`、`last_object_count`、`last_clipgain` 随成功输出更新，后两项是最近一次交给内核的参数。其他计数随解析提前更新，包括 OAMD 载荷数、缺帧、截断、对象数限制、参数带和时槽错误、多余数据、多容器及跨层不一致。重开或销毁实例会使先前引用失效。缺失 ID14 和载荷内部损坏并非一律致命，详见[数学说明](joc-rebuilder-math.md)中的状态表。
 
@@ -113,7 +115,7 @@ bool run(const std::string& path, std::uint64_t frames, dekophony::decoder::Deco
 
 [动态库头文件](../include/dekophony_joc.h)定义 JOC ABI v1。先比较 `dekophony_joc_abi_version()` 与头文件常量。调用方为每条连续的码流创建一个重建会话，另为每个仍在使用的输出帧创建一个缓冲区。单线程同步消费只需一个缓冲区。
 
-1. 用 `dekophony_joc_create(0.0, 0, 1473, 0, 0, &session)` 创建默认会话。这五个值依次为增益 dB、自动线程数、对象延迟样本数、不限帧数和按帧使用相位标志。兼容旧文件任务时把最后一个标志设为 1。
+1. 用 `dekophony_joc_create(0.0, 0, 1473, 0, 0, &session)` 创建默认会话。这五个值依次为增益 dB、重建线程数（0 表示默认单线程）、对象延迟样本数、不限帧数和按帧使用相位标志。兼容旧文件任务时把最后一个标志设为 1。
 2. 用 `dekophony_joc_push_metadata` 按字节顺序输入原始基本流，包含依赖子流。输入结束时调用 `dekophony_joc_finish_metadata`。`dekophony_joc_layout` 返回 0 时布局尚未确定。每当 `dekophony_joc_ready` 为真，重建器就能消费一帧对应的[基础 PCM](../../../include/dekophony_core_pcm.h)。
 3. 先调用 `dekophony_joc_output_create(&buffer)`。下面的函数处理一个就绪帧，`consume` 返回前必须完成同步读取。输入 PCM 可以来自 `dekophony_eac3_read` 或其他符合基础 PCM 契约的上游。
 

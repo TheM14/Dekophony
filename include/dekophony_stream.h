@@ -65,7 +65,7 @@ typedef struct dekophony_stream_config {
     double binaural_tail_seconds;     /* default 5.0 */
     uint32_t object_delay_samples;    /* default 0 for PCM_LAYOUT, per-frame for OBJECT_FRAME, else 1473 */
     double gain_db;                   /* default 0 */
-    uint32_t native_threads;
+    uint32_t native_threads;          /* JOC threads including caller. 0 selects 1, maximum 15. */
     uint32_t rosella_filterbank;      /* dekophony_rosella_filterbank; Rosella input, 0 = PUBLIC */
     const char* personalized_headphone_path; /* Rosella .personalized_headphone input */
     uint32_t reserved_binaural_flags; /* 0 or DEKOPHONY_STREAM_F_EXPLICIT_TAIL */

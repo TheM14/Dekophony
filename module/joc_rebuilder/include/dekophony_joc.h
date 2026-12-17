@@ -49,7 +49,8 @@ typedef struct dekophony_joc_summary {
 } dekophony_joc_summary;
 #pragma pack(pop)
 
-/* frame_limit 0 reads all frames. lock_initial_phase is 0 for streams, 1 for legacy file tasks. */
+/* native_threads counts the caller. 0 selects a single thread. Values above 15 use 15.
+ * frame_limit 0 reads all frames. lock_initial_phase is 0 for streams, 1 for legacy file tasks. */
 DEKOPHONY_JOC_API int32_t DEKOPHONY_CALL dekophony_joc_create(
     double gain_db, uint32_t native_threads, uint32_t object_delay_samples,
     uint64_t frame_limit, uint32_t lock_initial_phase, dekophony_joc_rebuilder** out);

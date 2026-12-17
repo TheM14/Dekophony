@@ -10,7 +10,7 @@ namespace dekophony::rebuild {
 
 struct Options {
     double gain_db = 0;
-    std::uint32_t native_threads = 0;
+    std::uint32_t native_threads = 0;  // Includes the caller. 0 selects 1, maximum 15.
     std::uint32_t object_delay_samples = 1473;
     std::uint64_t frame_limit = 0;  // zero means the entire stream
     // Legacy file tasks use the initial phase flag even if a later ID14

@@ -147,7 +147,7 @@ void print_usage() {
         "  --eac3-drc-scale X    E-AC-3 解码器 -drc_scale，0=关闭码流 dynrng，默认 0\n"
         "  --eac3-target-level N E-AC-3 解码器 -target_level，0=不施加，默认 0\n"
         "  --backend B           JOC/扬声器 DSP 后端 auto|native\n"
-        "  --native-threads N    原生 DSP 总线程数；默认在 4 核以上使用 2\n"
+        "  --native-threads N    JOC 重建总线程数（含调用线程），默认 1，超过 15 按 15 处理\n"
         "\n"
         "诊断:\n"
         "  --print-metadata M    诊断元数据输出 none|summary|frames，默认 none\n"
