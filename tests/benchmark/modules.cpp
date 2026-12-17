@@ -63,9 +63,9 @@ void joc(const char* path) {
         metadata[i] = std::to_array(synthetic_joc_frame);
         synthetic_joc_set_sequence(metadata[i].data(), i + 1);
     }
-    measure("JOC 5.1, one active object, one thread", samples, [&](bool verify) {
+    const auto run = [&](uint32_t threads, bool verify) {
         dekophony_joc_rebuilder* session = nullptr;
-        CHECK(dekophony_joc_create(0, 1, 1473, 0, 0, &session) == DEKOPHONY_OK);
+        CHECK(dekophony_joc_create(0, threads, 1473, 0, 0, &session) == DEKOPHONY_OK);
         auto owner = own(session, dekophony_joc_destroy);
         dekophony_joc_output* output = nullptr;
         CHECK(dekophony_joc_output_create(&output) == DEKOPHONY_OK);
@@ -89,7 +89,12 @@ void joc(const char* path) {
             CHECK(power(frame->pcm_planar, frame->pcm_count) < 1.0);
         }
         CHECK(!dekophony_joc_ready(session));
-    });
+    };
+    for (const auto requested : {1u, 2u, 4u, 8u, 16u}) {
+        const auto label = "JOC 5.1, one active object, requested threads=" + std::to_string(requested) +
+                           (requested == 16 ? " (capped at 15)" : "");
+        measure(label.c_str(), samples, [&](bool verify) { run(requested, verify); });
+    }
 }
 
 // Reuse the decoder_fixture CTest signal. Encoding is outside the measurement.

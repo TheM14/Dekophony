@@ -2187,6 +2187,42 @@ bool near(float value, float expected, float tolerance) {
     return std::fabs(value - expected) <= tolerance;
 }
 
+void test_joc_reconstruction_threads() {
+    FrameCase frame;
+    frame.handle = ejoc_renderer_create();
+    CHECK(frame.handle != nullptr);
+    if (!frame.handle) { return; }
+    CHECK(ejoc_renderer_thread_count(frame.handle) == 1u);
+
+    // Make every object active with a different gain, so a missing or
+    // misrouted job cannot be hidden by the other planes.
+    constexpr std::uint32_t all_objects = (1u << EJOC_MAX_OBJECTS) - 1u;
+    for (int i = 0; i < EJOC_MAX_OBJECTS; ++i) {
+        frame.n_bands[i] = 1;
+        frame.n_dpoints[i] = 1;
+        frame.dq[FrameCase::dq_index(i, 0, 0, 0)] = (i + 1) / 16.0;
+    }
+    std::uint32_t seq = 0;
+    float previous = 0.0f;
+    for (const auto requested : {2u, 4u, 8u, 16u, 1u}) {
+        CHECK(ejoc_renderer_set_threads(frame.handle, requested) == 0);
+        CHECK(ejoc_renderer_thread_count(frame.handle) == std::min<std::uint32_t>(requested, EJOC_MAX_OBJECTS));
+        // Change the worker count between consecutive frames. The delayed
+        // LFE marker must survive, even when returning to the caller alone.
+        const float impulse = static_cast<float>(++seq) / 8.0f;
+        frame.bed[0] = impulse;
+        frame.lfe.back() = impulse;
+        CHECK(frame.render(EJOC_CORE_CHANNELS, EJOC_CORE_CHANNELS, EJOC_FRAME_STATUS_OK,
+                           seq, true, all_objects, 1.0));
+        CHECK(near(frame.at(0, DEKOPHONY_LFE_DELAY_SAMPLES - 1), previous, 1e-6f));
+        for (int i = 0; i < EJOC_MAX_OBJECTS; ++i) {
+            const float expected = impulse * static_cast<float>(i + 1) / 16.0f;
+            CHECK(near(frame.at(i + 1, DEKOPHONY_LFE_DELAY_SAMPLES), expected, 2e-4f));
+        }
+        previous = impulse;
+    }
+}
+
 void test_joc_lfe_clipgain_ramp() {
     FrameCase frame;
     frame.create();
@@ -3152,6 +3188,7 @@ int main(int argc, char** argv) {
     test_joc_truncated_payload_status();
     test_joc_container_selection();
     test_eac3_frame_truncated_joc_payload();
+    test_joc_reconstruction_threads();
     test_joc_lfe_clipgain_ramp();
     test_joc_passthrough_8_plane_layout();
     test_joc_no_metadata_midstream_holds();
