@@ -112,4 +112,4 @@ The [E-AC-3 Decoder](module/eac3_decoder/README.md), [EMDF](module/emdf/README.m
 
 ## License and references
 
-Dekophony uses the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for resources and data tables. The [Python reference](docs/archive/python-reference.md) is archived for historical research.
+Dekophony uses the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for resources and data tables.

@@ -112,4 +112,4 @@ flowchart TB
 
 ## 许可与参考资料
 
-项目采用 [MIT 许可](LICENSE)。第三方资源、数据表和相关声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。[Python Reference](docs/archive/python-reference.md) 已归档，保留作历史研究。
+项目采用 [MIT 许可](LICENSE)。第三方资源、数据表和相关声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
