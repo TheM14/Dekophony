@@ -25,7 +25,7 @@ Windows 下可直接运行 `.\build\dekophony.exe`。使用 Visual Studio 等多
 
 - **E-AC-3 输入**支持裸流、MP4/M4A、分片 MP4、Matroska（MKV/MKA）及 MPEG-TS/M2TS。[原生解复用与解码](module/eac3_decoder/README.md#容器选轨与时间戳)均无需安装 FFmpeg。
 - **双耳渲染** 需要自备 `.personalized_headphone` 文件。Rosella 从中读取听者的方向响应、距离参数和房间模型。其他输出无需此文件。
-- **可选测试**和[组件基准测试](tests/benchmark/README.md)可使用 FFmpeg 和本地耳机模型。跳过测试可在配置时传 `-DDEKOPHONY_BUILD_TESTS=OFF`。
+- **可选测试**　CMake 找到 FFmpeg 时，CTest 会用它生成一段 E-AC-3 测试码流，供原生解码测试和[组件基准测试](tests/benchmark/README.md)使用。部分双耳测试另需本地耳机模型。要跳过测试，配置时传 `-DDEKOPHONY_BUILD_TESTS=OFF`。
 
 ## 命令行用法
 
@@ -85,7 +85,9 @@ flowchart TB
     exporter --> master["ADM BWF / DAMF"]
 ```
 
-[模块与扩展](module/README.md)列出每种实现的接口、数学模型和替换方式。宿主应用可通过 [`dekophony_core.h`](include/dekophony_core.h) 运行文件任务，或通过 [`dekophony_stream.h`](include/dekophony_stream.h) 逐批收发音频。跨共享库传递场景与 PCM 使用[对象音频 C ABI](docs/object-audio-abi.md)。
+各模块的数学模型涵盖 [E-AC-3 解码](module/eac3_decoder/docs/eac3-decoder-math.md)、[JOC 对象重建](module/joc_rebuilder/docs/joc-rebuilder-math.md)、[多声道 PCM 映射](module/multichannel_pcm/docs/multichannel-pcm-math.md)、[扬声器渲染](module/dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer-math.md)和[双耳渲染](module/rosella_binaural_renderer/docs/rosella-binaural-math.md)。[模块与扩展](module/README.md)列出各组件的接口和替换方式。
+
+宿主应用可通过 [`dekophony_core.h`](include/dekophony_core.h) 运行文件任务，或通过 [`dekophony_stream.h`](include/dekophony_stream.h) 逐批收发音频。跨共享库传递场景与 PCM 使用[对象音频 C ABI](docs/object-audio-abi.md)。
 
 ## 许可与参考资料
 

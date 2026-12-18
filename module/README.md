@@ -6,6 +6,7 @@
 
 | 职责 | 当前实现 | 数据流与接口 | 模型与映射 |
 | --- | --- | --- | --- |
+| 基础解码 | [E-AC-3 Decoder](eac3_decoder/README.md)（[EN](eac3_decoder/README.en.md)） | 从 E-AC-3 同步帧恢复多声道 PCM，按采样时间交给 JOC 重建器。 | [E-AC-3 解码](eac3_decoder/docs/eac3-decoder-math.md)（[EN](eac3_decoder/docs/eac3-decoder-math.en.md)） |
 | 空间音频生成 | [JOC Rebuilder](joc_rebuilder/README.md)（[EN](joc_rebuilder/README.en.md)）、[Multichannel PCM Source](multichannel_pcm/README.md)（[EN](multichannel_pcm/README.en.md)） | 前者用基础 PCM 和码流元数据重建对象，后者把多声道 PCM 映射到固定位置。两者都输出对象帧。 | [JOC 重建](joc_rebuilder/docs/joc-rebuilder-math.md)（[EN](joc_rebuilder/docs/joc-rebuilder-math.en.md)） · [PCM 声道映射](multichannel_pcm/docs/multichannel-pcm-math.md)（[EN](multichannel_pcm/docs/multichannel-pcm-math.en.md)） |
 | 扬声器渲染输出 | [Dolby Equal-Power Speaker Renderer](dolby_equal_power_speaker_renderer/README.md)（[EN](dolby_equal_power_speaker_renderer/README.en.md)） | [`dekophony::speaker::Renderer`](../include/dekophony/speaker_renderer.h) 接收对象帧，按目标布局输出等长、交错排列的多声道 PCM。 | [声像、校准与下混](dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer-math.md)（[EN](dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer-math.en.md)） |
 | 双耳渲染输出 | [Rosella Binaural Renderer](rosella_binaural_renderer/README.md)（[EN](rosella_binaural_renderer/README.en.md)） | [`dekophony::binaural::Renderer`](../include/dekophony/binaural_renderer.h) 接收对象帧，输出左右声道 PCM。允许内部缓冲，节目结束时调用 `finish` 排空。 | [球谐函数与房间卷积](rosella_binaural_renderer/docs/rosella-binaural-math.md)（[EN](rosella_binaural_renderer/docs/rosella-binaural-math.en.md)） |
@@ -13,7 +14,7 @@
 
 普通多声道音源生成的对象帧可直接送入两种渲染器。当前母版导出器要求 15 个对象槽和 1 路 LFE。
 
-[E-AC-3 Decoder](eac3_decoder/README.md)（[EN](eac3_decoder/README.en.md)）提供基础 PCM。JOC Rebuilder 从同一码流的同步帧中经 [EMDF](emdf/README.md)（[EN](emdf/README.en.md)）提取矩阵参数（ID 14）和 [OAMD](oamd/README.md)（[EN](oamd/README.en.md)）场景（ID 11），按采样时间与 PCM 配对。解码器和两个解析器均可独立构建。自定义音源可以直接构造对象帧。
+JOC Rebuilder 从同一码流的同步帧中经 [EMDF](emdf/README.md)（[EN](emdf/README.en.md)）提取矩阵参数（ID 14）和 [OAMD](oamd/README.md)（[EN](oamd/README.en.md)）场景（ID 11），按采样时间与基础 PCM 配对。解码器和两个解析器均可独立构建。自定义音源可以直接构造对象帧。
 
 ## 共享库
 

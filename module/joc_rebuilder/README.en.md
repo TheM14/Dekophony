@@ -161,5 +161,6 @@ int32_t rebuild_one(dekophony_joc_rebuilder* session, const dekophony_core_pcm_f
 
 ## Implementation and derivation
 
+- [Section 12 of the E-AC-3 decoding model](../eac3_decoder/docs/eac3-decoder-math.en.md#12-discrete-channel-output-and-the-joc-time-base) explains the core PCM channel order and how sample indices align each frame with its JOC payload.
 - [Reconstruction kernel](src/reconstruction_kernel.cpp) receives matrices and PCM through the [frame adapter](src/kernel_adapter.cpp).
 - [Mathematical model](docs/joc-rebuilder-math.en.md) derives `clipgain`, QMF analysis, phase compensation, parameter-band expansion, interpolation, synthesis, error recovery, and delay measurements end to end.

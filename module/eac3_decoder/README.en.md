@@ -1,6 +1,6 @@
 # E-AC-3 Decoder
 
-[中文](README.md) · [Standalone build](#standalone-build) · [Minimal example](#minimal-example) · [Session contract](#decode-session-and-call-order) · [PCM frame format](#pcm-frame-format-and-channel-order) · [Native decoding](#native-decoding-and-container-input) · [Shared C library](#shared-library-session)
+[中文](README.md) · [Standalone build](#standalone-build) · [Minimal example](#minimal-example) · [Session contract](#decode-session-and-call-order) · [PCM frame format](#pcm-frame-format-and-channel-order) · [Native decoding](#native-decoding-and-container-input) · [Shared C library](#shared-library-session) · [Mathematics](docs/eac3-decoder-math.en.md) ([中文](docs/eac3-decoder-math.md))
 
 The [default decoder](include/dekophony/eac3_decoder.h) decodes elementary streams in process, on demand, without external executables or temporary PCM. The [raw streaming API](include/dekophony/eac3_raw.h) supports variable sample rates and block counts.
 
@@ -55,10 +55,10 @@ Each `dekophony::decoder::Decoder` instance is exclusively owned by its caller a
 
 | Method | Contract on success |
 |---|---|
-| `check() const` | Verifies runtime dependencies (default succeeds) without decoding. |
+| `check() const` | The native decoder returns success. Custom backends can check prerequisites here without decoding. |
 | `open(const DecodeRequest&)` | Discards any prior session and starts at sample 0. Caller keeps the input file readable while open. |
 | `read(CorePcmFrame&, bool& eof)` | Yields one complete frame per call. Frame data is valid only when `ok()` and `eof == false`. Repeated reads after EOF succeed with `eof == true`. |
-| `close()` | Idempotent; releases session state and owned temporary files (also invoked by destructor). No seek—reopen to replay. |
+| `close()` | Closes the input file and releases decoder state. Repeated calls are safe. Reopen to replay from the start. |
 
 `DecodeRequest` fields:
 
@@ -86,7 +86,7 @@ For audio frame $f \ge 0$, `audio::CorePcmFrame` owns `std::vector<float> interl
 
 Index 3 is always LFE; `Unknown` applies only prior to layout detection. The layout remains fixed for the session. Custom backends must reorder native channel layouts prior to returning frames and must not pre-compensate delay.
 
-**Time origin and custom backends.** PTS 0 denotes the first untrimmed decoded sample. In raw-stream experiments, FFmpeg-decoded 5.1 and 7.1 front-left impulses lag the pre-encoded waveform by 256 samples, and JOC reconstruction adds 1217 samples, yielding the default 1473-sample metadata offset (see [JOC mathematics §11.2 and Appendix C](../joc_rebuilder/docs/joc-rebuilder-math.en.md)). Replacement decoders that trim initial padding must account for this offset in their adapter rather than shifting frame indices.
+**Time origin and custom backends.** PTS 0 denotes the first untrimmed decoded sample. In the 5.1 and 7.1 [impulse measurements](../joc_rebuilder/docs/joc-rebuilder-math.en.md#appendix-c-segmented-verification-of-core-pcm-and-reconstruction-delays), the decoded front-left peak occurs 256 samples after the original impulse. JOC reconstruction adds 1217 samples, giving the default metadata offset of 1473 samples. If a replacement decoder trims initial padding, compensate in the adapter and preserve the frame indices.
 
 ## Native decoding and container input
 
@@ -121,7 +121,7 @@ File tasks keep whole frames starting at coded sample zero. Packet consumers can
 
 ## Error handling and backend replacement
 
-Check `dekophony::Status::ok()` on every call; inspect `code()`, `stage()`, and `message()` on failure (`DEKOPHONY_ERR_INVALID_ARGUMENT`, `DEKOPHONY_ERR_STATE`, `DEKOPHONY_ERR_LIBRARY_MISSING`, `DEKOPHONY_ERR_INPUT_NOT_FOUND`, `DEKOPHONY_ERR_INPUT_FORMAT`). Failed calls leave outputs invalid; close or reopen before retrying.
+Check `dekophony::Status::ok()` on every call. On failure, inspect `code()`, `stage()`, and `message()`. Invalid arguments return `DEKOPHONY_ERR_INVALID_ARGUMENT`, reading before opening a session returns `DEKOPHONY_ERR_STATE`, and a missing input file returns `DEKOPHONY_ERR_INPUT_NOT_FOUND`. An incomplete final syncframe raises `DEKOPHONY_ERR_BITSTREAM_TRUNCATED`. A frame count or channel layout that differs from the request raises `DEKOPHONY_ERR_INPUT_FORMAT`. Discard the output of a failed read and reopen the input before retrying.
 
 To plug in a custom decoder, subclass `Decoder`, implement `open`/`read`/`close` (and optionally `check`), and wire it into the [file-task factory](../../core/api/dekophony_task_api.cpp). See `test_injected_pcm_decoder` in [integration tests](../../tests/test_core.cpp) for a minimal in-memory backend example.
 

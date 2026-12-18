@@ -25,7 +25,7 @@ Extract `dekophony_windows.zip`, `dekophony_linux.zip` or `dekophony_macos.zip` 
 
 - **E-AC-3 input** supports elementary streams, MP4/M4A, fragmented MP4, Matroska (MKV/MKA) and MPEG-TS/M2TS. [Native demux and decoding](module/eac3_decoder/README.en.md#track-selection-and-timing) run without FFmpeg.
 - **Binaural rendering** requires a `.personalized_headphone` file. Rosella reads direction-dependent responses, distance parameters and the room model from this file. Other output modes work without it.
-- FFmpeg and a local headphone model enable [additional tests and benchmarks (Chinese)](tests/benchmark/README.md). To skip tests, pass `-DDEKOPHONY_BUILD_TESTS=OFF` at configure time.
+- **Optional tests** use FFmpeg, when available, to encode a short E-AC-3 stream for the native decoder tests and [benchmarks (Chinese)](tests/benchmark/README.md). Some binaural tests also require a local headphone model. To skip tests, pass `-DDEKOPHONY_BUILD_TESTS=OFF` at configure time.
 
 ## Command-line usage
 
@@ -89,7 +89,7 @@ flowchart TB
 
 The same JOC stream feeds two paths. The [E-AC-3 Decoder](module/eac3_decoder/README.en.md) supplies core PCM. The [JOC Rebuilder](module/joc_rebuilder/README.en.md) reads complete syncframes and extracts ID14 matrix parameters ([EMDF](module/emdf/README.en.md)) and ID11 scene data ([OAMD](module/oamd/README.en.md)), matching them to the PCM by sample time. An ordinary PCM mix takes the separate [Multichannel PCM Source](module/multichannel_pcm/README.en.md) fixed-position path.
 
-Mathematical models: [JOC reconstruction](module/joc_rebuilder/docs/joc-rebuilder-math.en.md), [speaker rendering](module/dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer-math.en.md), [binaural rendering](module/rosella_binaural_renderer/docs/rosella-binaural-math.en.md), and [multichannel PCM channel mapping](module/multichannel_pcm/docs/multichannel-pcm-math.en.md). See [module interfaces (Chinese)](module/README.md) for how to replace a component.
+The mathematical models cover [E-AC-3 decoding](module/eac3_decoder/docs/eac3-decoder-math.en.md), [JOC reconstruction](module/joc_rebuilder/docs/joc-rebuilder-math.en.md), [multichannel PCM mapping](module/multichannel_pcm/docs/multichannel-pcm-math.en.md), [speaker rendering](module/dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer-math.en.md), and [binaural rendering](module/rosella_binaural_renderer/docs/rosella-binaural-math.en.md). See [module interfaces (Chinese)](module/README.md) for how to replace a component.
 
 Host applications can run file tasks through [`dekophony_core.h`](include/dekophony_core.h) or stream audio through [`dekophony_stream.h`](include/dekophony_stream.h). The [object audio C ABI (Chinese)](docs/object-audio-abi.md) carries scene metadata and PCM across library boundaries.
 

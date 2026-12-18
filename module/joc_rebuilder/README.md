@@ -174,5 +174,6 @@ int32_t rebuild_one(dekophony_joc_rebuilder* session, const dekophony_core_pcm_f
 
 ## 实现与推导
 
+- [E-AC-3 解码数学模型第 12 节](../eac3_decoder/docs/eac3-decoder-math.md#12-离散声道输出与-joc-时间基准)说明基础 PCM 的声道顺序，以及各帧如何按采样序号与 JOC 载荷对齐。
 - [重建内核](src/reconstruction_kernel.cpp)通过[帧适配层](src/kernel_adapter.cpp)接收矩阵和 PCM。底层 C 接口沿用 `ejoc_renderer_*` 名称。
 - [对象重建数学](docs/joc-rebuilder-math.md)从码流时间基准出发，按信号流程推导增益、QMF 分析、相移、参数带分配、矩阵插值与合成。第 9.3 节用两帧输入核对对象和 LFE 输出。

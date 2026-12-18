@@ -1,6 +1,6 @@
 # E-AC-3 Decoder
 
-[English](README.en.md) · [独立构建](#独立构建) · [最小调用示例](#最小调用示例) · [解码会话](#解码会话与调用顺序) · [PCM 帧格式](#pcm-帧格式与声道顺序) · [原生解码](#原生解码与容器输入) · [共享库 C 接口](#动态库会话)
+[English](README.en.md) · [独立构建](#独立构建) · [最小调用示例](#最小调用示例) · [解码会话](#解码会话与调用顺序) · [PCM 帧格式](#pcm-帧格式与声道顺序) · [原生解码](#原生解码与容器输入) · [共享库 C 接口](#动态库会话) · [数学模型](docs/eac3-decoder-math.md)（[EN](docs/eac3-decoder-math.en.md)）
 
 [默认解码会话](include/dekophony/eac3_decoder.h) 在进程内将 E-AC-3 裸流解码为多声道 PCM，按需读帧，无需外部程序或临时 PCM。[原生流式接口](include/dekophony/eac3_raw.h) 支持多种采样率和块数。
 
@@ -57,10 +57,10 @@ Decoder 与 JOC Rebuilder 从同一条基本流中分别取得基础 PCM 和对�
 
 | 操作 | 成功时的约定 |
 |---|---|
-| `check() const` | 检查运行依赖，默认成功。用于配置校验，不解码。 |
+| `check() const` | 原生解码器直接返回成功。自定义后端可在此检查运行条件，不解码。 |
 | `open(const DecodeRequest&)` | 重开时丢弃旧会话，从采样 0 开始。调用方保证输入文件在会话中可读。 |
 | `read(CorePcmFrame&, bool& eof)` | 每次只返回一个完整帧。成功且 `eof == false` 才能使用帧内容。最后一帧之后，重复读取都成功且 `eof == true`。 |
-| `close()` | 幂等，释放会话及自有临时文件。销毁也释放资源。没有 seek，定位需重开并按顺序重放。 |
+| `close()` | 关闭输入文件，释放解码状态。可重复调用。要从头播放，重新打开输入。 |
 
 `DecodeRequest` 各字段如下。
 
@@ -73,7 +73,7 @@ Decoder 与 JOC Rebuilder 从同一条基本流中分别取得基础 PCM 和对�
 | `target_level` | 对白目标 −31 至 −1 dBFS，默认 0 关闭。 |
 | `frame_limit` | 可选的播放前缀长度，单位为音频帧。0 读到末尾，非零时取它和总帧数的较小值。 |
 
-文件前端可额外包含 [`dekophony/eac3_file_input.h`](include/dekophony/eac3_file_input.h)。`ElementaryFile::prepare()` 让裸流直接通过，其他容器先提取音轨，临时路径在该实例销毁时失效。`SyncframeFile::next` 返回 `false` 后检查 `status()` 区分正常结束和读取失败。`count_audio_frames` 只统计首个错误前已读到的音频帧，不能替代完整性检查。
+文件前端可额外包含 [`dekophony/eac3_file_input.h`](include/dekophony/eac3_file_input.h)。`ElementaryFile::prepare()` 直接使用标准字序的裸流，其他输入由[文件前端](#容器选轨与时间戳)提取或转换。临时基本流由 `ElementaryFile` 管理，销毁该实例后路径失效。`SyncframeFile::next` 返回 `false` 后检查 `status()` 区分正常结束和读取失败。`count_audio_frames` 只统计首个错误前已读到的音频帧，不能替代完整性检查。
 
 `make_default_decoder()` 返回原生后端。`make_pcm_reader(path)` 返回遵守相同读帧约定的外部 PCM 源。后者使用已经解码好的样本，不会再施加动态范围或目标电平控制。
 
@@ -145,7 +145,7 @@ RawDecoder::Result feed(RawDecoder& decoder, std::span<const std::uint8_t> bytes
 
 ## 错误处理与后端替换
 
-每次操作检查 `dekophony::Status::ok()`。错误包含 `code()`、`stage()`、`message()`。参数有误返回 `DEKOPHONY_ERR_INVALID_ARGUMENT`，未打开读取返回 `DEKOPHONY_ERR_STATE`，缺少执行文件为 `DEKOPHONY_ERR_LIBRARY_MISSING`，输入不存在为 `DEKOPHONY_ERR_INPUT_NOT_FOUND`，长度错误、短读或解码失败通常为 `DEKOPHONY_ERR_INPUT_FORMAT`。失败不产生有效输出。关闭或重新打开后再读。文件任务还会在预期帧数之前收到 EOF 时失败。
+每次操作检查 `dekophony::Status::ok()`。失败时读取 `code()`、`stage()` 和 `message()`。参数有误返回 `DEKOPHONY_ERR_INVALID_ARGUMENT`，未打开会话就读取返回 `DEKOPHONY_ERR_STATE`，找不到输入文件返回 `DEKOPHONY_ERR_INPUT_NOT_FOUND`。末尾同步帧不完整会报 `DEKOPHONY_ERR_BITSTREAM_TRUNCATED`，实际帧数或声道布局与请求不符会报 `DEKOPHONY_ERR_INPUT_FORMAT`。读取失败时丢弃当前输出，重新打开输入后再读。
 
 [CLI](../../core/cli/dekophony.cpp) 通过 `dekophony_task_config` 选择输入。指定 `--bed` 时，`bed_path` 指向已经对齐的 float32 PCM。省略时使用原生解码器。共享库的[文件任务入口](../../core/api/dekophony_task_api.cpp)通过 `file_decoder` 创建相应的 C++ 实例，交给 `task::validate` 和 `task::run`。所有权留在库内。`--backend` 保持原有 DSP 含义。
 
