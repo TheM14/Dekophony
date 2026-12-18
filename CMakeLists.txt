@@ -151,8 +151,10 @@ endif()
 add_executable(dekophony
     core/cli/dekophony.cpp
     core/cli/help.cpp
+    core/cli/pipe_input.cpp
     core/cli/multichannel/render_wav.cpp)
-target_link_libraries(dekophony PRIVATE dekophony_cli_support dekophony_core)
+target_link_libraries(dekophony PRIVATE dekophony_cli_support dekophony_eac3_reader dekophony_core)
+dekophony_use_utf8_paths(dekophony)
 target_include_directories(dekophony PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
 
 # The install tree keeps the CLI in bin/ with the shared library next to it in
@@ -199,6 +201,9 @@ if(DEKOPHONY_BUILD_TESTS)
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_help.cmake")
     add_test(NAME cli_wav COMMAND dekophony_tests --wav-cli "$<TARGET_FILE:dekophony>"
         "${DEKOPHONY_TEST_ROSELLA_MODEL}")
+    add_test(NAME cli_pipe COMMAND dekophony_tests --pipe-cli "$<TARGET_FILE:dekophony>"
+        "${CMAKE_CURRENT_BINARY_DIR}/module/eac3_decoder/decoder_fixture.eac3")
+    set_tests_properties(cli_pipe PROPERTIES FIXTURES_REQUIRED encoded_pcm)
     set_tests_properties(cli_version PROPERTIES PASS_REGULAR_EXPRESSION
         "^dekophony ${PROJECT_VERSION} [(]dekophony_core ABI [0-9]+[)]")
     if(DEKOPHONY_TEST_ROSELLA_MODEL)
@@ -235,12 +240,10 @@ if(DEKOPHONY_BUILD_TESTS)
         dekophony_benchmark(rosella_public dekophony_rosella "${DEKOPHONY_TEST_ROSELLA_MODEL}")
         dekophony_benchmark(rosella_captured dekophony_rosella "${DEKOPHONY_TEST_ROSELLA_MODEL}")
     endif()
-    if(DEKOPHONY_TEST_FFMPEG)
-        dekophony_benchmark(eac3 dekophony_eac3)
-        set_tests_properties(benchmark_eac3 PROPERTIES FIXTURES_REQUIRED encoded_pcm
-            WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/module/eac3_decoder"
-            ENVIRONMENT "FFMPEG=missing-dekophony-ffmpeg")
-    endif()
+    add_dependencies(dekophony_bench eac3_raw_tests)
+    dekophony_benchmark(eac3 dekophony_eac3)
+    set_tests_properties(benchmark_eac3 PROPERTIES FIXTURES_REQUIRED encoded_pcm
+        WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/module/eac3_decoder")
     # The public headers must stay valid C and C++: these targets exist to prove it.
     add_library(dekophony_headers_c OBJECT tests/test_headers.c)
     target_link_libraries(dekophony_headers_c PRIVATE dekophony_core ${DEKOPHONY_MODULES})

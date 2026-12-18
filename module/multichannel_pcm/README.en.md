@@ -17,7 +17,7 @@ After [building the CLI](../../README.en.md#build-and-run) from the repository r
 
 ## Standalone build
 
-Requires CMake 3.20+, a C++20 compiler, and repository public headers—no FFmpeg, JOC stream, renderer, or HRTF dependency. Run from the repository root:
+Requires CMake 3.20+, a C++20 compiler, and repository public headers. No JOC stream, renderer, or HRTF dependency. Run from the repository root:
 
 ```sh
 cmake -S module/multichannel_pcm -B build/pcm-source -DDEKOPHONY_BUILD_TESTS=ON
@@ -95,7 +95,7 @@ Check `Status::ok()` on every call (`DEKOPHONY_ERR_INVALID_ARGUMENT` for bad con
 
 ## CLI WAV input
 
-The [CLI](../../core/cli/dekophony.cpp) enables the [WAV path](../../core/cli/multichannel/render_wav.cpp) automatically for `.wav`/`.wave` inputs or when `--input-layout` is given. Supports 16/24/32-bit integer and 32/64-bit float RIFF/WAVE (including `WAVE_FORMAT_EXTENSIBLE`), with reading and [resampling](../../core/cli/multichannel/pcm_resampler.cpp) in the CLI and rendering via `dekophony_stream_*`. Run `dekophony --list-input-layouts` to list presets.
+The [CLI](../../core/cli/dekophony.cpp) enables the [WAV path](../../core/cli/multichannel/render_wav.cpp) when it detects a WAV header or when `--input-layout` is given. Supports 16/24/32-bit integer and 32/64-bit float RIFF, RF64 and BW64 WAV (including `WAVE_FORMAT_EXTENSIBLE`), with reading and [resampling](../../core/cli/multichannel/pcm_resampler.cpp) in the CLI and rendering via `dekophony_stream_*`. Run `dekophony --list-input-layouts` to list presets.
 
 | Aspect | Rule |
 |---|---|
@@ -105,7 +105,9 @@ The [CLI](../../core/cli/dekophony.cpp) enables the [WAV path](../../core/cli/mu
 | Sample rate & gain | Renders at 48 kHz; resamples input if different; `--output-rate` accepts Hz or `input` (default 48000); `--gain-db` applies at the PCM source. |
 | Timing & formatting | Both metadata delays default to 0; `--duration` rounds up to 1536-sample blocks at 48 kHz; defaults to `float32` (`--speaker-format int24` / `--binaural-format int24`, `--clip-action`, `--dry-run`). |
 
-Legacy aliases `--layout`, `--model`, `--mode`, `--filterbank`, `--tail-seconds`, and `--list-layouts` map to `--input-layout`, `--personalized-headphone`, `--binaural-mode`, `--rosella-filterbank`, `--binaural-tail-seconds`, and `--list-input-layouts`. This path produces rendered WAVs only (no OAMD, master export, or JOC JSON reports) and loads the WAV into memory.
+Legacy aliases `--layout`, `--model`, `--mode`, `--filterbank`, `--tail-seconds`, and `--list-layouts` map to `--input-layout`, `--personalized-headphone`, `--binaural-mode`, `--rosella-filterbank`, `--binaural-tail-seconds`, and `--list-input-layouts`. This path produces rendered WAVs only (no OAMD, master export, or JOC JSON reports) and loads a regular WAV file into memory.
+
+With [standard input](../../README.en.md#reading-audio-from-stdin), the CLI reads 48 kHz WAV or interleaved `f32le` in blocks. A WAV `data` size of `0xffffffff` without a usable `ds64` length means to read until EOF. Raw PCM requires `--input-layout`. The final sample frame must contain all channels. Output stays at 48 kHz. Float32 blocks go straight to a temporary WAV. The CLI finalizes its header and replaces the destination on success. For int24, rendered samples are spooled until the full programme peak is known.
 
 ## Shared library C ABI v1
 

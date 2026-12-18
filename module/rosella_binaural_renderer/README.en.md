@@ -21,7 +21,7 @@ When no path is given (or `--personalized-headphone` is omitted), the CLI looks 
 
 ## Standalone build
 
-Requires CMake 3.20+ and a C++20 compiler. FFTs, filterbank tables, and [SIMD runtime dispatch](src/simd/README.en.md) are self-contained inside this module—building and running basic tests requires no acoustic model, FFmpeg, JOC decoder, or speaker renderer. Run from the repository root:
+Requires CMake 3.20+ and a C++20 compiler. FFTs, filterbank tables, and [SIMD runtime dispatch](src/simd/README.en.md) are self-contained inside this module—building and running basic tests requires no acoustic model, JOC decoder, or speaker renderer. Run from the repository root:
 
 ```sh
 cmake -S module/rosella_binaural_renderer -B build/rosella -DCMAKE_BUILD_TYPE=Release
@@ -164,7 +164,7 @@ In [core library](../../docs/integration.md) file tasks and C streams, `binaural
 | C stream | `output = DEKOPHONY_STREAM_OUT_BINAURAL`. `IN_OBJECT_FRAME` renders actual lengths; direct [multichannel PCM](../multichannel_pcm/README.en.md#input-configuration) pads short tail frames to 1536 (`samples_in` counts real input). Tail defaults to 5 s; set `reserved_binaural_flags = DEKOPHONY_STREAM_F_EXPLICIT_TAIL` to honor literal `binaural_tail_seconds` including 0. |
 | [CLI WAV input](../multichannel_pcm/README.en.md#cli-wav-input) | Defaults to a 2 s tail and accepts an explicit 0 matching C++ `tail_seconds = 0`. |
 
-High-level `dekophony_*` ABI is 8 and low-level [`ejoc_*` ABI](../../include/eac3joc_core.h) is 6. Legacy binaural functions accepting raw directional fields, complex gains, or `.jochrtf` room coefficients have been removed; hosts must migrate to the file task, C stream, or standalone Rosella APIs with a `.personalized_headphone` model and relink.
+The core ABI is 8, the file task configuration is v6 and the low-level [`ejoc_*` ABI](../../include/eac3joc_core.h) is 6. Legacy binaural functions accepting raw directional fields, complex gains, or `.jochrtf` room coefficients have been removed. Hosts using them must migrate to the file task, C stream, or standalone Rosella APIs with a `.personalized_headphone` model and relink.
 
 ## Replacing the binaural renderer
 

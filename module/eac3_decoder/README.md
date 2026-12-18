@@ -4,7 +4,7 @@
 
 [默认解码会话](include/dekophony/eac3_decoder.h) 在进程内将 E-AC-3 裸流解码为多声道 PCM，按需读帧，无需外部程序或临时 PCM。[原生流式接口](include/dekophony/eac3_raw.h) 支持多种采样率和块数。
 
-输入为从头开始的 E-AC-3 裸码流、音频帧总数与核心布局。输出为 48 kHz 交错 float32，每帧每声道 1536 点。同步帧读取器可以独立使用，无需启动 FFmpeg。JOC 矩阵解析和对象重建由 [JOC Rebuilder](../joc_rebuilder/README.md) 负责。
+输入为从头开始的 E-AC-3 裸码流、音频帧总数与核心布局。输出为 48 kHz 交错 float32，每帧每声道 1536 点。同步帧读取器可以独立使用。JOC 矩阵解析和对象重建由 [JOC Rebuilder](../joc_rebuilder/README.md) 负责。
 
 ## 独立构建
 
@@ -20,7 +20,7 @@ ctest --test-dir build/decoder -C Release --output-on-failure
 
 ## 最小调用示例
 
-仅使用解码库时，构建并链接 CMake 目标 `eac3_decoder`。下例读取一个包含 **4 帧 5.1** 音频的文件，与可选的 CTest 测试样本对应。
+仅使用解码库时，构建并链接 CMake 目标 `eac3_decoder`。下例读取一个包含 **4 帧 5.1** 音频的文件，对应 CTest 的 `decoder_fixture` 合成样本。
 
 ```cpp
 #include "dekophony/eac3_decoder.h"
@@ -123,11 +123,11 @@ RawDecoder::Result feed(RawDecoder& decoder, std::span<const std::uint8_t> bytes
 - **音量**　原生接口默认对白目标 −31 dBFS，文件适配层沿用 0，即不调节对白。普通动态控制默认关闭，比例 0 到 1，先缩放有符号控制字并就近舍入，正中取偶。重压缩优先整帧 compr，缺失回到普通动态控制。核心使用独立流控制字，完整扩展节目使用最后一个关联依赖流的控制字。增益在窗重叠之前逐块施加。默认保留浮点余量，原生接口显式设置 `clip` 时在重叠相加后限幅。
 - **数值配置**　使用整数位分配、双精度 AHT、FFT 实现的长短逆变换和 257 项累加的 KBD 窗。按节目、子流、位置、用途分配 64 位线性同余随机源，抖动为均匀噪声乘 1/√2，SPX 用单位方差噪声。瞬态处理使用互补 Hann 淡入淡出。无额外全通去相关、定点兼容处理、下混或重采样。
 
-`make_default_decoder()` 在 `open` 时只准备首帧，后续按需读文件。仅接受符合上表的 48 kHz 六块时间片，不擅自拼接短帧。请求 5.1 时只取独立流。完整读取时校验总帧数，限制前缀时只检查已读取部分。固定 C 接口没有独立的掩蔽标志，需要诊断信息时使用 `RawDecoder`。C ABI 仍为 1，新增 `create_default`。旧 `create_ffmpeg` 和 `make_ffmpeg_decoder` 保留为原生工厂的兼容入口，忽略两个路径参数。
+`make_default_decoder()` 在 `open` 时只准备首帧，后续按需读文件。仅接受符合上表的 48 kHz 六块时间片，不擅自拼接短帧。请求 5.1 时只取独立流。完整读取时校验总帧数，限制前缀时只检查已读取部分。固定 C 接口没有独立的掩蔽标志，需要诊断信息时使用 `RawDecoder`。共享库的 C ABI 为 2，使用 `dekophony_eac3_create_default` 创建内置解码器。
 
 ### 容器选轨与时间戳
 
-[文件前端](src/file_input.cpp)按内容识别输入。标准字序裸流直接沿用原路径。容器和字交换裸流在私有临时目录生成一份压缩基本流，解码、JOC 和元数据共用该文件。释放输入句柄时删除临时文件。外部 `--bed` 仍读取无头小端 float32 PCM，可只提供时长限制所需的整帧前缀。`--ffmpeg` 和旧接口的可执行文件路径保留兼容，运行时忽略。
+[文件前端](src/file_input.cpp)按内容识别输入。标准字序裸流直接沿用原路径。容器和字交换裸流在私有临时目录生成一份压缩基本流，解码、JOC 和元数据共用该文件。释放输入句柄时删除临时文件。外部 `--bed` 仍读取无头小端 float32 PCM，可只提供时长限制所需的整帧前缀。从外部解复用器接收裸流时，使用[命令行标准输入](../../README.md#从标准输入读取音频)。
 
 | 输入 | 原始轨号 | 选中轨的包与时间 |
 |---|---|---|
@@ -151,7 +151,7 @@ RawDecoder::Result feed(RawDecoder& decoder, std::span<const std::uint8_t> bytes
 
 自编实现继承 `Decoder`，实现 `open/read/close`，按需实现 `check`。替换默认解码时，只需在文件任务入口的工厂接入实现并调整链接目标。要保留多个可选后端，在 CLI 与这个入口传递对应选择。容器提取可继续独立使用，重建、渲染及导出组件不参与选择。
 
-[集成测试](../../tests/test_core.cpp)中的 `test_injected_pcm_decoder` 给出可运行的最小后端。它只接受一帧 5.1 的请求，在内存中产生一个 LFE 脉冲并交给文件任务。测试显式指定不存在的 FFmpeg，不给 `--bed` 文件，核对输出中唯一非零样本的平面、采样号和幅度。
+[集成测试](../../tests/test_core.cpp)中的 `test_injected_pcm_decoder` 给出可运行的最小后端。它只接受一帧 5.1 的请求，在内存中产生一个 LFE 脉冲并交给文件任务。测试不提供 `--bed` 文件，核对输出中唯一非零样本的平面、采样号和幅度。
 
 ## 共享的基础 PCM 视图
 
@@ -163,7 +163,7 @@ RawDecoder::Result feed(RawDecoder& decoder, std::span<const std::uint8_t> bytes
 
 链接 `dekophony_eac3`。[头文件](include/dekophony_eac3.h)中函数均以 `dekophony_eac3_` 开头。路径为 UTF-8。调用方先核对 `abi_version()`。返回状态码为 0 表示成功，出错时在同一线程立即读取 `last_error(&stage)`，需要保留的文字由调用方复制。
 
-1. 若需要解封装或统计帧数，先 `input_create`、`input_check` 和 `input_prepare`。后者提供基本流路径和音频帧总数。同一音频帧中的多个子流共用一个索引。可选用 `scan_create` / `scan_next` / `scan_destroy` 逐个读取同步帧。成功且数据指针为空表示文件结束。下一次读取前使用完当前字节。
+1. 若需要解封装或统计帧数，依次调用 `input_create_selected`、`input_check` 和 `input_prepare`。自动选轨时将 `input_create_selected` 的第二个参数设为 `NULL`。`input_prepare` 提供基本流路径和音频帧总数。同一音频帧中的多个子流共用一个索引。可选用 `scan_create` / `scan_next` / `scan_destroy` 逐个读取同步帧。成功且数据指针为空表示文件结束。下一次读取前使用完当前字节。
 2. 文件前端选用 `create_default` 或 `create_pcm`，再 `check` 和 `open`。传入基本流路径、重建器识别的布局、完整音频帧数、动态范围参数、目标电平和帧数上限。上限 0 表示不限。
 3. 循环调用 `read`。仅在成功且 `eof == 0` 时使用返回的交错 PCM，通常直接传给 JOC 重建器。在下次读取、关闭、重新打开或销毁前完成消费。无需释放该指针。
 4. `close` 允许复用会话，`destroy` 销毁解码器。最后 `input_destroy`，此时临时基本流文件和借用的路径失效。

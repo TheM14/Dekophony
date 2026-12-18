@@ -14,6 +14,7 @@ inline constexpr double kWavTailSeconds = 2.0;
 
 struct Options {
     std::string input;
+    std::string input_format = "auto";
     bool wav = false;
     bool list_input_layouts = false;
     std::string input_layout = "auto";

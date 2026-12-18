@@ -26,6 +26,16 @@ DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_frontend_write_wav(
     const char* path, const float* pcm, size_t samples, uint32_t channels,
     uint32_t rate, uint32_t clip_action, uint32_t* format);
 
+// Streaming variant for stdin. Destroy also discards unfinished output.
+typedef struct dekophony_frontend_wav dekophony_frontend_wav;
+DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_frontend_wav_open(
+    const dekophony_task_config* settings, uint32_t channels, dekophony_frontend_wav** out);
+DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_frontend_wav_write(
+    dekophony_frontend_wav* wav, const float* pcm, size_t samples);
+DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_frontend_wav_finish(
+    dekophony_frontend_wav* wav, uint32_t* format);
+DEKOPHONY_API void DEKOPHONY_CALL dekophony_frontend_wav_destroy(dekophony_frontend_wav* wav);
+
 #ifdef __cplusplus
 }
 #endif

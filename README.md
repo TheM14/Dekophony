@@ -25,7 +25,7 @@ Windows 下可直接运行 `.\build\dekophony.exe`。使用 Visual Studio 等多
 
 - **E-AC-3 输入**支持裸流、MP4/M4A、分片 MP4、Matroska（MKV/MKA）及 MPEG-TS/M2TS。[原生解复用与解码](module/eac3_decoder/README.md#容器选轨与时间戳)均无需安装 FFmpeg。
 - **双耳渲染** 需要自备 `.personalized_headphone` 文件。Rosella 从中读取听者的方向响应、距离参数和房间模型。其他输出无需此文件。
-- **可选测试**　CMake 找到 FFmpeg 时，CTest 会用它生成一段 E-AC-3 测试码流，供原生解码测试和[组件基准测试](tests/benchmark/README.md)使用。部分双耳测试另需本地耳机模型。要跳过测试，配置时传 `-DDEKOPHONY_BUILD_TESTS=OFF`。
+- **测试**　原生解码测试和[组件基准测试](tests/benchmark/README.md)使用项目自行生成的合成码流。部分双耳测试另需本地耳机模型。要跳过测试，配置时传 `-DDEKOPHONY_BUILD_TESTS=OFF`。
 
 ## 命令行用法
 
@@ -63,9 +63,30 @@ Windows 下可直接运行 `.\build\dekophony.exe`。使用 Visual Studio 等多
 ./build/dekophony mix.wav --input-layout 5.1 --speaker-layout 7.1.2 -o mix-speakers.wav
 ```
 
-普通 2.0、5.1 或 7.1 WAV 可直接渲染，无需 FFmpeg。默认输出双耳音频，需要 Rosella 模型。运行 `--list-input-layouts` 查看输入布局。请核对 [WAV 声道顺序与采样率选项](module/multichannel_pcm/README.md#主-cli-的-wav-输入)，尤其是 5.1 的后环绕位置。
+普通 2.0、5.1 或 7.1 WAV 可直接渲染。默认输出双耳音频，需要 Rosella 模型。运行 `--list-input-layouts` 查看输入布局。请核对 [WAV 声道顺序与采样率选项](module/multichannel_pcm/README.md#主-cli-的-wav-输入)，尤其是 5.1 的后环绕位置。
 
 元数据诊断使用单位置块、最多 16 槽的兼容视图。实际重建支持多位置块。诊断限制、损坏帧处理和跨层检查见 [JOC 接口](module/joc_rebuilder/README.md#文件任务码流验证与流式接口)。
+
+### 从标准输入读取音频
+
+用 `-` 代替输入文件名，CLI 自动识别裸 E-AC-3 和 WAV。下面以外部 FFmpeg 为例，假设目标音轨是第一条音轨，两个程序均在 PATH 中。Windows 下可在 `cmd.exe` 中执行，避免二进制数据被当作文本转换。
+
+**保留 JOC 对象和元数据**　遇到内置解复用器不支持的容器时，在上游选轨并原样复制压缩音频。下例导出 ADM BWF，也可以改用扬声器、双耳或 DAMF 输出。
+
+```sh
+ffmpeg -i input.mkv -map 0:a:0 -c:a copy -f eac3 pipe:1 | dekophony - -o song.adm.wav
+```
+
+可用 `--input-format eac3` 显式指定裸流。CLI 按同步帧暂存压缩码流，接收完毕后再解码、扫描元数据和导出。可用 `--work-dir DIR` 指定临时目录，任务结束时自动清理。要与直接读取文件时的截取长度一致，请在 Dekophony 一侧使用 `--duration`。上游按容器时间戳截取时，送入的帧数可能不同。
+
+**直接渲染多声道 PCM**　上游将音频解码成 48 kHz 交错 float32。第一条命令用 WAV 头传递声道数，第二条传递无头 PCM，需指定实际输入布局。
+
+```sh
+ffmpeg -i input.mkv -map 0:a:0 -ar 48000 -c:a pcm_f32le -f wav pipe:1 | dekophony - --speaker-layout 7.1.4 -o speakers.wav
+ffmpeg -i input.mkv -map 0:a:0 -ar 48000 -c:a pcm_f32le -f f32le pipe:1 | dekophony - --input-format f32le --input-layout 5.1 --speaker-layout 7.1.4 -o speakers.wav
+```
+
+PCM 管道按 1536 个采样点分块渲染，输入输出均为 48 kHz。各声道按[布局顺序](module/multichannel_pcm/README.md#输入配置)映射到固定位置，无法从已解码的 PCM 恢复 JOC 对象。输出写入文件，结束时补齐 WAV 头。省略 `--speaker-layout` 时默认使用双耳模型。
 
 ## 模块与数据流
 

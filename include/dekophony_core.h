@@ -7,7 +7,9 @@
  * use the object frame stream endpoints and dekophony_object_audio.h.
  *
  * Zero-initialize input structures and set their size and version fields
- * where present. Use DEKOPHONY_TASK_CONFIG_VERSION for the task configuration.
+ * where present. File task configurations are versioned separately. Set
+ * struct_version to DEKOPHONY_TASK_CONFIG_VERSION and struct_size to
+ * sizeof(dekophony_task_config). The library checks both before reading fields.
  * Keep borrowed strings, callbacks and cancellation tokens valid through
  * the call. File paths are UTF-8.
  *
@@ -27,7 +29,7 @@
 #define DEKOPHONY_ABI_VERSION 8u
 #define DEKOPHONY_FRAME_PARAMS_VERSION 2u
 #define DEKOPHONY_EMDF_INFO_VERSION 2u
-#define DEKOPHONY_TASK_CONFIG_VERSION 5u
+#define DEKOPHONY_TASK_CONFIG_VERSION 6u
 #define DEKOPHONY_TASK_RESULT_VERSION 2u
 #define DEKOPHONY_EVENT_VERSION 1u
 
@@ -350,7 +352,6 @@ typedef struct dekophony_task_config {
 
     /* input */
     const char* input_path;        /* .eac3/.ec3/.m4a/... */
-    const char* ffmpeg_path;       /* retained for ABI compatibility, ignored */
     const char* bed_path;          /* NULL = decode core PCM natively */
     const char* work_dir;          /* NULL = a temporary directory */
     double eac3_drc_scale;         /* 0 = DRC off (reference default) */
@@ -373,7 +374,7 @@ typedef struct dekophony_task_config {
     uint32_t binaural_chunk_frames;     /* accepted for CLI parity; no effect */
 
     /* Master export */
-    uint32_t adm_binaural_mode;         /* v5: 0 off, 1 near, 2 far, 3 mid, 4 unspecified */
+    uint32_t adm_binaural_mode;         /* 0 off, 1 near, 2 far, 3 mid, 4 unspecified */
     uint32_t trajectory_mode;
 
     /* generic */
@@ -393,7 +394,7 @@ typedef struct dekophony_task_config {
     uint32_t rosella_filterbank;        /* dekophony_rosella_filterbank; 0 = PUBLIC */
     uint32_t reserved_binaural_flags; /* keep zero */
 
-    /* Version 5. Output bed only. NULL selects ADM 5.1 or DAMF 0.1.
+    /* Output bed only. NULL selects ADM 5.1 or DAMF 0.1.
      * Both accept "5.1", "7.1", "7.1.2". DAMF also accepts "0.1". */
     const char* bed_layout;
 } dekophony_task_config;

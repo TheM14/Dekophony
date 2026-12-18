@@ -10,9 +10,6 @@
 
 namespace dekophony::decoder {
 
-// Legacy alias for make_default_decoder(). Both arguments are ignored.
-std::unique_ptr<Decoder> make_ffmpeg_decoder(std::string executable, std::string work_dir);
-
 // Incremental file adapter for the same FrameReader used by the Rebuilder.
 // Consume the borrowed frame bytes before calling next() again.
 class SyncframeFile {
@@ -36,8 +33,8 @@ std::uint64_t count_audio_frames(const std::string& path);
 // stream remains available to metadata-only clients until destruction.
 class ElementaryFile {
 public:
-    ElementaryFile(const char* path, const char* executable, const char* work_dir,
-                   const dekophony_input_selection* selection = nullptr);
+    explicit ElementaryFile(const char* path, const dekophony_input_selection* selection = nullptr,
+                            const char* work_dir = nullptr);
     ~ElementaryFile();
     ElementaryFile(const ElementaryFile&) = delete;
     ElementaryFile& operator=(const ElementaryFile&) = delete;

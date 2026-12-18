@@ -35,7 +35,7 @@ endif()
 
 ### 直接调用组件
 
-发布包仅含 CLI 和库。使用与发布标签对应的源码执行 `cmake --install`，即可从安装目录的 `include/` 取得[各组件的 C 头文件](../module/README.md#共享库)。加入包含路径时保留子目录。Windows 下链接 `lib/` 中相应的 `.lib` 并在程序旁放置同名 DLL。Linux 和 macOS 的库名分别形如 `libdekophony_joc.so` 和 `libdekophony_joc.dylib`，宿主需能在运行时找到它们。直接调用单个组件只需部署所选的库及其资源。各组件按自己的 `*_abi_version()` 核对头文件版本，当前均为 1。跨库调用传 C 记录和不透明句柄，释放句柄时调用创建方提供的销毁函数。
+发布包仅含 CLI 和库。使用与发布标签对应的源码执行 `cmake --install`，即可从安装目录的 `include/` 取得[各组件的 C 头文件](../module/README.md#共享库)。加入包含路径时保留子目录。Windows 下链接 `lib/` 中相应的 `.lib` 并在程序旁放置同名 DLL。Linux 和 macOS 的库名分别形如 `libdekophony_joc.so` 和 `libdekophony_joc.dylib`，宿主需能在运行时找到它们。直接调用单个组件只需部署所选的库及其资源。各组件按自己的 `*_abi_version()` 核对头文件版本，E-AC-3 模块为 2，其余五个模块为 1。跨库调用传 C 记录和不透明句柄，释放句柄时调用创建方提供的销毁函数。
 
 以已有基础 PCM 的宿主为例，先把相应的同步帧字节送入 `dekophony_joc_push_metadata`，重建器就绪后用 `dekophony_joc_rebuild` 生成一帧。将 `dekophony_joc_output_frame` 的返回值直接交给 `dekophony_equal_power_render` 即可得到扬声器输出。若上游使用 `dekophony_eac3_read`，返回的[基础 PCM 帧](../include/dekophony_core_pcm.h)可以直接作为重建输入。对象帧和基础 PCM 帧的内存寿命分别由两个生产者管理。
 
@@ -55,19 +55,21 @@ ctest --test-dir build/package-test -C Release --output-on-failure
 
 [主 CLI](../core/cli/dekophony.cpp) 与应用使用同一套文件任务和流式 C 接口。EXE 负责命令行、路径、WAV 读取、采样率转换及报告落盘。解码、对象重建、两种渲染、母版导出和 WAV 写入在共享库中完成。推入和拉取用的缓冲区由宿主提供，对象音源回调中的帧归音源所有，流句柄用 `dekophony_stream_destroy` 释放。C++ 容器和渲染实例始终由创建它们的一侧管理。
 
-请将 CLI 与同一构建的共享库配套部署。新版 CLI 需要完整报告回调以及用于 DAMF 路径检查、PCM 布局查询、WAV 写入的三个内部辅助入口。`dekophony_frontend_*` 仅供配套 CLI 使用。宿主应用请使用安装目录 `include/` 中的公共头文件。原有 ABI 8 宿主可继续使用已有函数和结构。
+请将 CLI 与同一构建的共享库配套部署。`dekophony_frontend_*` 仅供配套 CLI 使用。宿主应用请使用安装目录 `include/` 中的公共头文件。
 
-**迁移现有宿主**　从高层 ABI 7 升级时，更新包含路径、类型名、常量与动态符号名，重新编译并链接 `dekophony_core`。文件任务和流接口使用 `dekophony_` 前缀，宏、枚举值和错误名称使用 `DEKOPHONY_` 前缀。错误编号和结构布局保持原值。动态加载库时还要更新文件名与符号查询字符串。低层 `ejoc_*` 函数名不变。
+**从 2.0.0 迁移**　核心库 ABI 保持为 8，仅使用 [C 流式接口](#3-c-流式接口的输入与输出)的宿主可以继续使用原有结构。文件任务配置单独编号。v6 移除了外部解码程序的路径字段，后续字段的偏移随之变化。使用文件任务的宿主需用新版头文件重新编译并链接 `dekophony_core`。校验和执行任务时，库会同时检查配置结构的大小与版本，收到 v4 或 v5 配置时返回 `DEKOPHONY_ERR_INVALID_ARGUMENT`。
 
-1. 用 `dekophony_abi_version()` 核对 `DEKOPHONY_ABI_VERSION`（8）。文件配置使用 `DEKOPHONY_TASK_CONFIG_VERSION`（5）。[低层计算接口](../include/eac3joc_core.h)的 `EJOC_ABI_VERSION` 为 6，两套版本号各自独立。
-2. 将 `dekophony_task_config` 清零，填写 `struct_size`、`struct_version`、输入与输出路径及 `operation`。字符串按 UTF-8 编码，确保到同步调用返回时仍有效。保留字段清零。`duration_frames` 按音频帧计数，0 表示完整输入。
+直接调用 E-AC-3 模块时，核对该模块的 ABI 版本为 2。调用 `dekophony_eac3_create_default` 创建解码器，调用 `dekophony_eac3_input_create_selected` 打开输入。自动选轨时将第二个参数设为 `NULL`。
+
+1. 用 `dekophony_abi_version()` 核对 `DEKOPHONY_ABI_VERSION`（8），用 `dekophony_task_config_size()` 核对 `sizeof(dekophony_task_config)`。[低层计算接口](../include/eac3joc_core.h)的 `EJOC_ABI_VERSION` 为 6。
+2. 将 `dekophony_task_config` 清零，设置 `struct_size = sizeof(dekophony_task_config)` 和 `struct_version = DEKOPHONY_TASK_CONFIG_VERSION`（6），再填写输入与输出路径及 `operation`。字符串按 UTF-8 编码，确保到同步调用返回时仍有效。保留字段清零。`duration_frames` 按音频帧计数，0 表示完整输入。
 3. `dekophony_task_validate` 返回配置诊断，可先传空数组和容量 0 查询条数，再读取 `dekophony_validation_issue`。配置检查无法代替完整数据的解析。
 4. 调用 `dekophony_task_execute`。可用 `dekophony_event_sink` 接收进度和告警。复制需保留的事件内容。需要取消时，将 `dekophony_cancel_token_create` 返回的令牌交给配置，使用 `dekophony_cancel_token_request` 请求取消，任务退出后再销毁令牌。
 5. 检查返回的 `dekophony_error`，成功值为 `DEKOPHONY_OK`。任务运行错误查看 `dekophony_task_result` 的 `error_code`、`error_stage`、`error_message`。`dekophony_task_result_to_json` 可先传空缓冲取得包含结束符的字节数，再分配并取回 JSON。需要包含母版输入峰值和衰减量的完整报告时，可用 `dekophony_task_execute_with_report` 代替 `dekophony_task_execute`。配置结构有效时，任务成功或失败都会在返回前同步回调一次。回调提供的 UTF-8 JSON 仅在回调期间有效，字节数不含结尾的空字符。两个母版统计字段仅在完成母版写入后提供。原有 `dekophony_task_result` 的大小、版本和基础 JSON 保持不变。
 
 | `operation` | 关键字段 |
 |---|---|
-| `DEKOPHONY_OP_ADM_BWF`、`DEKOPHONY_OP_DAMF` | `bed_layout = NULL` 选择各自默认 Bed。v5 的 `adm_binaural_mode = 0` 表示 Off，需复现 CLI 默认值时显式写 `DEKOPHONY_BINAURAL_MID`。详见[完整 C 示例](../module/atmos_master_exporter/README.md#c-文件任务)。 |
+| `DEKOPHONY_OP_ADM_BWF`、`DEKOPHONY_OP_DAMF` | `bed_layout = NULL` 选择各自默认 Bed。`adm_binaural_mode = 0` 表示 Off，需复现 CLI 默认值时显式写 `DEKOPHONY_BINAURAL_MID`。详见[完整 C 示例](../module/atmos_master_exporter/README.md#c-文件任务)。 |
 | `DEKOPHONY_OP_SPEAKER` | `speaker_layout_name` 选择输出布局。`speaker_metadata_offset` 为 0 时使用文件默认补偿 1473。 |
 | `DEKOPHONY_OP_BINAURAL` | 填写 `personalized_headphone_path`。`binaural_mode` 和 `rosella_filterbank` 为 0 时分别取 Mid 和 Public。 |
 
@@ -86,7 +88,7 @@ ctest --test-dir build/package-test -C Release --output-on-failure
 
 其中 `DEKOPHONY_STREAM_IN_CORE_PCM` 用作配对数据的缓冲类型。要处理独立的多声道节目，请选 `DEKOPHONY_STREAM_IN_PCM_LAYOUT`。固定位置音源的两项默认元数据偏移均为 0。
 
-C 流将 `binaural_tail_seconds = 0` 解释为默认的 5 秒。需要明确指定 0 秒时，同时设置 `reserved_binaural_flags = DEKOPHONY_STREAM_F_EXPLICIT_TAIL`。该标志只影响流接口，沿用 ABI 8 的配置大小。
+C 流将 `binaural_tail_seconds = 0` 解释为默认的 5 秒。需要明确指定 0 秒时，同时设置 `reserved_binaural_flags = DEKOPHONY_STREAM_F_EXPLICIT_TAIL`。该标志只影响流接口。
 
 - **声道与单位**　`sample_count`、`consumed_samples`、`produced_samples` 均按每声道采样数计。`consumed_bytes` 只计裸流字节。每次检查返回值后再使用相应计数。
 - **读出 PCM**　查询 `dekophony_stream_status` 得到 `output_channels`。调用 `pull` 前设置 `out_pcm` 和每声道容量 `sample_count`。返回时 `sample_count` 会被实际产出数覆盖，下次调用必须重填容量。扬声器和双耳返回交错 float32。双耳可能连续多次返回零对采样，详见[缓冲与排空](../module/rosella_binaural_renderer/README.md#缓冲与宿主适配)。

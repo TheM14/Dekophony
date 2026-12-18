@@ -43,6 +43,15 @@ void print_usage(HelpLanguage language) {
     option("--help=zh, --help=en", "指定中文或英文帮助", "Show help in Chinese or English");
     option("--version", "显示版本并退出", "Print the version and exit");
 
+    section("标准输入（用 - 代替文件名）", "Standard input (use - as the input path)");
+    option("--input-format F", "自动识别裸 E-AC-3 或 WAV，或手动指定格式",
+           "Detect raw E-AC-3 or WAV, or specify a format", defaults.input_format);
+    detail("auto | eac3 | wav | f32le");
+    option("", "E-AC-3 暂存于工作目录，收完后再处理。", "E-AC-3 is staged in the work directory for replay.");
+    option("", "WAV 和交错 f32le 边读边渲染，输入输出均为 48 kHz。",
+           "Stream WAV or interleaved f32le at 48 kHz in and out.");
+    option("", "无头 f32le 必须指定 --input-layout。", "Raw f32le requires --input-layout.");
+
     section("多声道 WAV 输入（默认双耳渲染）", "Multichannel WAV input (binaural by default)");
     option("--input-layout L", "输入布局，auto 按声道数推断",
            "Input layout, auto uses the channel count", defaults.input_layout);
@@ -126,8 +135,6 @@ void print_usage(HelpLanguage language) {
            "Prefer an E-AC-3 track with this language tag");
     option("--init-segment PATH", "为分片 MP4 媒体段提供初始化文件",
            "Initialization file for a fragmented MP4 media segment");
-    option("--ffmpeg PATH", "保留兼容参数，原生解复用忽略此路径",
-           "Accepted for compatibility. Native demux ignores this path.");
     option("--bed PATH", "用已解码的 6 或 8 声道 float32 PCM 跳过原生解码",
            "Use decoded 6- or 8-channel float32 PCM to bypass native decoding");
     option("--eac3-drc-scale X", "动态范围压缩比例 0 至 1，0 关闭 dynrng",

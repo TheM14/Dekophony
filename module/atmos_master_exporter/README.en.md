@@ -36,7 +36,7 @@ dekophony input.m4a --damf --bed-layout 7.1 -o song.71.atmos
 
 ## Standalone build
 
-Requires CMake 3.20+ and a C++20 compiler—no FFmpeg, JOC Rebuilder, renderers, HRTF, or Dolby tools required. Run from the repository root:
+Requires CMake 3.20+ and a C++20 compiler. No JOC Rebuilder, renderers, HRTF, or Dolby tools required. Run from the repository root:
 
 ```sh
 cmake -S module/atmos_master_exporter -B build/atmos-standalone -DCMAKE_BUILD_TYPE=Release -DDEKOPHONY_BUILD_TESTS=ON
@@ -109,7 +109,7 @@ Feed 15-object + LFE [C ABI v1 frames](../../docs/object-audio-abi.md) via `deko
 
 ## C file tasks
 
-Using [`dekophony_core.h`](../../include/dekophony_core.h) (config v5, core ABI 8, UTF-8 paths valid until return):
+The example uses [`dekophony_core.h`](../../include/dekophony_core.h) with file task configuration v6 and core ABI 8. Keep the UTF-8 paths valid until the call returns.
 
 ```c
 #include "dekophony_core.h"
@@ -128,7 +128,7 @@ dekophony_error export_master(const char *input, const char *output, int damf,
 }
 ```
 
-`bed_layout == NULL` selects the format default; v4 callers passing their original `struct_size` leave layout unspecified (upgrade to v5 and pass `"7.1.2"` to preserve the old 25-track layout). To match the CLI default binaural hint in v5, pass `DEKOPHONY_BINAURAL_MID` explicitly—zero means `Off` in v5 (unlike v4, where zero meant `Mid`). DAMF encodes Mid as `undefined` (Dolby Atmos Conversion Tool 2.1.2 rejects literal `mid`). `dekophony_task_result.output_samples` is per track, `output_format_actual` is `DEKOPHONY_FORMAT_PCM24`, and size/SHA-256 cover the main file (`.wav` for ADM, `.atmos` manifest for DAMF).
+`bed_layout == NULL` selects the format default. Set `bed_layout = "7.1.2"` for 25 tracks. To match the CLI default, set `adm_binaural_mode` to `DEKOPHONY_BINAURAL_MID`. Zero means `Off`. DAMF encodes Mid as `undefined` (Dolby Atmos Conversion Tool 2.1.2 rejects literal `mid`). `dekophony_task_result.output_samples` is per track, `output_format_actual` is `DEKOPHONY_FORMAT_PCM24`, and size/SHA-256 cover the main file (`.wav` for ADM, `.atmos` manifest for DAMF).
 
 ## Integration and verification
 

@@ -1,9 +1,8 @@
 #include "foundation/fs_utf8.h"
 
-#include <cstdlib>
 #include <cstring>
 #include <fstream>
-#include <vector>
+#include <random>
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -18,70 +17,6 @@
 namespace dekophony::fs_utf8 {
 
 namespace fs = std::filesystem;
-
-namespace {
-
-#if defined(_WIN32)
-constexpr char kPathListSeparator = ';';
-#else
-constexpr char kPathListSeparator = ':';
-#endif
-
-// PATH (and PATHEXT) are separator-delimited lists.  An empty entry is kept: on both
-// platforms it means the current directory.
-std::vector<std::string> split_list(const char* value, char separator) {
-    std::vector<std::string> parts;
-    if (value == nullptr) {
-        return parts;
-    }
-    std::string current;
-    for (const char c : std::string(value)) {
-        if (c == separator) {
-            parts.push_back(current);
-            current.clear();
-            continue;
-        }
-        current.push_back(c);
-    }
-    parts.push_back(current);
-    return parts;
-}
-
-bool is_runnable_file(const std::string& utf8_path) {
-    std::error_code error;
-    if (!fs::is_regular_file(to_path(utf8_path), error) || error) {
-        return false;
-    }
-#if defined(_WIN32)
-    return true;
-#else
-    // Existence is not enough: a file without the execute bit cannot be started, so
-    // deciding here names the real problem instead of a later "exit code 126".
-    return ::access(utf8_path.c_str(), X_OK) == 0;
-#endif
-}
-
-bool carries_directory(const std::string& utf8_path) {
-#if defined(_WIN32)
-    return utf8_path.find_first_of("/\\") != std::string::npos;
-#else
-    return utf8_path.find('/') != std::string::npos;
-#endif
-}
-
-#if defined(_WIN32)
-// A bare name only resolves through PATHEXT on Windows.  The environment is the
-// authority; the classic four are the fallback when it is unset.
-std::vector<std::string> executable_extensions() {
-    std::vector<std::string> extensions = split_list(std::getenv("PATHEXT"), ';');
-    if (extensions.empty()) {
-        extensions = {".COM", ".EXE", ".BAT", ".CMD"};
-    }
-    return extensions;
-}
-#endif
-
-}  // namespace
 
 std::FILE* fopen(const std::string& utf8_path, const char* mode) {
 #if defined(_WIN32)
@@ -146,35 +81,28 @@ std::string temp_directory() {
     return error ? std::string(".") : from_path(directory);
 }
 
-std::string find_executable(const std::string& reference) {
-    if (reference.empty()) {
-        return std::string();
-    }
-    if (carries_directory(reference)) {
-        // A reference that already names a location is the caller's own decision:
-        // keep it verbatim rather than searching for a same-named program elsewhere.
-        return is_runnable_file(reference) ? reference : std::string();
-    }
-#if defined(_WIN32)
-    const bool named_with_extension = to_path(reference).has_extension();
-#endif
-    for (const std::string& entry : split_list(std::getenv("PATH"), kPathListSeparator)) {
-        const fs::path directory = to_path(entry.empty() ? std::string(".") : entry);
-        const std::string candidate = from_path(directory / to_path(reference));
-        if (is_runnable_file(candidate)) {
-            return candidate;
+std::string private_directory(const std::string& parent) {
+    const auto base = to_path(parent.empty() ? temp_directory() : parent);
+    std::error_code ec;
+    fs::create_directories(base, ec);
+    if (!ec) {
+        std::random_device random;
+        for (int attempt = 0; attempt < 8; ++attempt) {
+            const auto dir = base / ("dekophony_input_" + std::to_string(random()));
+            if (fs::create_directory(dir, ec)) { return from_path(dir); }
+            if (ec) { break; }
         }
-#if defined(_WIN32)
-        if (!named_with_extension) {
-            for (const std::string& extension : executable_extensions()) {
-                if (is_runnable_file(candidate + extension)) {
-                    return candidate + extension;
-                }
-            }
-        }
-#endif
     }
-    return std::string();
+    return {};
+}
+
+void remove_temporary_file(std::string& directory, const char* name) {
+    if (directory.empty()) { return; }
+    const auto dir = to_path(directory);
+    std::error_code ignored;
+    fs::remove(dir / name, ignored);
+    fs::remove(dir, ignored);
+    directory.clear();
 }
 
 std::ofstream open_output(const std::string& utf8_path) {

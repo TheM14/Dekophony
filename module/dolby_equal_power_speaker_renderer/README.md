@@ -10,7 +10,7 @@
 
 ## 独立构建
 
-从仓库根目录执行。需要 CMake 3.20 以上、C++20 编译器及仓库公共头文件。布局和 ISF 系数随模块编译，无需 FFmpeg、码流解析器、JOC 重建器、双耳渲染器或外部声学资源。
+从仓库根目录执行。需要 CMake 3.20 以上、C++20 编译器及仓库公共头文件。布局和 ISF 系数随模块编译，无需码流解析器、JOC 重建器、双耳渲染器或外部声学资源。
 
 ```sh
 cmake -S module/dolby_equal_power_speaker_renderer -B build/dolby-equal-power -DDEKOPHONY_BUILD_TESTS=ON

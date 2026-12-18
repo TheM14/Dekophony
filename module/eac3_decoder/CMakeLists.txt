@@ -49,15 +49,8 @@ if(DEKOPHONY_BUILD_TESTS)
     target_link_libraries(eac3_decoder_tests PRIVATE eac3_decoder)
     add_test(NAME decoder_pcm COMMAND eac3_decoder_tests)
 
-    find_program(DEKOPHONY_TEST_FFMPEG ffmpeg)
-    if(DEKOPHONY_TEST_FFMPEG)
-        add_test(NAME decoder_fixture COMMAND "${DEKOPHONY_TEST_FFMPEG}"
-            -hide_banner -loglevel error -y -f lavfi
-            -i "aevalsrc=0.2*sin(2*PI*440*t)|0|0|0|0|0:s=48000:c=5.1(side)"
-            -frames:a 4 -c:a eac3 -b:a 640k decoder_fixture.eac3)
-        set_tests_properties(decoder_fixture PROPERTIES FIXTURES_SETUP encoded_pcm)
-        add_test(NAME decoder_native COMMAND eac3_decoder_tests decoder_fixture.eac3)
-        set_tests_properties(decoder_native PROPERTIES FIXTURES_REQUIRED encoded_pcm
-            ENVIRONMENT "FFMPEG=missing-dekophony-ffmpeg")
-    endif()
+    add_test(NAME decoder_fixture COMMAND eac3_raw_tests --fixture decoder_fixture.eac3)
+    set_tests_properties(decoder_fixture PROPERTIES FIXTURES_SETUP encoded_pcm)
+    add_test(NAME decoder_native COMMAND eac3_decoder_tests decoder_fixture.eac3)
+    set_tests_properties(decoder_native PROPERTIES FIXTURES_REQUIRED encoded_pcm)
 endif()

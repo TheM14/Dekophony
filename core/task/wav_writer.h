@@ -45,7 +45,9 @@ public:
     WavWriter(const WavWriter&) = delete;
     WavWriter& operator=(const WavWriter&) = delete;
 
-    // `total_frames` must be known up front: the header depends on it.
+    // A pipe has no final duration. Reserve space to upgrade RIFF to RF64
+    // without shifting the audio when the actual size is known at finalize().
+    static constexpr std::uint64_t kUnknownFrames = UINT64_MAX;
     Status open(const std::string& path, std::uint32_t channels, std::uint32_t rate,
                 SampleFormat format, std::uint64_t total_frames);
 
@@ -57,10 +59,12 @@ public:
     std::uint64_t frames_written() const { return frames_written_; }
 
 private:
+    Status write_header(std::uint64_t frames);
     std::FILE* file_ = nullptr;
     std::string path_;
     WavInfo info_;
     std::uint32_t channels_ = 0;
+    std::uint32_t rate_ = 0;
     std::uint64_t total_frames_ = 0;
     std::uint64_t frames_written_ = 0;
     bool finalized_ = false;

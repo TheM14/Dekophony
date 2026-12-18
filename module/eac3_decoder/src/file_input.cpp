@@ -4,9 +4,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
-#include <filesystem>
 #include <fstream>
-#include <random>
 #include <utility>
 
 #include "foundation/fs_utf8.h"
@@ -16,37 +14,7 @@
 namespace dekophony::decoder {
 namespace {
 
-namespace fs = std::filesystem;
 static_assert(sizeof(float) == 4 && std::endian::native == std::endian::little);
-
-// Own only a directory we created exclusively. Never reuse a stale file.
-Status create_private_directory(const std::string& work_dir, std::string& result) {
-    const auto base = fs_utf8::to_path(work_dir.empty() ? fs_utf8::temp_directory() : work_dir);
-    std::error_code ec;
-    fs::create_directories(base, ec);
-    if (!ec) {
-        std::random_device random;
-        for (int attempt = 0; attempt < 8; ++attempt) {
-            auto dir = base / ("dekophony_input_" + std::to_string(random()));
-            if (fs::create_directory(dir, ec)) {
-                result = fs_utf8::from_path(dir);
-                return Status::success();
-            }
-            if (ec) { break; }
-        }
-    }
-    return Status::fail(DEKOPHONY_ERR_OUTPUT_OPEN, "work_dir",
-                        "cannot create a private temporary directory in " + fs_utf8::from_path(base));
-}
-
-void remove_temporary_input(std::string& directory, const char* name) {
-    if (directory.empty()) { return; }
-    const auto dir = fs_utf8::to_path(directory);
-    std::error_code ignored;
-    fs::remove(dir / name, ignored);
-    fs::remove(dir, ignored);
-    directory.clear();
-}
 
 Status validate_request(const DecodeRequest& request) {
     if (!audio::channels(request.layout) || !request.frame_count ||
@@ -242,11 +210,6 @@ std::unique_ptr<Decoder> make_default_decoder() {
     return std::make_unique<NativeDecoder>();
 }
 
-// Retain the old factory signature for source and binary compatibility.
-std::unique_ptr<Decoder> make_ffmpeg_decoder(std::string, std::string) {
-    return make_default_decoder();
-}
-
 std::unique_ptr<Decoder> make_pcm_reader(std::string path) {
     return std::make_unique<CorePcmFileReader>(std::move(path));
 }
@@ -288,8 +251,7 @@ std::uint64_t count_audio_frames(const std::string& path) {
     return count;
 }
 
-ElementaryFile::ElementaryFile(const char* path, const char*, const char* work_dir,
-                               const dekophony_input_selection* selection)
+ElementaryFile::ElementaryFile(const char* path, const dekophony_input_selection* selection, const char* work_dir)
     : input_(path ? path : ""), path_(input_), work_dir_(work_dir ? work_dir : "") {
     if (selection) {
         if (selection->track_id) { options_.track = selection->track_id; }
@@ -302,7 +264,7 @@ ElementaryFile::ElementaryFile(const char* path, const char*, const char* work_d
     elementary_ = report.format == eac3::demux::Format::Elementary && !report.swapped;
 }
 
-ElementaryFile::~ElementaryFile() { remove_temporary_input(temp_dir_, "input.eac3"); }
+ElementaryFile::~ElementaryFile() { fs_utf8::remove_temporary_file(temp_dir_, "input.eac3"); }
 
 Status ElementaryFile::check() const { return probe_; }
 
@@ -314,8 +276,11 @@ Status ElementaryFile::prepare() {
         if (status.ok()) { frame_count_ = report.audio_frames; }
         return status;
     }
-    auto status = create_private_directory(work_dir_, temp_dir_);
-    if (!status.ok()) { return status; }
+    temp_dir_ = fs_utf8::private_directory(work_dir_);
+    if (temp_dir_.empty()) {
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_OPEN, "work_dir", "cannot create a temporary input directory");
+    }
+    Status status;
     auto extracted = fs_utf8::from_path(fs_utf8::to_path(temp_dir_) / "input.eac3");
     auto out = fs_utf8::open_output(extracted);
     if (!out) {
@@ -333,7 +298,7 @@ Status ElementaryFile::prepare() {
         }
     }
     if (!status.ok()) {
-        remove_temporary_input(temp_dir_, "input.eac3");
+        fs_utf8::remove_temporary_file(temp_dir_, "input.eac3");
         return status;
     }
     path_ = std::move(extracted);

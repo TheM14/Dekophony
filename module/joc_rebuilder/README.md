@@ -4,7 +4,7 @@
 
 JOC Rebuilder 根据基础多声道 PCM 和同一时间段的码流元数据重建[对象音频帧](../../docs/object-audio.md)。输出为 48 kHz 平面 float32，每帧每平面 1536 点。平面 0 为 LFE，随后是 15 个全频段对象槽。未声明或不活动的槽仍占位。
 
-`joc_rebuilder` 静态库包含 E-AC-3 Decoder 的[同步帧读取器](../eac3_decoder/include/dekophony/eac3_reader.h)和独立的 [EMDF](../emdf/README.md)、[OAMD](../oamd/README.md) 解析器。[码流解析代码](src/bitstream/)负责 JOC 容器选择、ID14 矩阵与 Huffman 表、声道布局和跨层检查。调用方可以直接提供 PCM，无需链接解码后端、渲染器或导出器，也无需安装 FFmpeg 或 HRTF 资源。
+`joc_rebuilder` 静态库包含 E-AC-3 Decoder 的[同步帧读取器](../eac3_decoder/include/dekophony/eac3_reader.h)和独立的 [EMDF](../emdf/README.md)、[OAMD](../oamd/README.md) 解析器。[码流解析代码](src/bitstream/)负责 JOC 容器选择、ID14 矩阵与 Huffman 表、声道布局和跨层检查。调用方可以直接提供 PCM，无需链接解码后端、渲染器或导出器，也无需 HRTF 资源。
 
 ## 独立构建
 

@@ -10,7 +10,7 @@ Input is 48 kHz planar `float32`; output is interleaved `float64` at the same sa
 
 ## Standalone build
 
-Run from the repository root. Requires CMake 3.20+, a C++20 compiler, and repository public headers. Layouts and ISF tables compile directly into the module—no FFmpeg, bitstream parsers, JOC Rebuilder, binaural renderer, or external acoustic assets are needed:
+Run from the repository root. Requires CMake 3.20+, a C++20 compiler, and repository public headers. Layouts and ISF tables compile directly into the module. No bitstream parsers, JOC Rebuilder, binaural renderer, or external acoustic assets are needed:
 
 ```sh
 cmake -S module/dolby_equal_power_speaker_renderer -B build/dolby-equal-power -DDEKOPHONY_BUILD_TESTS=ON

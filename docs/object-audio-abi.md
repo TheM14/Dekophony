@@ -92,4 +92,4 @@ dekophony_error open_source(dekophony_stream* renderer, dekophony_stream** sourc
 2. 音源通过回调交付全部结果，`output_channels` 与 `buffered_samples` 为 0，对它调用 `pull` 返回状态错误。`frames_out` 和 `samples_out` 统计成功交付的帧和每平面采样数。定期从渲染流拉取 PCM，避免积压。
 3. 先 `flush` 音源以交付最后一帧，再 `flush` 渲染流并取完余量，最后分别销毁。多声道 PCM 音源的回调保留真实尾帧长度。旧的 `PCM_LAYOUT` 直连渲染和 `PCM_OBJECTS16` 输出仍会补齐尾帧，两条路径比较时需统一末帧长度。
 
-两个新增入口都要求部署包含这些符号的核心库。动态加载时还要检查函数是否存在，仅核对核心 ABI 8 无法区分新增入口之前的构建。
+动态加载核心库时，请检查版本号和所需的函数符号。

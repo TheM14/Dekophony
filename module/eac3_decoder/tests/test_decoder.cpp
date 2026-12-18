@@ -14,8 +14,8 @@ int main(int argc, char** argv) {
     CorePcmFrame pcm;
     bool eof = false;
     if (argc == 2) {
-        // The optional CTest fixture encodes a 5.1 sine with energy only in FL.
-        dekophony::decoder::ElementaryFile input(argv[1], nullptr, nullptr);
+        // The synthetic 5.1 stream carries energy only in FL.
+        dekophony::decoder::ElementaryFile input(argv[1]);
         CHECK(!input.needs_demux() && input.prepare().ok());
         CHECK(dekophony::decoder::count_audio_frames(input.path()) == 4);
         dekophony::decoder::SyncframeFile syncframes(input.path());

@@ -38,14 +38,9 @@ inline bool exists(const std::string& utf8_path) {
 bool is_directory(const std::string& utf8_path);
 std::uintmax_t file_size(const std::string& utf8_path, std::error_code& error);
 std::string temp_directory();
-
-// Resolves an executable reference to a concrete path.  A reference that carries a
-// directory separator is a location the caller chose, so it is kept verbatim when
-// it names a runnable file and rejected otherwise; a bare name is looked up on PATH
-// (through PATHEXT on Windows).  Empty means "could not be resolved", which lets a
-// caller report the name it was given instead of starting a child process that the
-// shell would have to find.
-std::string find_executable(const std::string& reference);
+// Create an exclusive child directory. The owner removes only its own files.
+std::string private_directory(const std::string& parent);
+void remove_temporary_file(std::string& directory, const char* name);
 
 // Streams: std::ifstream/ofstream accept a std::filesystem::path, which is the
 // portable way to open a UTF-8 path.

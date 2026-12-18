@@ -21,7 +21,7 @@
 extern "C" {
 #endif
 
-#define DEKOPHONY_EAC3_ABI_VERSION 1u
+#define DEKOPHONY_EAC3_ABI_VERSION 2u
 DEKOPHONY_EAC3_API uint32_t DEKOPHONY_CALL dekophony_eac3_abi_version(void);
 DEKOPHONY_EAC3_API const char* DEKOPHONY_CALL dekophony_eac3_last_error(const char** stage);
 
@@ -31,9 +31,6 @@ typedef struct dekophony_eac3_scan dekophony_eac3_scan;
 
 /* Default elementary-stream decoder. No external executable or temporary PCM. */
 DEKOPHONY_EAC3_API int32_t DEKOPHONY_CALL dekophony_eac3_create_default(dekophony_eac3_decoder** out);
-/* ABI 1 compatibility alias for create_default. Both path arguments are ignored. */
-DEKOPHONY_EAC3_API int32_t DEKOPHONY_CALL dekophony_eac3_create_ffmpeg(
-    const char* executable, const char* work_dir, dekophony_eac3_decoder** out);
 DEKOPHONY_EAC3_API int32_t DEKOPHONY_CALL dekophony_eac3_create_pcm(
     const char* f32le_path, dekophony_eac3_decoder** out);
 DEKOPHONY_EAC3_API int32_t DEKOPHONY_CALL dekophony_eac3_check(const dekophony_eac3_decoder* decoder);
@@ -46,10 +43,7 @@ DEKOPHONY_EAC3_API int32_t DEKOPHONY_CALL dekophony_eac3_read(
 DEKOPHONY_EAC3_API void DEKOPHONY_CALL dekophony_eac3_close(dekophony_eac3_decoder* decoder);
 DEKOPHONY_EAC3_API void DEKOPHONY_CALL dekophony_eac3_destroy(dekophony_eac3_decoder* decoder);
 
-/* Native extraction. Keep input alive while using the prepared path.
- * The legacy executable argument is ignored. */
-DEKOPHONY_EAC3_API int32_t DEKOPHONY_CALL dekophony_eac3_input_create(
-    const char* path, const char* executable, const char* work_dir, dekophony_eac3_input** out);
+/* Pass NULL for automatic track selection. Keep input alive while using the prepared path. */
 DEKOPHONY_EAC3_API int32_t DEKOPHONY_CALL dekophony_eac3_input_create_selected(
     const char* path, const dekophony_input_selection* selection, const char* work_dir, dekophony_eac3_input** out);
 DEKOPHONY_EAC3_API int32_t DEKOPHONY_CALL dekophony_eac3_input_check(const dekophony_eac3_input* input);

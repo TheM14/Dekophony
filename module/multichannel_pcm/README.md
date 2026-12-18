@@ -17,7 +17,7 @@
 
 ## 独立构建
 
-在仓库根目录执行以下命令。需要 CMake 3.20 或更高版本、C++20 编译器和仓库公共头文件。无需 FFmpeg、JOC 码流、渲染器或 HRTF 资源。
+在仓库根目录执行以下命令。需要 CMake 3.20 或更高版本、C++20 编译器和仓库公共头文件。无需 JOC 码流、渲染器或 HRTF 资源。
 
 ```sh
 cmake -S module/multichannel_pcm -B build/pcm-source -DDEKOPHONY_BUILD_TESTS=ON
@@ -101,7 +101,7 @@ options.positions = {{-1, 1, 0}, {1, 1, 0}, {0, 1, 0},
 
 ## 主 CLI 的 WAV 输入
 
-[主 CLI](../../core/cli/dekophony.cpp) 对扩展名为 `.wav`、`.wave` 的文件自动启用 [WAV 输入路径](../../core/cli/multichannel/render_wav.cpp)，大小写均可。显式给出 `--input-layout` 也会选择该路径。发布包和关闭测试的构建均可使用。输入须为 RIFF/WAVE 中的 16、24、32 位整数或 32、64 位浮点 PCM，支持 WAVE_FORMAT_EXTENSIBLE。读取与[重采样](../../core/cli/multichannel/pcm_resampler.cpp)由 CLI 完成。CLI 通过共享库的 `dekophony_stream_*` 接口按批提交节目 PCM，直接把结果读入自己的缓冲区。布局表、渲染与最终 WAV 写入由共享库提供。
+[主 CLI](../../core/cli/dekophony.cpp) 根据文件头识别并自动启用 [WAV 输入路径](../../core/cli/multichannel/render_wav.cpp)。显式给出 `--input-layout` 也会选择该路径。发布包和关闭测试的构建均可使用。支持 RIFF、RF64 和 BW64 中的 16、24、32 位整数或 32、64 位浮点 PCM，支持 WAVE_FORMAT_EXTENSIBLE。读取与[重采样](../../core/cli/multichannel/pcm_resampler.cpp)由 CLI 完成。CLI 通过共享库的 `dekophony_stream_*` 接口按批提交节目 PCM，直接把结果读入自己的缓冲区。布局表、渲染与最终 WAV 写入由共享库提供。
 
 运行 `dekophony --list-input-layouts` 查看输入布局。扬声器和双耳命令见[WAV 渲染示例](#wav-渲染示例)。
 
@@ -115,7 +115,9 @@ options.positions = {{-1, 1, 0}, {1, 1, 0}, {0, 1, 0},
 
 旧 WAV 工具的 `--layout`、`--model`、`--mode`、`--filterbank`、`--tail-seconds`、`--list-layouts` 仍可作为 `--input-layout`、`--personalized-headphone`、`--binaural-mode`、`--rosella-filterbank`、`--binaural-tail-seconds`、`--list-input-layouts` 的别名。原脚本可将程序名换成 `dekophony`。如需指定模型或成品位置，建议显式传入路径。
 
-这条路径跳过基础解码和 JOC 重建，直接将内存中的对象帧送入渲染器。它只输出 WAV，不生成 OAMD 二进制载荷、母版或文件任务 JSON 报告。`--bed` 仅用于给 JOC 码流提供对齐的基础 PCM。当前 WAV 入口整段读取文件，长节目和高声道数输出需要相应的内存。
+这条路径跳过基础解码和 JOC 重建，直接将内存中的对象帧送入渲染器。它只输出 WAV，不生成 OAMD 二进制载荷、母版或文件任务 JSON 报告。`--bed` 仅用于给 JOC 码流提供对齐的基础 PCM。普通文件模式会在内存中保存整段波形。
+
+使用[标准输入](../../README.md#从标准输入读取音频)时，CLI 逐块读取 48 kHz WAV 或交错 `f32le`。WAV 的 `data` 长度为 `0xffffffff` 且没有有效的 `ds64` 长度时，读取到管道结束。无头 PCM 需指定 `--input-layout`。最后一个采样时刻必须包含所有声道。输出固定为 48 kHz，float32 边渲染边写入临时 WAV，结束后补写长度并替换目标文件。int24 先暂存渲染结果，再根据整段峰值处理削波。
 
 ## 共享库 C ABI v1
 

@@ -348,7 +348,7 @@ void vectors(const fs::path& root) {
         if (init.empty()) {
             std::string prepared;
             {
-                dekophony::decoder::ElementaryFile input(path.string().c_str(), "invalid-ffmpeg", nullptr);
+                dekophony::decoder::ElementaryFile input(path.string().c_str());
                 CHECK(input.check().ok() && input.prepare().ok() && input.frame_count() == 8);
                 prepared = input.path();
                 CHECK(load(prepared) == es && input.prepare().ok() && input.path() == prepared);

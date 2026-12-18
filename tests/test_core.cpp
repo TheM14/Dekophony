@@ -194,6 +194,7 @@ void test_bit_reader() {
 
 void test_build_identifiers() {
     CHECK(dekophony_abi_version() == DEKOPHONY_ABI_VERSION);
+    CHECK(dekophony_task_config_size() == sizeof(dekophony_task_config));
     CHECK(std::string(dekophony_version_string()) == DEKOPHONY_VERSION_STRING);
     CHECK(std::string(dekophony_error_name(DEKOPHONY_OK)) == "DEKOPHONY_OK");
     const std::string core = dekophony_build_info();
@@ -1038,8 +1039,86 @@ void test_wav_cli(const std::string& cli, const std::string& model) {
         CHECK(dekophony::io::read_wav_file(output, &wav).ok());
         CHECK(wav.channels == 2 && wav.sample_rate == 48000 && wav.samples.size() > 2 * frames);
         CHECK(dekophony::fs_utf8::remove(output) == 0);
+        dekophony::test_io::ProcessResult result;
+        CHECK(dekophony::test_io::run_process(
+            {cli, "-", "--personalized-headphone", model, "-o", output}, &result, input).ok());
+        dekophony::io::WavAudio piped;
+        CHECK(dekophony::io::read_wav_file(output, &piped).ok() && piped.samples == wav.samples);
+        CHECK(dekophony::fs_utf8::remove(output) == 0);
     }
     CHECK(dekophony::fs_utf8::remove(input) == 0);
+}
+
+void test_pipe_cli(const std::string& cli, const std::string& fixture) {
+    namespace paths = dekophony::fs_utf8;
+    const std::string input = "pipe input.bin", output = "pipe output.wav";
+    auto run = [&](const std::string& source, std::initializer_list<std::string> args, unsigned expected = 0) {
+        std::vector<std::string> command{cli, "-", "-o", output};
+        command.insert(command.end(), args);
+        dekophony::test_io::ProcessResult result;
+        const auto status = dekophony::test_io::run_process(command, &result, source);
+        if (result.exit_code != expected) { std::printf("%s\n", result.output.c_str()); }
+        CHECK(status.ok() == (expected == 0) && result.exit_code == expected);
+        return result.output;
+    };
+    CHECK(run(fixture, {"--metadata-only", "--print-metadata", "summary"}).find("frames=4") != std::string::npos);
+    CHECK(run(fixture, {"--input-format", "eac3", "--duration", "0.01", "--metadata-only",
+                        "--print-metadata", "summary"}).find("frames=1") != std::string::npos);
+    CHECK(paths::remove(output + ".report.json") == 0);
+    run(fixture, {"--audio-track", "1"}, 2);
+    {
+        auto src = paths::open_input(fixture);
+        std::string data((std::istreambuf_iterator<char>(src)), {});
+        CHECK(!data.empty());
+        if (data.empty()) { return; }
+        paths::open_output(input) << data.substr(0, data.size() - 1);
+    }
+    run(input, {"--metadata-only"}, 1);
+
+    constexpr std::size_t frames = DEKOPHONY_FRAME_SAMPLES * 2 + 37;
+    std::vector<float> pcm(frames * 6);
+    pcm[0] = 0.25f;
+    pcm[(frames - 1) * 6 + 3] = 0.5f;
+    dekophony::io::WavWriter writer;
+    CHECK(writer.open(input, 6, 48000, dekophony::io::SampleFormat::Float32, frames).ok());
+    CHECK(writer.write(pcm.data(), frames).ok() && writer.finalize().ok());
+    run(input, {"--input-format", "wav", "--speaker-layout", "7.1"});
+    dekophony::io::WavAudio reference, actual;
+    CHECK(dekophony::io::read_wav_file(output, &reference).ok());
+    CHECK(reference.samples.size() == frames * 8 && reference.samples[(frames - 1) * 8 + 3] == 0.5f);
+    // Emulate a non-seekable WAVEFORMATEXTENSIBLE producer, including an odd chunk.
+    auto src = paths::open_input(input);
+    std::string data((std::istreambuf_iterator<char>(src)), {});
+    src.close();
+    const auto tag = data.find("data");
+    CHECK(tag != std::string::npos);
+    if (tag == std::string::npos) { return; }
+    data.replace(4, 4, 4, '\xff');
+    data.replace(tag + 4, 4, 4, '\xff');
+    data.insert(tag, "JUNK\x01\0\0\0x\0", 10);
+    paths::open_output(input) << data;
+    run(input, {"--speaker-layout", "7.1"});
+    CHECK(dekophony::io::read_wav_file(output, &actual).ok() && actual.samples == reference.samples);
+    run(input, {"--speaker-layout", "7.1", "--speaker-format", "int24",
+                "--duration", "0.01", "--clip-action", "abort"});
+    CHECK(dekophony::io::read_wav_file(output, &actual).ok());
+    CHECK(actual.samples.size() == DEKOPHONY_FRAME_SAMPLES * 8);
+    run(input, {"--speaker-layout", "7.1", "--speaker-format", "int24",
+                "--gain-db", "12", "--clip-action", "float32"});
+    CHECK(dekophony::io::read_wav_file(output, &actual).ok());
+    CHECK(actual.samples.size() == frames * 8 && actual.samples[(frames - 1) * 8 + 3] > 1.0f);
+    paths::open_output(input) << data.substr(data.find("data") + 8);
+    run(input, {"--input-format", "f32le", "--speaker-layout", "7.1"}, 2);
+    run(input, {"--input-format", "f32le", "--input-layout", "5.1", "--speaker-layout", "7.1"});
+    CHECK(dekophony::io::read_wav_file(output, &actual).ok() && actual.samples == reference.samples);
+    paths::open_output(input) << data.substr(0, data.size() - 1);
+    run(input, {"--speaker-layout", "7.1"}, 1);
+    paths::open_output(input) << data.substr(0, data.size() - 4);
+    run(input, {"--speaker-layout", "7.1"}, 1);
+    // A failed stream must leave a previously completed WAV intact.
+    CHECK(dekophony::io::read_wav_file(output, &actual).ok() && actual.samples == reference.samples);
+    CHECK(paths::remove(output) == 0);
+    CHECK(paths::remove(input) == 0);
 }
 
 void test_int24_packing() {
@@ -1058,9 +1137,7 @@ void test_int24_packing() {
 }
 
 void test_utf8_paths() {
-    // Non-ASCII paths must survive the OS boundary on every platform: this is the
-    // regression guard for the ANSI-code-page bug class (a Japanese path used to
-    // reach ffmpeg as mojibake on Windows).
+    // Non-ASCII paths must survive the OS boundary without code page conversion.
     const std::string directory = dekophony::fs_utf8::temp_directory();
     CHECK(!directory.empty());
     const std::string path = dekophony::fs_utf8::from_path(
@@ -1108,40 +1185,6 @@ void test_process_runner() {
     CHECK(!status.ok());
     CHECK(result.exit_code == 3u);
     CHECK(result.output.find("boom") != std::string::npos);
-}
-
-void test_find_executable() {
-    // Resolve an executable before launching a child on either platform.
-    const std::string bare =
-#if defined(_WIN32)
-        "cmd";
-#else
-        "sh";
-#endif
-    const std::string resolved = dekophony::fs_utf8::find_executable(bare);
-    CHECK(!resolved.empty());
-    CHECK(resolved.find_first_of("/\\") != std::string::npos);
-    CHECK(dekophony::fs_utf8::exists(resolved));
-    // An already concrete path is kept verbatim instead of being searched for again.
-    CHECK(dekophony::fs_utf8::find_executable(resolved) == resolved);
-    CHECK(dekophony::fs_utf8::find_executable("").empty());
-    CHECK(dekophony::fs_utf8::find_executable("dekophony_no_such_program_9f2c").empty());
-    // A reference with a directory separator names a location, so it is never answered
-    // by a same-named program found somewhere else.
-    CHECK(dekophony::fs_utf8::find_executable("dekophony_no_such_dir/dekophony_no_such_program_9f2c").empty());
-#if !defined(_WIN32)
-    // Without the execute bit the kernel refuses the file, so it is not a match.
-    const std::string plain = dekophony::fs_utf8::from_path(
-        dekophony::fs_utf8::to_path(dekophony::fs_utf8::temp_directory()) /
-        dekophony::fs_utf8::to_path("dekophony_not_executable_9f2c"));
-    std::FILE* file = dekophony::fs_utf8::fopen(plain, "wb");
-    CHECK(file != nullptr);
-    if (file != nullptr) {
-        std::fclose(file);
-    }
-    CHECK(dekophony::fs_utf8::find_executable(plain).empty());
-    CHECK(dekophony::fs_utf8::remove(plain) == 0);
-#endif
 }
 
 void test_npy_and_zip_writers() {
@@ -2770,7 +2813,7 @@ void test_metadata_frame_count() {
     CHECK(dekophony::fs_utf8::remove(config.metadata_json_path) == 0);
 }
 
-// Use the same assembly point as the CLI with neither FFmpeg nor a bed file.
+// Supply the CLI's file task with a decoder that generates PCM in memory.
 void test_injected_pcm_decoder() {
     struct Pulse final : dekophony::decoder::Decoder {
         bool opened = false;
@@ -2805,7 +2848,6 @@ void test_injected_pcm_decoder() {
     config.struct_version = DEKOPHONY_TASK_CONFIG_VERSION;
     config.input_path = "test_injected_pcm.ec3";
     config.output_path = "test_injected_pcm.wav";
-    config.ffmpeg_path = "dekophony_no_such_program_9f2c";
     config.operation = DEKOPHONY_OP_ADM_BWF;
     config.flags = DEKOPHONY_TASK_F_QUIET | DEKOPHONY_TASK_F_KEEP_INTERMEDIATE;
     {
@@ -3056,10 +3098,15 @@ void test_master_task_config() {
     cfg.bed_layout = "5.1";
     CHECK(validate() == DEKOPHONY_ERR_INVALID_CONFIG);
     cfg.operation = DEKOPHONY_OP_ADM_BWF;
-    cfg.struct_version = 4;
-    cfg.struct_size = offsetof(dekophony_task_config, bed_layout);
-    cfg.bed_layout = "invalid"; // outside the v4 allocation
+    cfg.bed_layout = nullptr;
     CHECK(validate() == DEKOPHONY_OK);
+    // Size alone cannot distinguish the old and current input field offsets.
+    for (unsigned version : {0u, 4u, 5u, DEKOPHONY_ABI_VERSION, DEKOPHONY_TASK_CONFIG_VERSION + 1u}) {
+        cfg.struct_version = version;
+        CHECK(validate() == DEKOPHONY_ERR_INVALID_ARGUMENT);
+        CHECK(dekophony_task_execute(&cfg, nullptr, nullptr) == DEKOPHONY_ERR_INVALID_ARGUMENT);
+    }
+    cfg.struct_version = DEKOPHONY_TASK_CONFIG_VERSION;
     --cfg.struct_size;
     CHECK(validate() == DEKOPHONY_ERR_INVALID_ARGUMENT);
     CHECK(std::filesystem::remove(cfg.input_path));
@@ -3140,6 +3187,11 @@ void test_binaural_stream_reset(const char* model_path) {
 }
 
 int main(int argc, char** argv) {
+    if (argc == 4 && std::strcmp(argv[1], "--pipe-cli") == 0) {
+        const auto args = dekophony::cli::command_line_arguments(argc, argv);
+        test_pipe_cli(args[2], args[3]);
+        return g_failures == 0 ? 0 : 1;
+    }
     if ((argc == 3 || argc == 4) && std::strcmp(argv[1], "--wav-cli") == 0) {
         const auto args = dekophony::cli::command_line_arguments(argc, argv);
         test_wav_cli(args[2], argc == 4 ? args[3] : "");
@@ -3173,7 +3225,6 @@ int main(int argc, char** argv) {
     test_int24_packing();
     test_utf8_paths();
     test_process_runner();
-    test_find_executable();
     test_public_filterbank_tables();
     test_npy_and_zip_writers();
     test_rosella_model_errors();

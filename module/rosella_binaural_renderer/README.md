@@ -21,7 +21,7 @@ dekophony input.m4a --binaural --binaural-mode near --rosella-filterbank 2
 
 ## 独立构建
 
-需要 CMake 3.20 以上和 C++20 编译器。从仓库根目录运行以下命令。FFT、分析与合成系数及 [SIMD 运行时派发](src/simd/README.md) 均由本组件维护。构建和基础测试无需声学资源、FFmpeg、JOC 解码器或扬声器渲染器。
+需要 CMake 3.20 以上和 C++20 编译器。从仓库根目录运行以下命令。FFT、分析与合成系数及 [SIMD 运行时派发](src/simd/README.md) 均由本组件维护。构建和基础测试无需声学资源、JOC 解码器或扬声器渲染器。
 
 ```sh
 cmake -S module/rosella_binaural_renderer -B build/rosella -DCMAKE_BUILD_TYPE=Release
@@ -173,7 +173,7 @@ Rosella 按 98304 点一批运行。比如每次传入 1536 点，前 63 次可�
 
 C 流的 `dekophony_stream_pull` 按容量交付交错 float32，缓冲期间可能暂时返回零点。输入结束后调用 `dekophony_stream_flush`，继续读取至空。可用输入及采样数单位见[流接口](../../docs/integration.md)。
 
-高层 `dekophony_*` ABI 为 8。低层 [`ejoc_*` ABI](../../include/eac3joc_core.h) 已升至 6。此前直接传入方向场、复增益或房间系数的双耳接口已移除。使用这些接口的宿主需要改用上面的文件任务、C 流或独立 C++ 接口，提供 Rosella 模型并重新链接。
+核心库 ABI 为 8，文件任务配置为 v6，低层 [`ejoc_*` ABI](../../include/eac3joc_core.h) 为 6。此前直接传入方向场、复增益或房间系数的双耳接口已移除。使用这些接口的宿主需要改用上面的文件任务、C 流或独立 C++ 接口，提供 Rosella 模型并重新链接。
 
 ## 替换双耳渲染器
 

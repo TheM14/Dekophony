@@ -37,7 +37,7 @@ dekophony input.m4a --damf --bed-layout 7.1 -o song.71.atmos
 
 ## 独立构建
 
-需要 CMake 3.20+ 和 C++20 编译器。在仓库根目录执行以下命令。组件从仓库引用共享头文件及 UTF-8 路径工具，无需 FFmpeg、JOC Rebuilder、渲染器、HRTF 或 Dolby 软件。
+需要 CMake 3.20+ 和 C++20 编译器。在仓库根目录执行以下命令。组件从仓库引用共享头文件及 UTF-8 路径工具，无需 JOC Rebuilder、渲染器、HRTF 或 Dolby 软件。
 
 ```sh
 cmake -S module/atmos_master_exporter -B build/atmos-standalone -DCMAKE_BUILD_TYPE=Release -DDEKOPHONY_BUILD_TESTS=ON
@@ -116,7 +116,7 @@ DAMF 的发布与回滚规则见[格式说明第 4 节](docs/object-export.md)�
 
 ## C 文件任务
 
-[公共头文件](../../include/dekophony_core.h)中 `dekophony_task_config` 版本为 5，库 ABI 为 8。以下函数默认使用原生解码器，MP4、Matroska 和 MPEG-TS 由同一模块提取 E-AC-3 音轨。传入的路径按 UTF-8 编码，字符串必须在同步调用结束前保持有效。
+[公共头文件](../../include/dekophony_core.h)中 `dekophony_task_config` 版本为 6，核心库 ABI 为 8。以下函数默认使用原生解码器，MP4、Matroska 和 MPEG-TS 由同一模块提取 E-AC-3 音轨。传入的路径按 UTF-8 编码，字符串必须在同步调用结束前保持有效。
 
 ```c
 #include "dekophony_core.h"
@@ -135,11 +135,11 @@ dekophony_error export_master(const char *input, const char *output, int damf,
 }
 ```
 
-`bed_layout == NULL` 按格式选择默认值。非空指针必须指向表中可用的布局名。可先用 `dekophony_task_validate` 取得具体的字段错误。旧版 v4 结构以其原始大小传入时，库仅读取已存在的字段，布局视为未指定。依赖原来 25 轨输出的程序应升级到 v5 并显式设置 `"7.1.2"`。
+`bed_layout == NULL` 按格式选择默认值。非空指针必须指向表中可用的布局名。可先用 `dekophony_task_validate` 取得具体的字段错误。需要 25 轨输出时，显式设置 `bed_layout = "7.1.2"`。
 
 `adm_binaural_mode` 为两种母版指定双耳播放提示。CLI 的 `--binaural-mode` 默认为 Mid，也可选择 Off、Near 或 Far。所有对象和非 LFE 的 Bed 轨共用该设置，LFE 固定为 Off。静音轨也预先写入提示，方便在工作站中补录或替换音频。DAMF 的 Mid 写为 `undefined`，取决于接收端默认值。该设置不会改变 PCM。
 
-使用 C 接口时，若要复现 CLI 默认值，请像上例一样显式传入 `DEKOPHONY_BINAURAL_MID`。v5 的零值表示 Off，v4 仍将零值按 Mid 处理。
+使用 C 接口时，若要复现 CLI 默认值，请像上例一样显式传入 `DEKOPHONY_BINAURAL_MID`。`adm_binaural_mode` 为零表示 Off。
 
 `dekophony_task_result.output_samples` 是每轨采样数，`output_format_actual` 为 `DEKOPHONY_FORMAT_PCM24`。字节数及 SHA-256 针对主文件，ADM 是整个 WAV，DAMF 仅是清单。核对 DAMF 音频或事件时分别比较两个配套文件。
 

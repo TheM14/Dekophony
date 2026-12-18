@@ -1,6 +1,8 @@
 #include "platform.h"
 
 #include <cstdlib>
+#include <cstdio>
+#include <stdexcept>
 #include <string_view>
 
 #include "foundation/fs_utf8.h"
@@ -10,6 +12,8 @@
 #define NOMINMAX
 #include <windows.h>
 #include <shellapi.h>
+#include <fcntl.h>
+#include <io.h>
 #elif defined(__linux__)
 #include <unistd.h>
 #endif
@@ -95,6 +99,14 @@ bool prefers_chinese_help() {
 void configure_console() {
 #if defined(_WIN32)
     ::SetConsoleOutputCP(CP_UTF8);
+#endif
+}
+
+void binary_stdin() {
+#if defined(_WIN32)
+    if (_setmode(_fileno(stdin), _O_BINARY) == -1) {
+        throw std::runtime_error("cannot switch stdin to binary mode");
+    }
 #endif
 }
 

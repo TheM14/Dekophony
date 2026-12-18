@@ -4,7 +4,7 @@
 
 JOC Rebuilder reconstructs [`ObjectAudioFrame`](../../docs/object-audio.en.md) instances from aligned core multichannel PCM and E-AC-3 JOC bitstream metadata. Output is 48 kHz planar `float32` PCM with 1536 samples per plane: plane 0 holds LFE, followed by 15 persistent full-band object slots (undeclared or inactive slots remain allocated).
 
-The `joc_rebuilder` static library bundles the [syncframe reader](../eac3_decoder/include/dekophony/eac3_reader.h) alongside standalone [EMDF](../emdf/README.en.md) and [OAMD](../oamd/README.en.md) parsers. [Bitstream sources](src/bitstream/) handle EMDF container selection, ID14 matrices and Huffman tables, layout mapping, and cross-layer consistency checks. Callers supplying PCM directly need no decoder backend, renderer, exporter, FFmpeg, or HRTF resources.
+The `joc_rebuilder` static library bundles the [syncframe reader](../eac3_decoder/include/dekophony/eac3_reader.h) alongside standalone [EMDF](../emdf/README.en.md) and [OAMD](../oamd/README.en.md) parsers. [Bitstream sources](src/bitstream/) handle EMDF container selection, ID14 matrices and Huffman tables, layout mapping, and cross-layer consistency checks. Callers supplying PCM directly need no decoder backend, renderer, exporter, or HRTF resources.
 
 ## Standalone build
 

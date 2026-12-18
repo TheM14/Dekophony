@@ -199,10 +199,29 @@ Status WavWriter::open(const std::string& path, std::uint32_t channels, std::uin
     info_ = WavInfo{};
     info_.format = format;
 
-    const std::string fmt = fmt_chunk(channels, rate, format, &info_);
+    rate_ = rate;
+    file_ = fs_utf8::fopen(path, "wb");
+    if (file_ == nullptr) {
+        // The reference creates the parent directory itself.
+        std::error_code ignored;
+        const std::filesystem::path parent = fs_utf8::to_path(path).parent_path();
+        if (!parent.empty()) {
+            std::filesystem::create_directories(parent, ignored);
+        }
+        file_ = fs_utf8::fopen(path, "wb");
+    }
+    if (file_ == nullptr) {
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_OPEN, stage::kOutput, "cannot open " + path);
+    }
+    return write_header(total_frames == kUnknownFrames ? 0 : total_frames);
+}
+
+Status WavWriter::write_header(std::uint64_t total_frames) {
+    const std::string fmt = fmt_chunk(channels_, rate_, info_.format, &info_);
     const std::uint64_t data_size = total_frames * info_.block_align;
     info_.data_bytes = data_size;
-    const std::uint64_t riff_file_size = 12u + 8u + fmt.size() + 8u + data_size;
+    const bool reserve = total_frames_ == kUnknownFrames;
+    const std::uint64_t riff_file_size = 12u + (reserve ? 36u : 0u) + 8u + fmt.size() + 8u + data_size;
     const bool rf64 = (riff_file_size - 8u) > 0xFFFFFFFFull;
     info_.rf64 = rf64;
 
@@ -222,6 +241,11 @@ Status WavWriter::open(const std::string& path, std::uint32_t channels, std::uin
         header.append("RIFF", 4);
         put_u32(&header, static_cast<std::uint32_t>(riff_file_size - 8u));
         header.append("WAVE", 4);
+        if (reserve) {
+            header.append("JUNK", 4);
+            put_u32(&header, 28);
+            header.append(28, '\0');
+        }
     }
     header.append("fmt ", 4);
     put_u32(&header, static_cast<std::uint32_t>(fmt.size()));
@@ -229,23 +253,10 @@ Status WavWriter::open(const std::string& path, std::uint32_t channels, std::uin
     header.append("data", 4);
     put_u32(&header, rf64 ? 0xFFFFFFFFu : static_cast<std::uint32_t>(data_size));
 
-    file_ = fs_utf8::fopen(path, "wb");
-    if (file_ == nullptr) {
-        // The reference creates the parent directory itself.
-        std::error_code ignored;
-        const std::filesystem::path parent = std::filesystem::path(path).parent_path();
-        if (!parent.empty()) {
-            std::filesystem::create_directories(parent, ignored);
-        }
-        file_ = fs_utf8::fopen(path, "wb");
-    }
-    if (file_ == nullptr) {
-        return Status::fail(DEKOPHONY_ERR_OUTPUT_OPEN, stage::kOutput, "cannot open " + path);
-    }
     if (std::fwrite(header.data(), 1, header.size(), file_) != header.size()) {
         std::fclose(file_);
         file_ = nullptr;
-        return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "cannot write header to " + path);
+        return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "cannot write header to " + path_);
     }
     return Status::success();
 }
@@ -257,7 +268,7 @@ Status WavWriter::write(const float* interleaved, std::size_t frames) {
     if (frames == 0) {
         return Status::success();
     }
-    if (frames_written_ + frames > total_frames_) {
+    if (frames > total_frames_ - frames_written_) {
         return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput,
                             "WAV writer received more frames than the header declared (declared " +
                                 std::to_string(total_frames_) + ", written " +
@@ -284,7 +295,13 @@ Status WavWriter::finalize() {
     if (file_ == nullptr) {
         return Status::fail(DEKOPHONY_ERR_STATE, stage::kOutput, "WAV writer is not open");
     }
-    if (frames_written_ != total_frames_) {
+    if (total_frames_ == kUnknownFrames) {
+        if (std::fseek(file_, 0, SEEK_SET) != 0) {
+            return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "cannot rewind " + path_);
+        }
+        const auto status = write_header(frames_written_);
+        if (!status.ok()) { return status; }
+    } else if (frames_written_ != total_frames_) {
         std::fclose(file_);
         file_ = nullptr;
         return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput,

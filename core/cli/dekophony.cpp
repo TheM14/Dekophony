@@ -7,6 +7,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <limits>
 #include <set>
 #include <stdexcept>
@@ -16,6 +17,7 @@
 #include "foundation/fs_utf8.h"
 #include "options.h"
 #include "platform.h"
+#include "pipe_input.h"
 #include "multichannel/render_wav.h"
 #include "dekophony_core.h"
 #include "api/frontend_io.h"
@@ -83,12 +85,40 @@ void check_choice(const std::string& value, const char* name,
 }
 
 void configure_input(Options* options, const std::set<std::string>& supplied) {
-    auto input = fs_utf8::open_input(options->input);
-    char header[12];
-    options->wav = supplied.contains("--input-layout") ||
-        (input.read(header, sizeof(header)) && !std::memcmp(header + 8, "WAVE", 4) &&
-         (!std::memcmp(header, "RIFF", 4) || !std::memcmp(header, "RF64", 4) ||
-          !std::memcmp(header, "BW64", 4)));
+    if (options->input == "-") {
+        for (const char* arg : {"--audio-track", "--program", "--audio-language", "--init-segment"}) {
+            if (supplied.contains(arg)) { fail(std::string(arg) + " requires a container file"); }
+        }
+        dekophony::cli::binary_stdin();
+        auto& format = options->input_format;
+        if (format == "auto") {
+            // Peek only. The selected reader still validates the complete header.
+            switch (std::cin.peek()) {
+            case 'R': case 'B': format = "wav"; break;
+            case 0x0b: format = "eac3"; break;
+            case EOF: fail("empty stdin");
+            default: fail("expected E-AC-3 or WAV on stdin, use --input-format f32le for raw PCM");
+            }
+        }
+        options->wav = format != "eac3";
+        if (!options->wav && supplied.contains("--input-layout")) {
+            fail("--input-layout is for multichannel PCM only");
+        }
+        if (format == "f32le" && options->input_layout == "auto") {
+            fail("--input-format f32le requires --input-layout 2.0, 5.1 or 7.1");
+        }
+        if (options->wav && options->output_rate && options->output_rate != 48000) {
+            fail("PCM stdin requires 48000 Hz output");
+        }
+    } else {
+        if (supplied.contains("--input-format")) { fail("--input-format requires stdin (-)"); }
+        auto input = fs_utf8::open_input(options->input);
+        char header[12];
+        options->wav = supplied.contains("--input-layout") ||
+            (input.read(header, sizeof(header)) && !std::memcmp(header + 8, "WAVE", 4) &&
+             (!std::memcmp(header, "RIFF", 4) || !std::memcmp(header, "RF64", 4) ||
+              !std::memcmp(header, "BW64", 4)));
+    }
     if (!options->wav) {
         if (supplied.contains("--output-rate")) { fail("--output-rate requires WAV input"); }
         return;
@@ -100,7 +130,7 @@ void configure_input(Options* options, const std::set<std::string>& supplied) {
         fail("--speaker-metadata-offset exceeds the WAV processing block");
     }
     for (const char* arg : {"--audio-track", "--program", "--audio-language", "--init-segment",
-                            "--damf", "--bed-layout", "--bed", "--ffmpeg", "--eac3-drc-scale",
+                            "--damf", "--bed-layout", "--bed", "--eac3-drc-scale",
                             "--eac3-target-level", "--trajectory-mode", "--metadata-dir",
                             "--metadata-cache", "--metadata-backend", "--metadata-only",
                             "--print-metadata", "--metadata-json", "--keep-raw", "--work-dir",
@@ -152,6 +182,10 @@ void parse_args(const std::vector<std::string>& arguments, Options* options) {
             options->help = language == "zh" ? HelpLanguage::Chinese : HelpLanguage::English;
         }
         else if (arg == "--version") { options->version = true; }
+        else if (arg == "--input-format") {
+            options->input_format = require_value(arguments, &index);
+            check_choice(options->input_format, "--input-format", {"auto", "eac3", "wav", "f32le"});
+        }
         else if (arg == "--list-input-layouts") { options->list_input_layouts = true; }
         else if (arg == "--input-layout") {
             options->input_layout = require_value(arguments, &index);
@@ -207,7 +241,6 @@ void parse_args(const std::vector<std::string>& arguments, Options* options) {
         else if (arg == "--duration") { options->duration = to_double(require_value(arguments, &index), "--duration"); options->duration_set = true; }
         else if (arg == "--object-delay-samples") { options->object_delay_samples = static_cast<int>(to_int(require_value(arguments, &index), "--object-delay-samples")); }
         else if (arg == "--trajectory-mode") { options->trajectory_mode = require_value(arguments, &index); }
-        else if (arg == "--ffmpeg") { (void)require_value(arguments, &index); } // Legacy option.
         else if (arg == "--audio-track" || arg == "--program") {
             const auto n = to_int(require_value(arguments, &index), arg.c_str());
             if (n < 1 || (arg == "--program" && n > 65535)) { fail(arg + " is out of range"); }
@@ -263,7 +296,7 @@ std::string resolve_output(const Options& options, const std::string& source,
         return error ? requested : fs_utf8::from_path(absolute);
     }
     const fs::path directory = fs_utf8::to_path(executable_directory) / "output";
-    const std::string stem = fs_utf8::from_path(fs_utf8::to_path(source).stem());
+    const std::string stem = source == "-" ? "stdin" : fs_utf8::from_path(fs_utf8::to_path(source).stem());
     if (!options.speaker_layout.empty()) {
         return fs_utf8::from_path(directory /
                                   fs_utf8::to_path(stem + "." + options.speaker_layout + ".wav"));
@@ -509,7 +542,7 @@ int main(int argc, char** argv) {
         if (!options.native_library.empty()) {
             std::fprintf(stderr, "[info] --native-library 在本构建中忽略（单一 dekophony_core.dll）\n");
         }
-        if (!fs_utf8::exists(options.input)) {
+        if (options.input != "-" && !fs_utf8::exists(options.input)) {
             fail("输入文件不存在: " + options.input);
         }
     } catch (const std::exception& error) {
@@ -594,7 +627,19 @@ int main(int argc, char** argv) {
     if (options.wav) {
         try {
             return dekophony::cli::render_wav(config, options.input_layout, options.output_rate,
-                                              options.dry_run);
+                                              options.dry_run, options.input == "-" ? &std::cin : nullptr,
+                                              options.input_format == "f32le");
+        } catch (const std::exception& error) {
+            std::fprintf(stderr, "dekophony: error: %s\n", error.what());
+            return 1;
+        }
+    }
+
+    dekophony::cli::ElementaryPipe pipe;
+    if (options.input == "-") {
+        try {
+            pipe.open(options.work_dir);
+            config.input_path = pipe.path().c_str();
         } catch (const std::exception& error) {
             std::fprintf(stderr, "dekophony: error: %s\n", error.what());
             return 1;
@@ -637,6 +682,17 @@ int main(int argc, char** argv) {
         std::printf("[cli] %s -> %s (%s)\n", options.input.c_str(), output_path.c_str(),
                     mode_name);
         std::fflush(stdout);
+    }
+
+    if (options.input == "-") {
+        try {
+            // With --bed, validation compares the supplied PCM length against
+            // the full stream even when only a prefix is being rendered.
+            pipe.read(std::cin, config.bed_path ? 0 : config.duration_frames);
+        } catch (const std::exception& error) {
+            std::fprintf(stderr, "dekophony: error: %s\n", error.what());
+            return 1;
+        }
     }
 
     dekophony_task_result result{};

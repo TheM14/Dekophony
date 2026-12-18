@@ -53,7 +53,8 @@ std::string tail_of(const std::string& text, std::size_t limit) {
 
 }  // namespace
 
-Status run_process(const std::vector<std::string>& argv, ProcessResult* out) {
+Status run_process(const std::vector<std::string>& argv, ProcessResult* out,
+                   const std::string& stdin_path) {
     if (out == nullptr || argv.empty()) {
         return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOutput, "empty command");
     }
@@ -136,12 +137,21 @@ Status run_process(const std::vector<std::string>& argv, ProcessResult* out) {
     startup.hStdOutput = log_handle;
     startup.hStdError = log_handle;
     startup.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+    if (!stdin_path.empty()) {
+        startup.hStdInput = CreateFileW(widen(stdin_path).c_str(), GENERIC_READ, FILE_SHARE_READ,
+                                        &attributes, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (startup.hStdInput == INVALID_HANDLE_VALUE) {
+            CloseHandle(log_handle);
+            return Status::fail(DEKOPHONY_ERR_IO, stage::kOutput, "cannot open redirected stdin");
+        }
+    }
     PROCESS_INFORMATION process{};
 
     std::vector<wchar_t> mutable_command(wide_command.begin(), wide_command.end());
     mutable_command.push_back(L'\0');
     const BOOL started = CreateProcessW(nullptr, mutable_command.data(), nullptr, nullptr, TRUE,
                                         CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process);
+    if (!stdin_path.empty()) { CloseHandle(startup.hStdInput); }
     if (!started) {
         CloseHandle(log_handle);  // delete-on-close removes the file
         return Status::fail(DEKOPHONY_ERR_LIBRARY_MISSING, stage::kOutput,
@@ -164,6 +174,7 @@ Status run_process(const std::vector<std::string>& argv, ProcessResult* out) {
         }
         command += quote_argument(argv[i]);
     }
+    if (!stdin_path.empty()) { command += " < " + quote_argument(stdin_path); }
     command += " > " + quote_argument(fs_utf8::from_path(log_path)) + " 2>&1";
     const int status = std::system(command.c_str());
     // system() reports a wait status, not the child's exit code.

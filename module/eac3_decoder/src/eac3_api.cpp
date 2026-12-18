@@ -34,11 +34,6 @@ const char* DEKOPHONY_CALL dekophony_eac3_last_error(const char** stage) {
     return dekophony::module_api::last_error(stage);
 }
 
-int32_t DEKOPHONY_CALL dekophony_eac3_create_ffmpeg(
-    const char*, const char*, dekophony_eac3_decoder** out) {
-    return dekophony_eac3_create_default(out);
-}
-
 int32_t DEKOPHONY_CALL dekophony_eac3_create_default(dekophony_eac3_decoder** out) {
     return invoke([&] {
         if (!out) { return invalid("missing decoder output"); }
@@ -95,17 +90,12 @@ void DEKOPHONY_CALL dekophony_eac3_close(dekophony_eac3_decoder* d) {
 
 void DEKOPHONY_CALL dekophony_eac3_destroy(dekophony_eac3_decoder* d) { delete d; }
 
-int32_t DEKOPHONY_CALL dekophony_eac3_input_create(
-    const char* path, const char*, const char* work_dir, dekophony_eac3_input** out) {
-    return dekophony_eac3_input_create_selected(path, nullptr, work_dir, out);
-}
-
 int32_t DEKOPHONY_CALL dekophony_eac3_input_create_selected(
     const char* path, const dekophony_input_selection* selection, const char* work_dir, dekophony_eac3_input** out) {
     return invoke([&] {
         if (!out) { return invalid("missing input handle destination"); }
         *out = nullptr;
-        *out = new dekophony_eac3_input(path, nullptr, work_dir, selection);
+        *out = new dekophony_eac3_input(path, selection, work_dir);
         return Status::success();
     });
 }

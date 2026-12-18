@@ -3,13 +3,27 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <limits>
+#include <memory>
 #include <string>
+#include <utility>
 
 #include "atmos_backend.h"
 #include "dekophony_multichannel_pcm.h"
 #include "foundation/status.h"
 #include "task/wav_writer.h"
+#include "task/pcm_spool.h"
+
+namespace fs = std::filesystem;
+namespace fs_utf8 = dekophony::fs_utf8;
+
+struct dekophony_frontend_wav {
+    std::string destination, directory, path;
+    std::uint32_t channels = 0, format = 0, action = 0;
+    dekophony::task::RenderedPcmSpool spool;
+    dekophony::io::WavWriter writer;
+};
 
 namespace {
 
@@ -82,6 +96,82 @@ dekophony_error DEKOPHONY_CALL dekophony_frontend_write_wav(
         if (!status.ok()) { return finish(status); }
     }
     return finish(writer.finalize());
+}
+
+dekophony_error DEKOPHONY_CALL dekophony_frontend_wav_open(
+    const dekophony_task_config* settings, std::uint32_t channels, dekophony_frontend_wav** out) try {
+    if (!settings || settings->struct_size != sizeof(*settings) ||
+        settings->struct_version != DEKOPHONY_TASK_CONFIG_VERSION || !settings->output_path ||
+        !channels || channels > 0xffffu / sizeof(float) || !out ||
+        settings->output_format > DEKOPHONY_FORMAT_PCM24) {
+        return invalid("invalid WAV arguments");
+    }
+    *out = nullptr;
+    std::unique_ptr<dekophony_frontend_wav, decltype(&dekophony_frontend_wav_destroy)> wav(
+        new dekophony_frontend_wav, dekophony_frontend_wav_destroy);
+    wav->destination = settings->output_path;
+    wav->channels = channels;
+    wav->format = settings->output_format;
+    wav->action = settings->clip_action;
+    // Keep an existing output intact until the entire stream has been validated.
+    const auto parent = fs_utf8::to_path(wav->destination).parent_path();
+    wav->directory = fs_utf8::private_directory(fs_utf8::from_path(parent));
+    if (wav->directory.empty()) {
+        return finish(dekophony::Status::fail(DEKOPHONY_ERR_OUTPUT_OPEN, "wav",
+                                               "cannot create temporary output directory"));
+    }
+    wav->path = fs_utf8::from_path(fs_utf8::to_path(wav->directory) / "output.wav");
+    // Only int24 needs the peak of the complete programme before packing.
+    const auto status = wav->format == DEKOPHONY_FORMAT_PCM24
+        ? wav->spool.open(wav->path + ".f32", channels, false, 0)
+        : wav->writer.open(wav->path, channels, 48000, dekophony::io::SampleFormat::Float32,
+                           dekophony::io::WavWriter::kUnknownFrames);
+    if (status.ok()) { *out = wav.release(); }
+    return finish(status);
+} catch (const std::bad_alloc&) { return DEKOPHONY_ERR_OUT_OF_MEMORY; }
+  catch (...) { return DEKOPHONY_ERR_INTERNAL; }
+
+dekophony_error DEKOPHONY_CALL dekophony_frontend_wav_write(
+    dekophony_frontend_wav* wav, const float* pcm, std::size_t samples) try {
+    if (!wav || !pcm || samples > std::numeric_limits<std::size_t>::max() / (wav->channels * sizeof(float))) {
+        return invalid("invalid WAV buffer");
+    }
+    return finish(wav->format == DEKOPHONY_FORMAT_PCM24 ? wav->spool.write(pcm, samples)
+                                                        : wav->writer.write(pcm, samples));
+} catch (const std::bad_alloc&) { return DEKOPHONY_ERR_OUT_OF_MEMORY; }
+  catch (...) { return DEKOPHONY_ERR_INTERNAL; }
+
+dekophony_error DEKOPHONY_CALL dekophony_frontend_wav_finish(
+    dekophony_frontend_wav* wav, std::uint32_t* format) try {
+    if (!wav || !format) { return invalid("missing WAV output or format"); }
+    *format = wav->format;
+    if (wav->format == DEKOPHONY_FORMAT_PCM24) {
+        auto status = dekophony::io::select_wav_format(wav->format, wav->action, wav->spool.peak(),
+                                                      wav->spool.over_unity_frames(), format);
+        if (!status.ok()) { return finish(status); }
+        const auto type = *format == DEKOPHONY_FORMAT_PCM24
+            ? dekophony::io::SampleFormat::Int24 : dekophony::io::SampleFormat::Float32;
+        status = wav->writer.open(wav->path, wav->channels, 48000, type, wav->spool.position());
+        if (status.ok()) { status = wav->spool.copy_to(&wav->writer, wav->spool.position()); }
+        if (!status.ok()) { return finish(status); }
+    }
+    const auto status = wav->writer.finalize();
+    if (!status.ok()) { return finish(status); }
+    std::error_code ec;
+    fs::rename(fs_utf8::to_path(wav->path), fs_utf8::to_path(wav->destination), ec);
+    if (ec) {
+        return finish(dekophony::Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, "wav",
+                                               "cannot replace " + wav->destination + ": " + ec.message()));
+    }
+    return finish(status);
+} catch (const std::bad_alloc&) { return DEKOPHONY_ERR_OUT_OF_MEMORY; }
+  catch (...) { return DEKOPHONY_ERR_INTERNAL; }
+
+void DEKOPHONY_CALL dekophony_frontend_wav_destroy(dekophony_frontend_wav* wav) {
+    if (!wav) { return; }
+    auto directory = std::move(wav->directory);
+    delete wav;
+    fs_utf8::remove_temporary_file(directory, "output.wav");
 }
 
 }  // extern "C"

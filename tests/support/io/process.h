@@ -14,6 +14,7 @@ struct ProcessResult {
     std::string output;
 };
 
-Status run_process(const std::vector<std::string>& argv, ProcessResult* out);
+Status run_process(const std::vector<std::string>& argv, ProcessResult* out,
+                   const std::string& stdin_path = {});
 
 }  // namespace dekophony::test_io

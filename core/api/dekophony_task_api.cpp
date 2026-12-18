@@ -17,17 +17,15 @@ struct dekophony_cancel_token {
 
 namespace {
 
-// Version 4 ends before bed_layout. Never read the new pointer from a
-// smaller caller allocation. A missing layout follows the format default.
+// The v4 and v6 layouts can have the same size but different pointer offsets.
 bool read_config(const dekophony_task_config* source, dekophony_task_config& dest) {
-    if (!source) { return false; }
-    if (source->struct_size == sizeof(dest)) {
-        dest = *source;
-        return true;
+    if (!source || source->struct_size != sizeof(dest) ||
+        source->struct_version != DEKOPHONY_TASK_CONFIG_VERSION) {
+        dekophony::last_error_detail = "incompatible task configuration: expected version " +
+            std::to_string(DEKOPHONY_TASK_CONFIG_VERSION) + ", size " + std::to_string(sizeof(dest));
+        return false;
     }
-    constexpr auto previous_size = offsetof(dekophony_task_config, bed_layout);
-    if (source->struct_version != 4u || source->struct_size != previous_size) { return false; }
-    std::memcpy(&dest, source, previous_size);
+    dest = *source;
     return true;
 }
 

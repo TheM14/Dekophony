@@ -270,6 +270,53 @@ Data mono(int rate, int code, bool dither, int skip = 0) {
     return w.data;
 }
 
+// Six long blocks of 5.1 at 48 kHz. A flat exponent of 4 and coarse offset 6
+// allocate 28 three-level mantissas in L. All other channels have zero BAP.
+void write_fixture(const fs::path& path) {
+    Writer w;
+    w.put(0x0b77, 16);
+    w.put(0, 16);     // independent 0, patch frame length below
+    w.put(0x3f, 8);   // 48 kHz, six blocks, 3/2 + LFE
+    w.put(16, 5);
+    w.put(31, 5);
+    w.put(0, 4);      // no compression, mixing, info or additional BSI
+    w.put(0, 6);
+    w.put(1, 1);      // explicit dither flags
+    w.put(0, 5);
+    w.put(0, 6);      // no coupling
+    w.put(0, 25);     // D15, then reuse on all five full-band channels
+    w.put(32, 6);     // LFE exponents in block 0
+    w.put(0, 25);     // converter exponent strategies
+    w.put(6, 6);
+    w.put(0, 5);      // fine offset, block starts
+    for (int b = 0; b < 6; ++b) {
+        w.put(0, 7);  // no dither, dynamic range word or SPX
+        if (!b) {
+            w.put(0, 30); // bandwidth code 0 on all five channels
+            for (int c = 0; c < 6; ++c) {
+                w.put(c == 0 ? 4 : 15, 4);
+                for (int k = 0; k < (c == 5 ? 2 : 24); ++k) { w.put(62, 7); }
+                if (c != 5) { w.put(0, 2); }
+            }
+        }
+        w.put(0, 1); // no converter SNR offset
+        // Only bin 4 is active. Alternate signs between successive blocks.
+        for (int g = 0; g < 10; ++g) { w.put(g == 1 ? (b % 2 ? 10 : 16) : 13, 5); }
+    }
+    w.put(0, 18); // auxdatae, crcrsv, CRC
+    while (w.pos % 16) { w.put(0, 1); }
+    patch(w.data, 21, 11, int(w.data.size()) / 2 - 1);
+    checksum(w.data);
+    RawDecoder decoder;
+    auto frames = decode(decoder, w.data, 0);
+    CHECK(frames.size() == 1 && frames[0].speakers.size() == 6);
+    for (const auto& b : frames[0].streams[0].blocks) { CHECK(b.mantissas[0].length == 50); }
+    std::ofstream file(path, std::ios::binary);
+    for (int i = 0; i < 4; ++i) { file.write(reinterpret_cast<const char*>(w.data.data()), w.data.size()); }
+    file.close();
+    CHECK(file);
+}
+
 Data concat(Data a, const Data& b) {
     a.insert(a.end(), b.begin(), b.end());
     return a;
@@ -717,6 +764,8 @@ void vectors(const fs::path& dir) {
 int main(int argc, char** argv) try {
     if (argc == 3 && std::string(argv[1]) == "--tables") {
         dump_tables(argv[2]);
+    } else if (argc == 3 && std::string(argv[1]) == "--fixture") {
+        write_fixture(argv[2]);
     } else if (argc == 3 && std::string(argv[1]) == "--decode") {
         RawDecoder d;
         const auto frames = decode(d, load<std::uint8_t>(argv[2]), 0, true);

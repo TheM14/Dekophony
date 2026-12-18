@@ -14,6 +14,7 @@ std::string executable_path();
 // line is re-parsed there; on POSIX argv is already bytes in the user's locale.
 std::vector<std::string> command_line_arguments(int argc, char** argv);
 void configure_console();
+void binary_stdin();
 bool prefers_chinese_help();
 
 }  // namespace dekophony::cli

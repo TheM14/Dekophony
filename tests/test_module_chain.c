@@ -42,6 +42,9 @@ static int test_container_input(void) {
     CHECK(length == sizeof(synthetic_joc_frame) && memcmp(data, synthetic_joc_frame, length) == 0);
     dekophony_eac3_scan_destroy(scan);
     dekophony_eac3_input_destroy(input);
+    CHECK(dekophony_eac3_input_create_selected(path, NULL, NULL, &input) == DEKOPHONY_OK);
+    CHECK(dekophony_eac3_input_prepare(input, &prepared, &count) == DEKOPHONY_OK && count == 1);
+    dekophony_eac3_input_destroy(input);
     selection.track_id = 1;
     CHECK(dekophony_eac3_input_create_selected(path, &selection, NULL, &input) == DEKOPHONY_OK);
     CHECK(dekophony_eac3_input_prepare(input, &prepared, &count) == DEKOPHONY_ERR_INPUT_FORMAT);
@@ -68,9 +71,6 @@ int main(void) {
     CHECK(dekophony_eac3_abi_version() == DEKOPHONY_EAC3_ABI_VERSION);
     CHECK(test_container_input() == 0);
     CHECK(dekophony_eac3_create_default(&decoder) == DEKOPHONY_OK);
-    CHECK(dekophony_eac3_check(decoder) == DEKOPHONY_OK);
-    dekophony_eac3_destroy(decoder);
-    CHECK(dekophony_eac3_create_ffmpeg("no-such-ffmpeg", NULL, &decoder) == DEKOPHONY_OK);
     CHECK(dekophony_eac3_check(decoder) == DEKOPHONY_OK);
     dekophony_eac3_destroy(decoder);
     CHECK(dekophony_joc_abi_version() == DEKOPHONY_JOC_ABI_VERSION);
