@@ -23,13 +23,13 @@ Windows 下可直接运行 `.\build\dekophony.exe`。使用 Visual Studio 等多
 
 使用发布包时，解压 `dekophony_windows.zip`、`dekophony_linux.zip` 或 `dekophony_macos.zip`，保留同一构建的七个共享库及其目录结构。在包根目录运行 `.\dekophony.exe --version`（Windows）或 `./dekophony --version`（Linux、macOS）。[安装与集成](docs/integration.md#直接调用组件)说明如何取得配套 C 头文件。
 
-- **解码 E-AC-3** 需要 FFmpeg。当前 [E-AC-3 Decoder](module/eac3_decoder/README.md) 封装 FFmpeg 命令行，项目尚未自主实现基础 E-AC-3 解码算法。CLI 依次使用 `--ffmpeg PATH`、环境变量 `FFMPEG` 和 `PATH` 中的 `ffmpeg`。容器输入会提取第一条音轨。
+- **E-AC-3 输入**支持裸流、MP4/M4A、分片 MP4、Matroska（MKV/MKA）及 MPEG-TS/M2TS。[原生解复用与解码](module/eac3_decoder/README.md#容器选轨与时间戳)均无需安装 FFmpeg。
 - **双耳渲染** 需要自备 `.personalized_headphone` 文件。Rosella 从中读取听者的方向响应、距离参数和房间模型。其他输出无需此文件。
 - **可选测试**和[组件基准测试](tests/benchmark/README.md)可使用 FFmpeg 和本地耳机模型。跳过测试可在配置时传 `-DDEKOPHONY_BUILD_TESTS=OFF`。
 
 ## 命令行用法
 
-假设 `input.m4a` 的第一条音轨为 E-AC-3 JOC。以下每条命令独立运行，每次选择一种输出格式；双耳示例需传入听者自备的模型文件。
+假设 `input.m4a` 包含一条 E-AC-3 JOC 音轨。程序自动跳过 AAC 等其他编码。以下每条命令独立运行，双耳示例需传入听者自备的模型文件。
 
 ```sh
 ./build/dekophony input.m4a -o song.adm.wav
@@ -37,6 +37,8 @@ Windows 下可直接运行 `.\build\dekophony.exe`。使用 Visual Studio 等多
 ./build/dekophony input.m4a --speaker-layout 7.1.2 -o speakers.wav
 ./build/dekophony input.m4a --binaural --personalized-headphone "listener.personalized_headphone" -o headphones.wav
 ```
+
+多音轨输入可用 `--audio-language jpn` 优先选择日语，或用 `--audio-track 2` 指定原始轨号。TS 支持 `--program 1 --audio-track 257`，这里的 257 是十进制 PID。单独的 MP4 媒体段用 `./build/dekophony media.m4s --init-segment init.mp4 -o song.adm.wav`。渲染和母版导出需要所选轨包含 JOC。
 
 | 输出格式 | 命令行选项 | 产物说明 |
 |---|---|---|

@@ -21,6 +21,7 @@
 #include <stddef.h>
 
 #include "dekophony/call.h"
+#include "dekophony_input.h"
 #include "dekophony_version.h"
 
 #define DEKOPHONY_ABI_VERSION 8u
@@ -459,6 +460,11 @@ typedef void (DEKOPHONY_CALL *dekophony_report_fn)(void* user, const char* json,
 DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_task_execute_with_report(
     const dekophony_task_config* config, const dekophony_event_sink* sink,
     dekophony_task_result* out, dekophony_report_fn report, void* user);
+
+/* Same report and lifetime contract. NULL selection uses automatic track selection. */
+DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_task_execute_with_input(
+    const dekophony_task_config* config, const dekophony_input_selection* selection,
+    const dekophony_event_sink* sink, dekophony_task_result* out, dekophony_report_fn report, void* user);
 
 /* Serialises the stable subset of the result as JSON (no environment fields -
  * those belong to the frontend).  `needed` receives the required size including

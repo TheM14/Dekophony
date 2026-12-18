@@ -73,8 +73,10 @@ std::unique_ptr<decoder::Decoder> make_default_decoder() {
     return std::make_unique<Session>();
 }
 
-ElementaryFile::ElementaryFile(const char* path, const char* executable, const char* work_dir)
-    : created_(create_session([&] { return dekophony_eac3_input_create(path, executable, work_dir, &input_); })) {}
+ElementaryFile::ElementaryFile(const char* path, const dekophony_input_selection* selection, const char* work_dir)
+    : created_(create_session([&] {
+        return dekophony_eac3_input_create_selected(path, selection, work_dir, &input_);
+    })) {}
 
 Status ElementaryFile::check() const {
     return created_.ok() ? result(dekophony_eac3_input_check(input_)) : created_;

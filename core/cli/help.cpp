@@ -119,6 +119,13 @@ void print_usage(HelpLanguage language) {
            "ADM object trajectories compact|dense64", defaults.trajectory_mode);
 
     section("JOC 输入与解码", "JOC input and decoding");
+    option("--audio-track ID", "指定 MP4 轨道 ID、Matroska 轨号或 TS PID（十进制）",
+           "MP4 track ID, Matroska track number or TS PID (decimal)");
+    option("--program N", "指定 MPEG-TS 节目号", "Select an MPEG-TS program number");
+    option("--audio-language TAG", "优先选择匹配语言标签的 E-AC-3 音轨",
+           "Prefer an E-AC-3 track with this language tag");
+    option("--init-segment PATH", "为分片 MP4 媒体段提供初始化文件",
+           "Initialization file for a fragmented MP4 media segment");
     option("--ffmpeg PATH", "保留兼容参数，原生解复用忽略此路径",
            "Accepted for compatibility. Native demux ignores this path.");
     option("--bed PATH", "用已解码的 6 或 8 声道 float32 PCM 跳过原生解码",

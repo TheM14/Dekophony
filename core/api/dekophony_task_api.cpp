@@ -90,6 +90,12 @@ dekophony_error DEKOPHONY_CALL dekophony_task_execute(const dekophony_task_confi
 dekophony_error DEKOPHONY_CALL dekophony_task_execute_with_report(
     const dekophony_task_config* config, const dekophony_event_sink* sink,
     dekophony_task_result* out, dekophony_report_fn report, void* user) {
+    return dekophony_task_execute_with_input(config, nullptr, sink, out, report, user);
+}
+
+dekophony_error DEKOPHONY_CALL dekophony_task_execute_with_input(
+    const dekophony_task_config* config, const dekophony_input_selection* selection,
+    const dekophony_event_sink* sink, dekophony_task_result* out, dekophony_report_fn report, void* user) {
     dekophony_task_config current{};
     if (!read_config(config, current)) {
         return DEKOPHONY_ERR_INVALID_ARGUMENT;
@@ -98,7 +104,7 @@ dekophony_error DEKOPHONY_CALL dekophony_task_execute_with_report(
     if (report && !out) { out = &local; }
     auto backend = file_decoder(current);
     dekophony::atmos::Statistics levels;
-    const auto status = dekophony::task::run(current, sink, out, *backend, report ? &levels : nullptr);
+    const auto status = dekophony::task::run(current, sink, out, *backend, report ? &levels : nullptr, selection);
     if (!status.ok() && out && out->status == DEKOPHONY_TASK_OK) {
         out->status = DEKOPHONY_TASK_FAILED;
         out->error_code = static_cast<std::uint32_t>(status.code());

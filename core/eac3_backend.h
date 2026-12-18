@@ -10,7 +10,7 @@ std::unique_ptr<decoder::Decoder> make_default_decoder();
 
 class ElementaryFile {
 public:
-    ElementaryFile(const char* path, const char* executable, const char* work_dir);
+    ElementaryFile(const char* path, const dekophony_input_selection* selection, const char* work_dir);
     ~ElementaryFile() { dekophony_eac3_input_destroy(input_); }
     ElementaryFile(const ElementaryFile&) = delete;
     ElementaryFile& operator=(const ElementaryFile&) = delete;

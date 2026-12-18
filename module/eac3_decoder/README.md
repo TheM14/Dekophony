@@ -1,22 +1,22 @@
 # E-AC-3 Decoder
 
-[English](README.en.md) · [独立构建](#独立构建) · [最小调用示例](#最小调用示例) · [解码会话](#解码会话与调用顺序) · [PCM 帧格式](#pcm-帧格式与声道顺序) · [FFmpeg 后端](#ffmpeg-命令行占位实现) · [共享库 C 接口](#动态库会话)
+[English](README.en.md) · [独立构建](#独立构建) · [最小调用示例](#最小调用示例) · [解码会话](#解码会话与调用顺序) · [PCM 帧格式](#pcm-帧格式与声道顺序) · [原生解码](#原生解码与容器输入) · [共享库 C 接口](#动态库会话)
 
-**目前没有自主实现 E-AC-3 解码算法。** [Decoder 公共接口](include/dekophony/eac3_decoder.h)的占位实现封装 FFmpeg 命令行，解出基础多声道音频，再按帧返回内存中的 PCM。
+[默认解码会话](include/dekophony/eac3_decoder.h) 在进程内将 E-AC-3 裸流解码为多声道 PCM，按需读帧，无需外部程序或临时 PCM。[原生流式接口](include/dekophony/eac3_raw.h) 支持多种采样率和块数。
 
 输入为从头开始的 E-AC-3 裸码流、音频帧总数与核心布局。输出为 48 kHz 交错 float32，每帧每声道 1536 点。同步帧读取器可以独立使用，无需启动 FFmpeg。JOC 矩阵解析和对象重建由 [JOC Rebuilder](../joc_rebuilder/README.md) 负责。
 
 ## 独立构建
 
-需要 CMake 3.20+ 和 C++20 编译器。运行默认后端需安装支持 E-AC-3 的 `ffmpeg`，也可通过 `make_pcm_reader` 读取已有 PCM。从仓库根目录执行以下命令。
+需要 CMake 3.20+ 和 C++20 编译器。从仓库根目录执行以下命令。
 
 ```sh
 cmake -S module/eac3_decoder -B build/decoder -DCMAKE_BUILD_TYPE=Release -DDEKOPHONY_BUILD_TESTS=ON
-cmake --build build/decoder --config Release --target eac3_decoder_tests
-ctest --test-dir build/decoder -C Release -R "^decoder_" --output-on-failure
+cmake --build build/decoder --config Release
+ctest --test-dir build/decoder -C Release --output-on-failure
 ```
 
-[独立测试](tests/test_decoder.cpp)覆盖直接读 PCM 和真实子进程。配置时找不到 FFmpeg 时只注册前者。
+[文件输入](src/file_input.cpp)把容器交给[解复用器](src/eac3_demux.cpp)选轨，按格式读取 [MP4](src/mp4_demux.cpp)、[Matroska](src/matroska_demux.cpp) 或 [MPEG-TS](src/mpeg_ts_demux.cpp) 音频包。[流式解码器](src/eac3_raw.cpp)接收基本流，依次处理[帧语法](src/eac3_parser.cpp)、[位分配和反量化](src/eac3_quantization.cpp)、[逆变换](src/eac3_transform.cpp)与 [PCM 合成](src/eac3_render.cpp)。
 
 ## 最小调用示例
 
@@ -45,7 +45,7 @@ int main() {
 
 Decoder 与 JOC Rebuilder 从同一条基本流中分别取得基础 PCM 和对象重建元数据，按音频帧号对齐。独立子流和依赖子流可以覆盖同一段时间，两个同步帧也可能只对应每声道 1536 个采样。分组规则见[重建会话](../joc_rebuilder/README.md#重建会话与调用顺序)。
 
-[同步帧读取接口](include/dekophony/eac3_reader.h)的[实现](src/eac3_reader.cpp)从连续字节中切出 AC-3 和 E-AC-3 同步帧，解析帧长、子流标识和声道配置。读取器从 0 开始编号。在当前组内再次遇到相同的 `(codec, strmtyp, substreamid)` 时，新同步帧开始下一组，音频帧号加一。[文件读取](include/dekophony/eac3_file_input.h)、Trim 探测、元数据报告与 Rebuilder 共用这个帧号。
+[同步帧读取接口](include/dekophony/eac3_reader.h)的[实现](src/eac3_reader.cpp)从连续字节中切出 AC-3 和 E-AC-3 同步帧，解析帧长、子流标识和声道配置。读取器从 0 开始编号。独立子流 0 开始下一组，AC-3 核心按独立子流 0 处理。[文件读取](include/dekophony/eac3_file_input.h)、Trim 探测、元数据报告与 Rebuilder 共用这个帧号。
 
 `dekophony::eac3::FrameReader` 可在 PCM 后端启动前使用。用 `push` 追加字节，循环调用 `next` 取出同步帧。`Ok` 表示取到一帧，`End` 表示当前没有完整帧，`Fail` 时从 `error()` 和 `error_message()` 读取错误。输入结束后调用 `finish()` 并继续读取，末尾残帧此时会报错。`Frame::data` 借用读取器的缓冲区，请在下一次 `push` 或销毁读取器前消费。该头文件与 `dekophony/eac3_decoder.h` 分离，替换 PCM 后端只需遵循下述 PCM 契约。
 
@@ -69,13 +69,13 @@ Decoder 与 JOC Rebuilder 从同一条基本流中分别取得基础 PCM 和对�
 | `elementary_path` | UTF-8 裸码流文件路径，含全部子流。外部 PCM 读取器忽略此字段。 |
 | `layout` | 这一会话应输出的声道身份及次序，必须已知。文件任务使用 Rebuilder 从首个完整有效组得到的 `layout()`。独立调用者也可直接指定已知布局。 |
 | `frame_count` | 完整输入的音频帧总数，正整数。文件任务通过分组计数获得。 |
-| `dynamic_range_scale` | 有限的动态范围压缩比例，默认 0，关闭相应动态范围处理。 |
-| `target_level` | 整数目标电平，单位 dB，默认 0 表示不另行指定。可接受的非零范围取决于实现，失败向调用方报告。 |
+| `dynamic_range_scale` | 0 至 1 的动态范围压缩比例，默认 0，关闭相应动态范围处理。 |
+| `target_level` | 对白目标 −31 至 −1 dBFS，默认 0 关闭。 |
 | `frame_limit` | 可选的播放前缀长度，单位为音频帧。0 读到末尾，非零时取它和总帧数的较小值。 |
 
-文件前端可额外包含 [`dekophony/eac3_file_input.h`](include/dekophony/eac3_file_input.h)。`ElementaryFile::prepare()` 让裸流直接通过，其他容器先提取音轨，临时路径在该实例销毁时失效。`SyncframeFile::next` 返回 `false` 后检查 `status()` 区分正常结束和读取失败。`count_audio_frames` 只统计首个错误前已读到的音频帧，不能替代完整性检查。配置特定可执行文件和工作目录的 `make_ffmpeg_decoder` 仅供组装层使用，统一的 `Decoder` 接口不包含这些参数。
+文件前端可额外包含 [`dekophony/eac3_file_input.h`](include/dekophony/eac3_file_input.h)。`ElementaryFile::prepare()` 让裸流直接通过，其他容器先提取音轨，临时路径在该实例销毁时失效。`SyncframeFile::next` 返回 `false` 后检查 `status()` 区分正常结束和读取失败。`count_audio_frames` 只统计首个错误前已读到的音频帧，不能替代完整性检查。
 
-`make_default_decoder()` 返回当前命令行后端。`make_pcm_reader(path)` 返回遵守相同读帧约定的外部 PCM 源。后者使用已经解码好的样本，不会再施加动态范围或目标电平控制。
+`make_default_decoder()` 返回原生后端。`make_pcm_reader(path)` 返回遵守相同读帧约定的外部 PCM 源。后者使用已经解码好的样本，不会再施加动态范围或目标电平控制。
 
 ## PCM 帧格式与声道顺序
 
@@ -94,26 +94,60 @@ L、R、C 是前左、前右和中置，Ls/Rs 是侧环绕，Lrs/Rrs 是后环�
 
 **时间原点与后端替换**　PTS 0 指未裁剪的首个解码采样。当前裸流试验中，相对编码前信号，5.1 和 7.1 载体的前左脉冲均晚 256 点。重建器参考通路再延迟 1217 点，得到默认事件补偿 1473 点。三者的测量基准见[重建数学第 11.2 节与附录 C](../joc_rebuilder/docs/joc-rebuilder-math.md)。替换后端时须保持相同的解码起点和完整帧长度。若后端会自动裁去起始填充，应在后端适配时处理，不能只改帧号，或让下游猜测解码器类型。
 
-## FFmpeg 命令行占位实现
+## 原生解码与容器输入
 
-[文件前端](src/file_input.cpp)通过[进程封装](src/ffmpeg/process.cpp)调用 FFmpeg。主 CLI 的 `--ffmpeg PATH` 优先于 `FFMPEG` 环境变量，最后查找 PATH 中的 `ffmpeg`。启动时按独立参数传递路径。以下两行用大写单词代表实际路径或数值，方括号表示可选部分。
+[RawDecoder](include/dekophony/eac3_raw.h) 接受任意分块的压缩字节，输出一个节目的离散声道。它以独立子流 0 为时间片起点，校验编号、采样率和块数。每个时间片交付每声道 `256 × B` 点，B 为 1、2、3 或 6。依赖流按 `chanmap` 替换原位置或补充新位置。输出 `RawPcm` 提供交错 double、声道位置、实际采样率、起始样点和掩蔽标记。每个选中的同步帧都记录字节偏移、CRC、BSI 边界、各块控制字和实际增益、尾数范围、addbsi、skip 和 aux 位区间。位号从该同步字起算，使用这些范围的调用方需自行保留压缩字节。
 
-```text
-ffmpeg -hide_banner -loglevel error -y -i INPUT -map 0:a:0 -vn -c:a copy -f eac3 STREAM
-ffmpeg -hide_banner -loglevel error [-target_level LEVEL] -drc_scale SCALE -y -i STREAM -map 0:a:0 -vn [-ac 6] -ar 48000 -c:a pcm_f32le -f f32le PCM
+```cpp
+#include "dekophony/eac3_raw.h"
+
+using namespace dekophony::eac3;
+// 为同一条流保留 decoder，每次收到字节或到达流尾时调用。
+RawDecoder::Result feed(RawDecoder& decoder, std::span<const std::uint8_t> bytes,
+                        bool final_chunk, void (*consume)(const RawPcm&)) {
+    decoder.push(bytes);
+    if (final_chunk) { decoder.finish(); }
+    RawPcm pcm;
+    for (;;) {
+        const auto result = decoder.next(pcm);
+        if (result != RawDecoder::Result::Frame) { return result; }
+        consume(pcm);
+    }
+}
 ```
 
-第一行只在文件前端遇到非 `.ec3`、非 `.eac3` 后缀时使用。只取第一条音轨，复制压缩数据。容器加 `--bed` 或只查看元数据时仍需这一步。裸流配 `--bed` 或 `--metadata-only` 无需 FFmpeg。
+返回 `NeedInput` 时继续供数，`End` 表示正常结束，`Error` 时检查 `decoder.status()`。
 
-第二行由默认 Decoder 在 `open` 时执行。只在目标电平非零时传 `-target_level`，只在六声道时指定 `-ac 6`。八声道必须保留原布局，强制 `-ac 8` 可能把高度对重映射为后环绕。该后端运行到整条输入结束，检查临时文件长度后顺序读取，`--duration` 限制交付的帧数。占位实现的成本包含一次完整解码和整条基础 PCM 的临时磁盘空间。调用方可用 `--work-dir` 指定父目录。组件间只传内存帧。
+- **时序与恢复**　包尾不封片。下一独立流 0 或 `finish()` 才封片，末尾残帧报错。CRC 或语法错误让整条同步帧用零频谱接续旧窗尾，保留时间，错误记在 `streams[i].error`。失步后只接受 CRC 通过的完整节目起点。丢失的未知时长不作猜测。中断时用 `reset(新样点)` 重新定位，清空前视、尾窗、抖动和瞬态历史。历史不足、迟到或重叠的瞬态跳过并记录警告。
+- **版本**　默认 ETSI TS 102 366 V1.4.1。常规采样率为 48、44.1 和 32 kHz。增强耦合按幅度分发，跳过每个后续声道的 `9(K−1)` 位保留区。显式选择 `RawOptions::standard = Standard::Atsc2018` 后，改读 K 组角度和混沌码，使用相邻块作复数相位投影。跨帧时最多多等待一个时间片，缺邻块补零。单位零角按该模型恢复一半幅度。ATSC 的 24、22.05 和 16 kHz 路径采用实验性半带号听阈和显式衰减减半。
+- **音量**　原生接口默认对白目标 −31 dBFS，文件适配层沿用 0，即不调节对白。普通动态控制默认关闭，比例 0 到 1，先缩放有符号控制字并就近舍入，正中取偶。重压缩优先整帧 compr，缺失回到普通动态控制。核心使用独立流控制字，完整扩展节目使用最后一个关联依赖流的控制字。增益在窗重叠之前逐块施加。默认保留浮点余量，原生接口显式设置 `clip` 时在重叠相加后限幅。
+- **数值配置**　使用整数位分配、双精度 AHT、FFT 实现的长短逆变换和 257 项累加的 KBD 窗。按节目、子流、位置、用途分配 64 位线性同余随机源，抖动为均匀噪声乘 1/√2，SPX 用单位方差噪声。瞬态处理使用互补 Hann 淡入淡出。无额外全通去相关、定点兼容处理、下混或重采样。
 
-当前文件实现面向小端平台，文件中每个值是 4 字节小端 float32，无头。完整解码必须正好得到 `frame_count * 1536 * C * 4` 字节。`--bed` 在限制时长时也可只给足够长的完整帧前缀。文件长度只能校验总量，不能区分两种同为八声道的排列。此路径依赖原始声道声明与解码器的原生通道顺序匹配。项目处理的是与上述 48 kHz 时钟对齐的节目，不承诺任意采样率或任意短块组合都可用。
+`make_default_decoder()` 在 `open` 时只准备首帧，后续按需读文件。仅接受符合上表的 48 kHz 六块时间片，不擅自拼接短帧。请求 5.1 时只取独立流。完整读取时校验总帧数，限制前缀时只检查已读取部分。固定 C 接口没有独立的掩蔽标志，需要诊断信息时使用 `RawDecoder`。C ABI 仍为 1，新增 `create_default`。旧 `create_ffmpeg` 和 `make_ffmpeg_decoder` 保留为原生工厂的兼容入口，忽略两个路径参数。
+
+### 容器选轨与时间戳
+
+[文件前端](src/file_input.cpp)按内容识别输入。标准字序裸流直接沿用原路径。容器和字交换裸流在私有临时目录生成一份压缩基本流，解码、JOC 和元数据共用该文件。释放输入句柄时删除临时文件。外部 `--bed` 仍读取无头小端 float32 PCM，可只提供时长限制所需的整帧前缀。`--ffmpeg` 和旧接口的可执行文件路径保留兼容，运行时忽略。
+
+| 输入 | 原始轨号 | 选中轨的包与时间 |
+|---|---|---|
+| MP4/M4A、分片 MP4 | `track_ID` | 按普通样本表或分片索引读取 `ec-3` 样本，保留 `dec3` 配置、轨道时基和编辑偏移。独立媒体段需匹配的 `--init-segment` |
+| MKV/MKA | `TrackNumber` | 读 `A_EAC3`，拆开 Xiph、固定长度或 EBML lacing，恢复剥离的帧头。时间戳以纳秒表示，扣除 CodecDelay |
+| TS、M2TS | 节目号和 PID | 解析 188、192、204 字节物理包及 PAT/PMT，识别 ATSC、DVB 和 HDMV 信令。每个 PES 保留分段来源，展开 90 kHz 时间戳回绕 |
+
+普通 MP4/M4A 的样本数必须与分块表和解码时长表 `stts` 一致。可选的显示时间偏移表 `ctts` 只作用于已有样本。读取器保留表内偏移，未覆盖的样本使用 `PTS = DTS`，跳过样本数为零的表项并忽略多余偏移。表项字节不完整或样本超出 `mdat` 范围仍会报错。
+
+用 `--program` 限定 TS 节目，`--audio-track` 指定原始十进制轨号。指定的轨道必须是可读的明文 E-AC-3。自动选择时先匹配 `--audio-language` 语言标签，再比较启用和默认标志。C 接口将 [`dekophony_input_selection`](../../include/dekophony_input.h) 传给 `dekophony_eac3_input_create_selected` 或 `dekophony_task_execute_with_input`。全零结构使用自动选择。
+
+[C++ 包接口](include/dekophony/eac3_demux.h)支持文件、内存和可定位的短读回调。回调可接管包内字节，`Report` 提供轨道表、选中下标、音频帧数与每声道编码样点数。读取成功后再提交输出。可直接将各包的 `payload` 送给同一个 `RawDecoder`，仅在输入结束时调用 `finish()`。PES 时间戳锚定包内起始的第一个新访问单元，包头可能是上一帧的尾部。
+
+文件任务从编码样点 0 开始，保留完整帧。容器时间戳、末帧较短的展示时长和 DiscardPadding 供包接口使用。加密、加扰、外部媒体引用、复杂编辑、播放列表和跨断点拼接不受支持。检测到断流或不兼容的节目重映射会报错。
 
 ## 错误处理与后端替换
 
 每次操作检查 `dekophony::Status::ok()`。错误包含 `code()`、`stage()`、`message()`。参数有误返回 `DEKOPHONY_ERR_INVALID_ARGUMENT`，未打开读取返回 `DEKOPHONY_ERR_STATE`，缺少执行文件为 `DEKOPHONY_ERR_LIBRARY_MISSING`，输入不存在为 `DEKOPHONY_ERR_INPUT_NOT_FOUND`，长度错误、短读或解码失败通常为 `DEKOPHONY_ERR_INPUT_FORMAT`。失败不产生有效输出。关闭或重新打开后再读。文件任务还会在预期帧数之前收到 EOF 时失败。
 
-[CLI](../../core/cli/dekophony.cpp) 通过 `dekophony_task_config` 选择输入。指定 `--bed` 时，`bed_path` 指向已经对齐的 float32 PCM。省略时，由 `ffmpeg_path` 和 `work_dir` 配置 FFmpeg 后端。共享库的[文件任务入口](../../core/api/dekophony_task_api.cpp)通过 `file_decoder` 创建相应的 C++ 实例，交给 `task::validate` 和 `task::run`。所有权留在库内。`--backend` 保持原有 DSP 含义。
+[CLI](../../core/cli/dekophony.cpp) 通过 `dekophony_task_config` 选择输入。指定 `--bed` 时，`bed_path` 指向已经对齐的 float32 PCM。省略时使用原生解码器。共享库的[文件任务入口](../../core/api/dekophony_task_api.cpp)通过 `file_decoder` 创建相应的 C++ 实例，交给 `task::validate` 和 `task::run`。所有权留在库内。`--backend` 保持原有 DSP 含义。
 
 自编实现继承 `Decoder`，实现 `open/read/close`，按需实现 `check`。替换默认解码时，只需在文件任务入口的工厂接入实现并调整链接目标。要保留多个可选后端，在 CLI 与这个入口传递对应选择。容器提取可继续独立使用，重建、渲染及导出组件不参与选择。
 
@@ -130,6 +164,6 @@ ffmpeg -hide_banner -loglevel error [-target_level LEVEL] -drc_scale SCALE -y -i
 链接 `dekophony_eac3`。[头文件](include/dekophony_eac3.h)中函数均以 `dekophony_eac3_` 开头。路径为 UTF-8。调用方先核对 `abi_version()`。返回状态码为 0 表示成功，出错时在同一线程立即读取 `last_error(&stage)`，需要保留的文字由调用方复制。
 
 1. 若需要解封装或统计帧数，先 `input_create`、`input_check` 和 `input_prepare`。后者提供基本流路径和音频帧总数。同一音频帧中的多个子流共用一个索引。可选用 `scan_create` / `scan_next` / `scan_destroy` 逐个读取同步帧。成功且数据指针为空表示文件结束。下一次读取前使用完当前字节。
-2. 文件前端选用 `create_ffmpeg` 或 `create_pcm`，再 `check` 和 `open`。传入基本流路径、重建器识别的布局、完整音频帧数、动态范围参数、目标电平和帧数上限。上限 0 表示不限。
+2. 文件前端选用 `create_default` 或 `create_pcm`，再 `check` 和 `open`。传入基本流路径、重建器识别的布局、完整音频帧数、动态范围参数、目标电平和帧数上限。上限 0 表示不限。
 3. 循环调用 `read`。仅在成功且 `eof == 0` 时使用返回的交错 PCM，通常直接传给 JOC 重建器。在下次读取、关闭、重新打开或销毁前完成消费。无需释放该指针。
 4. `close` 允许复用会话，`destroy` 销毁解码器。最后 `input_destroy`，此时临时基本流文件和借用的路径失效。

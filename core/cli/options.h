@@ -42,7 +42,10 @@ struct Options {
     bool duration_set = false;
     int object_delay_samples = 1473;
     std::string trajectory_mode = "compact";
-    std::string ffmpeg;
+    std::uint64_t audio_track = 0;
+    std::uint16_t program = 0;
+    std::string audio_language;
+    std::string init_segment;
     double eac3_drc_scale = 0.0;
     int eac3_target_level = 0;
     std::string backend = "auto";

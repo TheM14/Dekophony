@@ -777,7 +777,7 @@ Status validate(const dekophony_task_config& raw, std::vector<dekophony_validati
 }
 
 Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, dekophony_task_result* out,
-           decoder::Decoder& backend, atmos::Statistics* master_stats) {
+           decoder::Decoder& backend, atmos::Statistics* master_stats, const dekophony_input_selection* selection) {
     if (master_stats) { *master_stats = {}; }
     const Settings cfg = normalise(raw);
     const auto started = Clock::now();
@@ -819,7 +819,7 @@ Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, d
     }
 
     const auto decode_started = Clock::now();
-    eac3_backend::ElementaryFile source(raw.input_path, raw.ffmpeg_path, raw.work_dir);
+    eac3_backend::ElementaryFile source(raw.input_path, selection, raw.work_dir);
     if (source.needs_demux()) {
         bus.stage(DEKOPHONY_STAGE_INPUT, "extracting the E-AC-3 elementary stream");
     }

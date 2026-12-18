@@ -23,13 +23,13 @@ On Windows, the explicit executable path is `.\build\dekophony.exe`. With a mult
 
 Extract `dekophony_windows.zip`, `dekophony_linux.zip` or `dekophony_macos.zip` with all seven libraries from the same build. Keep the directory structure intact. Run `.\dekophony.exe --version` on Windows or `./dekophony --version` on Linux and macOS from the package root. See [installation](docs/integration.md#直接调用组件) for matching C headers.
 
-- **E-AC-3 decoding** requires FFmpeg. The [E-AC-3 Decoder](module/eac3_decoder/README.en.md) wraps the FFmpeg command line. An in-house core decoder has yet to be implemented. The CLI checks `--ffmpeg PATH`, then the `FFMPEG` environment variable, then `ffmpeg` on `PATH`. Container input uses the first audio track.
+- **E-AC-3 input** supports elementary streams, MP4/M4A, fragmented MP4, Matroska (MKV/MKA) and MPEG-TS/M2TS. [Native demux and decoding](module/eac3_decoder/README.en.md#track-selection-and-timing) run without FFmpeg.
 - **Binaural rendering** requires a `.personalized_headphone` file. Rosella reads direction-dependent responses, distance parameters and the room model from this file. Other output modes work without it.
 - FFmpeg and a local headphone model enable [additional tests and benchmarks (Chinese)](tests/benchmark/README.md). To skip tests, pass `-DDEKOPHONY_BUILD_TESTS=OFF` at configure time.
 
 ## Command-line usage
 
-The examples assume the first audio track in `input.m4a` contains E-AC-3 JOC. Each command selects a single output. Substitute your model path in the headphone example.
+The examples assume `input.m4a` contains one E-AC-3 JOC track. The reader skips AAC and other codecs. Each command selects a single output. Substitute your model path in the headphone example.
 
 ```sh
 ./build/dekophony input.m4a -o song.adm.wav
@@ -37,6 +37,8 @@ The examples assume the first audio track in `input.m4a` contains E-AC-3 JOC. Ea
 ./build/dekophony input.m4a --speaker-layout 7.1.2 -o speakers.wav
 ./build/dekophony input.m4a --binaural --personalized-headphone "listener.personalized_headphone" -o headphones.wav
 ```
+
+Use `--audio-language jpn` to prefer Japanese or `--audio-track 2` to select a native track ID. For TS, `--program 1 --audio-track 257` selects PID 257 (decimal) in program 1. For a separate MP4 media segment, use `./build/dekophony media.m4s --init-segment init.mp4 -o song.adm.wav`. Rendering and master export require JOC in the selected track.
 
 | Output | Selection | What you get |
 |---|---|---|

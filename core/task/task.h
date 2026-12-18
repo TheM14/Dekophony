@@ -17,7 +17,8 @@ Status validate(const dekophony_task_config& raw, std::vector<dekophony_validati
 
 // Synchronous. Backend and its in-memory output stay in the caller’s C++ runtime.
 Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, dekophony_task_result* out,
-           decoder::Decoder& backend, atmos::Statistics* master_stats = nullptr);
+           decoder::Decoder& backend, atmos::Statistics* master_stats = nullptr,
+           const dekophony_input_selection* selection = nullptr);
 
 // Include master measurements in the full JSON report without changing the result layout.
 Status result_to_json(const dekophony_task_result& result, std::string* out,

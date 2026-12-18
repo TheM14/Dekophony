@@ -1,6 +1,5 @@
 // dekophony -- E-AC-3 JOC master export or rendering from JOC and WAV inputs.
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -84,10 +83,12 @@ void check_choice(const std::string& value, const char* name,
 }
 
 void configure_input(Options* options, const std::set<std::string>& supplied) {
-    auto ext = fs_utf8::from_path(fs_utf8::to_path(options->input).extension());
-    std::transform(ext.begin(), ext.end(), ext.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    options->wav = ext == ".wav" || ext == ".wave" || supplied.contains("--input-layout");
+    auto input = fs_utf8::open_input(options->input);
+    char header[12];
+    options->wav = supplied.contains("--input-layout") ||
+        (input.read(header, sizeof(header)) && !std::memcmp(header + 8, "WAVE", 4) &&
+         (!std::memcmp(header, "RIFF", 4) || !std::memcmp(header, "RF64", 4) ||
+          !std::memcmp(header, "BW64", 4)));
     if (!options->wav) {
         if (supplied.contains("--output-rate")) { fail("--output-rate requires WAV input"); }
         return;
@@ -98,7 +99,8 @@ void configure_input(Options* options, const std::set<std::string>& supplied) {
     if (options->speaker_metadata_offset > kFrameSamples) {
         fail("--speaker-metadata-offset exceeds the WAV processing block");
     }
-    for (const char* arg : {"--damf", "--bed-layout", "--bed", "--ffmpeg", "--eac3-drc-scale",
+    for (const char* arg : {"--audio-track", "--program", "--audio-language", "--init-segment",
+                            "--damf", "--bed-layout", "--bed", "--ffmpeg", "--eac3-drc-scale",
                             "--eac3-target-level", "--trajectory-mode", "--metadata-dir",
                             "--metadata-cache", "--metadata-backend", "--metadata-only",
                             "--print-metadata", "--metadata-json", "--keep-raw", "--work-dir",
@@ -205,7 +207,15 @@ void parse_args(const std::vector<std::string>& arguments, Options* options) {
         else if (arg == "--duration") { options->duration = to_double(require_value(arguments, &index), "--duration"); options->duration_set = true; }
         else if (arg == "--object-delay-samples") { options->object_delay_samples = static_cast<int>(to_int(require_value(arguments, &index), "--object-delay-samples")); }
         else if (arg == "--trajectory-mode") { options->trajectory_mode = require_value(arguments, &index); }
-        else if (arg == "--ffmpeg") { options->ffmpeg = require_value(arguments, &index); }
+        else if (arg == "--ffmpeg") { (void)require_value(arguments, &index); } // Legacy option.
+        else if (arg == "--audio-track" || arg == "--program") {
+            const auto n = to_int(require_value(arguments, &index), arg.c_str());
+            if (n < 1 || (arg == "--program" && n > 65535)) { fail(arg + " is out of range"); }
+            if (arg == "--audio-track") { options->audio_track = static_cast<std::uint64_t>(n); }
+            else { options->program = static_cast<std::uint16_t>(n); }
+        }
+        else if (arg == "--audio-language") { options->audio_language = require_value(arguments, &index); }
+        else if (arg == "--init-segment") { options->init_segment = require_value(arguments, &index); }
         else if (arg == "--eac3-drc-scale") { options->eac3_drc_scale = to_double(require_value(arguments, &index), "--eac3-drc-scale"); }
         else if (arg == "--eac3-target-level") { options->eac3_target_level = static_cast<int>(to_int(require_value(arguments, &index), "--eac3-target-level")); }
         else if (arg == "--backend") { options->backend = require_value(arguments, &index); }
@@ -526,7 +536,6 @@ int main(int argc, char** argv) {
     config.struct_version = DEKOPHONY_TASK_CONFIG_VERSION;
     config.input_path = options.input.c_str();
     config.output_path = output_path.c_str();
-    config.ffmpeg_path = options.ffmpeg.empty() ? nullptr : options.ffmpeg.c_str();
     config.bed_path = options.bed.empty() ? nullptr : options.bed.c_str();
     config.work_dir = options.work_dir.empty() ? nullptr : options.work_dir.c_str();
     config.eac3_drc_scale = options.eac3_drc_scale;
@@ -632,7 +641,9 @@ int main(int argc, char** argv) {
 
     dekophony_task_result result{};
     ReportFile report{options.report_json_set ? options.report_json : (output_path + ".report.json")};
-    const auto status = dekophony_task_execute_with_report(&config, &sink, &result, write_report, &report);
+    const dekophony_input_selection selection{options.audio_track, options.program,
+        options.audio_language.c_str(), options.init_segment.c_str()};
+    const auto status = dekophony_task_execute_with_input(&config, &selection, &sink, &result, write_report, &report);
     if (!report.written) {
         std::fprintf(stderr, "[warning] cannot write report: %s\n", report.path.c_str());
     }
