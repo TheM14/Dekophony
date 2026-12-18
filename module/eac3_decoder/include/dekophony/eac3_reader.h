@@ -10,8 +10,8 @@
 
 namespace dekophony::eac3 {
 
-// One syncframe plus its transport-layer (L2) header.  codec/strmtyp/substreamid
-// identify the substream: within one audio frame each combination appears once.
+// One syncframe and its transport header. Dependent ids are scoped
+// to the preceding independent stream.
 struct Frame {
     const std::uint8_t* data = nullptr;
     std::size_t size = 0;
@@ -75,6 +75,7 @@ private:
     void compact();
     void fail(dekophony_error code, std::string message);
 
+    // Retained to preserve the layout of the shared C++ reader.
     std::vector<std::array<std::uint8_t, 3>> substreams_;
     std::uint64_t audio_frame_index_ = 0;
     std::vector<std::uint8_t> buffer_;

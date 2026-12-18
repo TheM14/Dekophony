@@ -23,6 +23,16 @@ function(dekophony_use_shared_object target name source)
     target_sources(${target} PRIVATE $<TARGET_OBJECTS:${name}>)
 endfunction()
 
+# JOC also uses the reader in standalone builds without the decoder or demuxers.
+function(dekophony_add_eac3_reader)
+    if(NOT TARGET dekophony_eac3_reader)
+        set(decoder "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../module/eac3_decoder")
+        add_library(dekophony_eac3_reader OBJECT "${decoder}/src/eac3_reader.cpp")
+        dekophony_component(dekophony_eac3_reader)
+        target_include_directories(dekophony_eac3_reader PUBLIC "${decoder}/include")
+    endif()
+endfunction()
+
 function(dekophony_use_utf8_paths target)
     dekophony_use_shared_object(${target} dekophony_fs_utf8 core/foundation/fs_utf8.cpp)
 endfunction()

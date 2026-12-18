@@ -5,11 +5,16 @@ if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
     enable_testing()
 endif()
 include(../../cmake/DekophonyNative.cmake)
-include(cmake/SyncframeReader.cmake)
+dekophony_add_eac3_reader()
 
 add_library(eac3_decoder STATIC
     src/file_input.cpp
     src/ffmpeg/process.cpp
+    src/eac3_raw.cpp
+    src/eac3_parser.cpp
+    src/eac3_quantization.cpp
+    src/eac3_transform.cpp
+    src/eac3_render.cpp
     $<TARGET_OBJECTS:dekophony_eac3_reader>
 )
 dekophony_module(eac3_decoder)
@@ -17,6 +22,16 @@ dekophony_use_utf8_paths(eac3_decoder)
 dekophony_shared_module(dekophony_eac3 eac3_decoder src/eac3_api.cpp dekophony_core_pcm.h)
 
 if(DEKOPHONY_BUILD_TESTS)
+    add_executable(eac3_raw_tests tests/test_raw.cpp)
+    dekophony_native_settings(eac3_raw_tests)
+    target_include_directories(eac3_raw_tests PRIVATE src)
+    target_link_libraries(eac3_raw_tests PRIVATE eac3_decoder)
+    add_test(NAME decoder_math COMMAND eac3_raw_tests)
+    set(DEKOPHONY_EAC3_VECTORS "" CACHE PATH "Optional E-AC-3 reference vector directory")
+    if(DEKOPHONY_EAC3_VECTORS)
+        add_test(NAME decoder_vectors COMMAND eac3_raw_tests "${DEKOPHONY_EAC3_VECTORS}")
+    endif()
+
     add_executable(eac3_decoder_tests tests/test_decoder.cpp)
     dekophony_native_settings(eac3_decoder_tests)
     target_link_libraries(eac3_decoder_tests PRIVATE eac3_decoder)
