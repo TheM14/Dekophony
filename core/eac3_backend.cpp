@@ -19,8 +19,8 @@ class Session final : public decoder::Decoder {
 public:
     explicit Session(const char* path)
         : created_(create_session([&] { return dekophony_eac3_create_pcm(path, &impl_); })) {}
-    Session(const char* exe, const char* dir)
-        : created_(create_session([&] { return dekophony_eac3_create_ffmpeg(exe, dir, &impl_); })) {}
+    Session()
+        : created_(create_session([&] { return dekophony_eac3_create_default(&impl_); })) {}
     ~Session() override { dekophony_eac3_destroy(impl_); }
     Session(const Session&) = delete;
     Session& operator=(const Session&) = delete;
@@ -69,8 +69,8 @@ std::unique_ptr<decoder::Decoder> make_pcm_reader(const char* path) {
     return std::make_unique<Session>(path);
 }
 
-std::unique_ptr<decoder::Decoder> make_ffmpeg_decoder(const char* executable, const char* work_dir) {
-    return std::make_unique<Session>(executable, work_dir);
+std::unique_ptr<decoder::Decoder> make_default_decoder() {
+    return std::make_unique<Session>();
 }
 
 ElementaryFile::ElementaryFile(const char* path, const char* executable, const char* work_dir)

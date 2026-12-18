@@ -1,4 +1,5 @@
 #include "dekophony/eac3_demux.h"
+#include "dekophony/eac3_file_input.h"
 #include "dekophony/eac3_raw.h"
 
 #include <algorithm>
@@ -343,6 +344,16 @@ void vectors(const fs::path& root) {
         if (file.report.tracks.size() > 1) {
             options.track = file.report.tracks[0].id;
             reject(data, options);
+        }
+        if (init.empty()) {
+            std::string prepared;
+            {
+                dekophony::decoder::ElementaryFile input(path.string().c_str(), "invalid-ffmpeg", nullptr);
+                CHECK(input.check().ok() && input.prepare().ok() && input.frame_count() == 8);
+                prepared = input.path();
+                CHECK(load(prepared) == es && input.prepare().ok() && input.path() == prepared);
+            }
+            CHECK(fs::exists(prepared) == (file.report.format == Format::Elementary));
         }
     }
     reject(load(root / "aac-only.m4a"));

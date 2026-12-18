@@ -173,6 +173,7 @@ endif()
 
 if(DEKOPHONY_BUILD_TESTS)
     add_executable(dekophony_tests tests/test_core.cpp
+        tests/support/io/process.cpp
         tests/support/io/hdf5.cpp
         tests/support/io/inflate.cpp
         tests/support/io/npy.cpp
@@ -235,10 +236,10 @@ if(DEKOPHONY_BUILD_TESTS)
         dekophony_benchmark(rosella_captured dekophony_rosella "${DEKOPHONY_TEST_ROSELLA_MODEL}")
     endif()
     if(DEKOPHONY_TEST_FFMPEG)
-        dekophony_benchmark(ffmpeg dekophony_eac3)
-        set_tests_properties(benchmark_ffmpeg PROPERTIES FIXTURES_REQUIRED encoded_pcm
+        dekophony_benchmark(eac3 dekophony_eac3)
+        set_tests_properties(benchmark_eac3 PROPERTIES FIXTURES_REQUIRED encoded_pcm
             WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/module/eac3_decoder"
-            ENVIRONMENT "FFMPEG=${DEKOPHONY_TEST_FFMPEG}")
+            ENVIRONMENT "FFMPEG=missing-dekophony-ffmpeg")
     endif()
     # The public headers must stay valid C and C++: these targets exist to prove it.
     add_library(dekophony_headers_c OBJECT tests/test_headers.c)
@@ -275,6 +276,7 @@ if(MSVC)
 endif()
 
 set(DEKOPHONY_CORE_HEADERS
+    include/dekophony_input.h
     include/dekophony_core.h
     include/dekophony_stream.h
     include/dekophony_version.h

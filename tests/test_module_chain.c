@@ -11,11 +11,52 @@
 
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "%d: %s\n", __LINE__, #expr); return 1; } } while (0)
 
+/* One Matroska SimpleBlock on track 7. Use a misleading extension to check
+ * that content detection and the borrowed temporary path work through C. */
+static int test_container_input(void) {
+    const char* path = "module_chain_container.ec3";
+    static const uint8_t header[] = {
+        0x1a, 0x45, 0xdf, 0xa3, 0x8b, 0x42, 0x82, 0x88, 'm','a','t','r','o','s','k','a',
+        0x18, 0x53, 0x80, 0x67, 0xff,
+        0x16, 0x54, 0xae, 0x6b, 0x90, 0xae, 0x8e, 0xd7, 0x81, 7, 0x83, 0x81, 2,
+        0x86, 0x86, 'A','_','E','A','C','3',
+        0x1f, 0x43, 0xb6, 0x75, 0xb1, 0xe7, 0x81, 0, 0xa3, 0xac, 0x87, 0, 0, 0x80
+    };
+    dekophony_input_selection selection = {0};
+    dekophony_eac3_input* input = NULL;
+    dekophony_eac3_scan* scan = NULL;
+    const char* prepared = NULL;
+    const uint8_t* data = NULL;
+    size_t length = 0;
+    uint64_t count = 0, index = 0;
+    FILE* file = fopen(path, "wb");
+    CHECK(file != NULL && fwrite(header, 1, sizeof(header), file) == sizeof(header));
+    CHECK(fwrite(synthetic_joc_frame, 1, sizeof(synthetic_joc_frame), file) == sizeof(synthetic_joc_frame));
+    CHECK(fclose(file) == 0);
+    selection.track_id = 7;
+    CHECK(dekophony_eac3_input_create_selected(path, &selection, NULL, &input) == DEKOPHONY_OK);
+    CHECK(dekophony_eac3_input_check(input) == DEKOPHONY_OK && dekophony_eac3_input_needs_demux(input));
+    CHECK(dekophony_eac3_input_prepare(input, &prepared, &count) == DEKOPHONY_OK && count == 1);
+    CHECK(dekophony_eac3_scan_create(prepared, &scan) == DEKOPHONY_OK);
+    CHECK(dekophony_eac3_scan_next(scan, &data, &length, &index) == DEKOPHONY_OK);
+    CHECK(length == sizeof(synthetic_joc_frame) && memcmp(data, synthetic_joc_frame, length) == 0);
+    dekophony_eac3_scan_destroy(scan);
+    dekophony_eac3_input_destroy(input);
+    selection.track_id = 1;
+    CHECK(dekophony_eac3_input_create_selected(path, &selection, NULL, &input) == DEKOPHONY_OK);
+    CHECK(dekophony_eac3_input_prepare(input, &prepared, &count) == DEKOPHONY_ERR_INPUT_FORMAT);
+    CHECK(!prepared && !count);
+    dekophony_eac3_input_destroy(input);
+    CHECK(remove(path) == 0);
+    return 0;
+}
+
 int main(void) {
     static float input[6 * 1536] = {0.25f, 0.0f, 0.0f, 0.125f};
     static double stereo[2 * 1536];
     dekophony_core_pcm_frame pcm = {sizeof(pcm), DEKOPHONY_CORE_PCM_ABI_VERSION,
         DEKOPHONY_CORE_PCM_51, 48000, 0, 1536, 6 * 1536, input};
+    dekophony_eac3_decoder* decoder = NULL;
     dekophony_joc_rebuilder* session = NULL;
     dekophony_joc_output* first = NULL;
     dekophony_joc_output* next = NULL;
@@ -25,6 +66,13 @@ int main(void) {
     size_t bytes = 0;
 
     CHECK(dekophony_eac3_abi_version() == DEKOPHONY_EAC3_ABI_VERSION);
+    CHECK(test_container_input() == 0);
+    CHECK(dekophony_eac3_create_default(&decoder) == DEKOPHONY_OK);
+    CHECK(dekophony_eac3_check(decoder) == DEKOPHONY_OK);
+    dekophony_eac3_destroy(decoder);
+    CHECK(dekophony_eac3_create_ffmpeg("no-such-ffmpeg", NULL, &decoder) == DEKOPHONY_OK);
+    CHECK(dekophony_eac3_check(decoder) == DEKOPHONY_OK);
+    dekophony_eac3_destroy(decoder);
     CHECK(dekophony_joc_abi_version() == DEKOPHONY_JOC_ABI_VERSION);
     CHECK(dekophony_multichannel_pcm_abi_version() == DEKOPHONY_MULTICHANNEL_PCM_ABI_VERSION);
     CHECK(dekophony_equal_power_abi_version() == DEKOPHONY_EQUAL_POWER_ABI_VERSION);

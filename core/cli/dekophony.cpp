@@ -596,7 +596,7 @@ int main(int argc, char** argv) {
     fs::create_directories(fs_utf8::to_path(output_path).parent_path(), directory_error);
 
     // bed_path selects predecoded PCM. With it unset the DLL opens the
-    // configured FFmpeg backend. Neither decoder's C++ state leaves the DLL.
+    // native E-AC-3 decoder. Neither decoder's C++ state leaves the DLL.
     dekophony_validation_issue issues[32]{};
     std::uint32_t issue_count = 0;
     const auto validated = dekophony_task_validate(&config, issues, 32u, &issue_count);

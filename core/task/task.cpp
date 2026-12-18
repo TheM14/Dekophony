@@ -754,18 +754,19 @@ Status validate(const dekophony_task_config& raw, std::vector<dekophony_validati
         warn(DEKOPHONY_ERR_INVALID_CONFIG, "native_threads",
              "native_threads is clamped to the 15 JOC objects");
     }
-    const eac3_backend::ElementaryFile input(raw.input_path, raw.ffmpeg_path, raw.work_dir);
-    auto available = input.check();
-    if (available.ok() && !cfg.metadata_only) {
-        available = backend.check();
+    if (!cfg.metadata_only && !(raw.bed_path && *raw.bed_path)) {
+        if (!(cfg.drc_scale >= 0 && cfg.drc_scale <= 1)) {
+            fail(DEKOPHONY_ERR_INVALID_CONFIG, "eac3_drc_scale", "DRC scale must be in [0, 1]");
+        }
+        if (cfg.target_level < -31 || cfg.target_level > 0) {
+            fail(DEKOPHONY_ERR_INVALID_CONFIG, "eac3_target_level", "target level must be in [-31, 0]");
+        }
     }
-    if (!available.ok()) {
-        fail(available.code(), available.stage().c_str(), available.message());
-    } else if (!input.needs_demux() && raw.ffmpeg_path && *raw.ffmpeg_path &&
-               (cfg.metadata_only || (raw.bed_path && *raw.bed_path)) &&
-               fs_utf8::find_executable(raw.ffmpeg_path).empty()) {
-        warn(DEKOPHONY_ERR_LIBRARY_MISSING, "ffmpeg_path",
-             "ffmpeg not found; this task does not need ffmpeg, so the option is unused");
+    if (!cfg.metadata_only) {
+        auto available = backend.check();
+        if (!available.ok()) {
+            fail(available.code(), available.stage().c_str(), available.message());
+        }
     }
     if (error_count != nullptr) {
         *error_count = errors;

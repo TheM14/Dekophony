@@ -42,6 +42,19 @@ int main(int argc, char** argv) {
         }
         CHECK(peak > 0.01);
         CHECK(decoder->read(pcm, eof).ok() && eof);
+        CHECK(decoder->open({argv[1], CoreLayout::Surround51, 4, 0, 0, 1}).ok());
+        CHECK(decoder->read(pcm, eof).ok() && !eof && pcm.pts_samples == 0);
+        CHECK(decoder->read(pcm, eof).ok() && eof);
+        CHECK(!decoder->open({argv[1], CoreLayout::Surround51, 4, -1}).ok());
+        CHECK(!decoder->open({argv[1], CoreLayout::Surround51, 4, 0, 1}).ok());
+        CHECK(decoder->open({argv[1], CoreLayout::Surround51, 1}).ok());
+        CHECK(!decoder->read(pcm, eof).ok());
+        CHECK(decoder->open({argv[1], CoreLayout::Surround51, 5}).ok());
+        for (int i = 0; i < 4; ++i) { CHECK(decoder->read(pcm, eof).ok() && !eof); }
+        CHECK(!decoder->read(pcm, eof).ok());
+        CHECK(decoder->open({argv[1], CoreLayout::Surround51, 4, 0, 0, 1}).ok());
+        CHECK(decoder->read(pcm, eof).ok() && !eof);
+        CHECK(decoder->read(pcm, eof).ok() && eof);
         decoder->close();
         CHECK(!decoder->read(pcm, eof).ok());
         CHECK(!decoder->open({argv[1], CoreLayout::Rear71, 4}).ok());

@@ -35,12 +35,16 @@ const char* DEKOPHONY_CALL dekophony_eac3_last_error(const char** stage) {
 }
 
 int32_t DEKOPHONY_CALL dekophony_eac3_create_ffmpeg(
-    const char* executable, const char* work_dir, dekophony_eac3_decoder** out) {
+    const char*, const char*, dekophony_eac3_decoder** out) {
+    return dekophony_eac3_create_default(out);
+}
+
+int32_t DEKOPHONY_CALL dekophony_eac3_create_default(dekophony_eac3_decoder** out) {
     return invoke([&] {
         if (!out) { return invalid("missing decoder output"); }
         *out = nullptr;
         *out = new dekophony_eac3_decoder{
-            decoder::make_ffmpeg_decoder(executable ? executable : "", work_dir ? work_dir : ""), {}};
+            decoder::make_default_decoder(), {}};
         return Status::success();
     });
 }
@@ -92,11 +96,16 @@ void DEKOPHONY_CALL dekophony_eac3_close(dekophony_eac3_decoder* d) {
 void DEKOPHONY_CALL dekophony_eac3_destroy(dekophony_eac3_decoder* d) { delete d; }
 
 int32_t DEKOPHONY_CALL dekophony_eac3_input_create(
-    const char* path, const char* exe, const char* work_dir, dekophony_eac3_input** out) {
+    const char* path, const char*, const char* work_dir, dekophony_eac3_input** out) {
+    return dekophony_eac3_input_create_selected(path, nullptr, work_dir, out);
+}
+
+int32_t DEKOPHONY_CALL dekophony_eac3_input_create_selected(
+    const char* path, const dekophony_input_selection* selection, const char* work_dir, dekophony_eac3_input** out) {
     return invoke([&] {
         if (!out) { return invalid("missing input handle destination"); }
         *out = nullptr;
-        *out = new dekophony_eac3_input(path, exe, work_dir);
+        *out = new dekophony_eac3_input(path, nullptr, work_dir, selection);
         return Status::success();
     });
 }
@@ -113,9 +122,11 @@ int32_t DEKOPHONY_CALL dekophony_eac3_input_prepare(
     dekophony_eac3_input* input, const char** path, uint64_t* frame_count) {
     return invoke([&] {
         if (!input || !path || !frame_count) { return invalid("invalid input arguments"); }
+        *path = nullptr;
+        *frame_count = 0;
         auto status = input->prepare();
         if (status.ok()) {
-            *frame_count = decoder::count_audio_frames(input->path());
+            *frame_count = input->frame_count();
             *path = input->path().c_str();
         }
         return status;

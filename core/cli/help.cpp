@@ -37,8 +37,8 @@ void print_usage(HelpLanguage language) {
     std::puts(zh ? "用法  dekophony [选项] input" : "Usage: dekophony [options] input");
     std::puts(zh ? DEKOPHONY_PRODUCT_NAME " 支持母版导出、扬声器渲染和双耳渲染。"
                  : DEKOPHONY_PRODUCT_NAME " exports masters and renders speaker or binaural WAVs.");
-    option("input", "E-AC-3 JOC（.m4a、.eac3、.ec3）或多声道 WAV",
-           "E-AC-3 JOC (.m4a, .eac3, .ec3) or multichannel WAV");
+    option("input", "E-AC-3 JOC（裸流、MP4/M4A、Matroska、TS/M2TS）或多声道 WAV",
+           "E-AC-3 JOC (raw, MP4/M4A, Matroska, TS/M2TS) or multichannel WAV");
     option("-h, --help", "按系统语言显示帮助", "Show help in the system language");
     option("--help=zh, --help=en", "指定中文或英文帮助", "Show help in Chinese or English");
     option("--version", "显示版本并退出", "Print the version and exit");
@@ -119,14 +119,14 @@ void print_usage(HelpLanguage language) {
            "ADM object trajectories compact|dense64", defaults.trajectory_mode);
 
     section("JOC 输入与解码", "JOC input and decoding");
-    option("--ffmpeg PATH", "指定 FFmpeg。省略时先取环境变量 FFMPEG，再查找 PATH。",
-           "FFmpeg executable. Falls back to FFMPEG, then PATH.");
-    option("--bed PATH", "用已解码的 6 或 8 声道 float32 PCM 跳过 FFmpeg 解码",
-           "Use decoded 6- or 8-channel float32 PCM to bypass FFmpeg");
-    option("--eac3-drc-scale X", "FFmpeg -drc_scale，0 关闭码流 dynrng",
-           "FFmpeg -drc_scale, 0 disables dynrng", number(defaults.eac3_drc_scale));
-    option("--eac3-target-level N", "FFmpeg -target_level，0 不施加目标电平",
-           "FFmpeg -target_level, 0 disables adjustment", std::to_string(defaults.eac3_target_level));
+    option("--ffmpeg PATH", "保留兼容参数，原生解复用忽略此路径",
+           "Accepted for compatibility. Native demux ignores this path.");
+    option("--bed PATH", "用已解码的 6 或 8 声道 float32 PCM 跳过原生解码",
+           "Use decoded 6- or 8-channel float32 PCM to bypass native decoding");
+    option("--eac3-drc-scale X", "动态范围压缩比例 0 至 1，0 关闭 dynrng",
+           "DRC scale from 0 to 1, 0 disables dynrng", number(defaults.eac3_drc_scale));
+    option("--eac3-target-level N", "对白目标电平 -31 至 -1 dBFS，0 关闭",
+           "Dialogue target -31 to -1 dBFS, 0 disables adjustment", std::to_string(defaults.eac3_target_level));
     option("--backend B", "JOC 与扬声器 DSP 后端 auto|native",
            "JOC and speaker DSP backend auto|native", defaults.backend);
     option("--native-threads N", "JOC 总线程数，含调用线程，超过 15 按 15 处理",

@@ -6,7 +6,7 @@
 namespace dekophony::eac3_backend {
 
 std::unique_ptr<decoder::Decoder> make_pcm_reader(const char* path);
-std::unique_ptr<decoder::Decoder> make_ffmpeg_decoder(const char* executable, const char* work_dir);
+std::unique_ptr<decoder::Decoder> make_default_decoder();
 
 class ElementaryFile {
 public:

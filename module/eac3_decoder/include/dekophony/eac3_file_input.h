@@ -5,10 +5,12 @@
 
 #include "dekophony/eac3_reader.h"
 #include "dekophony/eac3_decoder.h"
+#include "dekophony/eac3_demux.h"
+#include "dekophony_input.h"
 
 namespace dekophony::decoder {
 
-// Frontend-only configuration. Decoder clients need only dekophony/eac3_decoder.h.
+// Legacy alias for make_default_decoder(). Both arguments are ignored.
 std::unique_ptr<Decoder> make_ffmpeg_decoder(std::string executable, std::string work_dir);
 
 // Incremental file adapter for the same FrameReader used by the Rebuilder.
@@ -34,7 +36,8 @@ std::uint64_t count_audio_frames(const std::string& path);
 // stream remains available to metadata-only clients until destruction.
 class ElementaryFile {
 public:
-    ElementaryFile(const char* path, const char* executable, const char* work_dir);
+    ElementaryFile(const char* path, const char* executable, const char* work_dir,
+                   const dekophony_input_selection* selection = nullptr);
     ~ElementaryFile();
     ElementaryFile(const ElementaryFile&) = delete;
     ElementaryFile& operator=(const ElementaryFile&) = delete;
@@ -42,9 +45,13 @@ public:
     Status prepare();
     bool needs_demux() const { return !elementary_; }
     const std::string& path() const { return path_; }
+    std::uint64_t frame_count() const { return frame_count_; }
 
 private:
-    std::string input_, path_, executable_, work_dir_, temp_dir_;
+    std::string input_, path_, work_dir_, temp_dir_;
+    Status probe_;
+    eac3::demux::Options options_;
+    std::uint64_t frame_count_ = 0;
     bool elementary_ = false;
 };
 

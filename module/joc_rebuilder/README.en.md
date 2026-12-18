@@ -47,7 +47,7 @@ Each successful `rebuild` emits an `audio::ObjectAudioFrame` preserving the inpu
 ## Reconstruction session and call order
 
 1. `open(const Options& = {})` initializes fresh session state, clearing queued bytes, pending groups, filter histories, sequence tracking, and statistics. Instances are non-copyable and must not be used concurrently; reopen after failure.
-2. `push_metadata(std::span<const std::uint8_t>)` accepts arbitrary byte chunks and copies needed data before returning. Syncframes group by `(codec, strmtyp, substreamid)`: a repeated key closes the current audio frame and begins the next.
+2. `push_metadata(std::span<const std::uint8_t>)` accepts arbitrary byte chunks and copies needed data before returning. Independent substream 0 (including an AC-3 core) starts a new group. Dependent ids belong to their preceding parent.
 3. `layout()` returns `CoreLayout::Unknown` until the first complete valid JOC group arrives; wait for a known layout before opening a file decoder. Truncated initial ID14 payloads cannot lock layout; mid-stream layout changes or contradictory channel counts fail.
 4. While `ready()` is true, pass the **next** PCM frame to `rebuild(const CorePcmFrame&, ObjectAudioFrame&)`, which verifies 48 kHz, layout, size, and `pts_samples == stats().frames * 1536`. Invalid PCM fails without advancing the queue or DSP history, allowing retry with corrected PCM.
 5. Call `finish_metadata()` at EOF to enqueue the final group, then drain until `!ready()`. Idempotent; no further bytes may be pushed afterward. Produces zero extra frames on empty input and returns `DEKOPHONY_ERR_EMDF_TRANSPORT` if groups existed without any complete JOC payload.

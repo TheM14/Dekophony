@@ -98,13 +98,13 @@ void joc(const char* path) {
 }
 
 // Reuse the decoder_fixture CTest signal. Encoding is outside the measurement.
-void ffmpeg(const char* path) {
+void eac3(const char* path) {
     identify(dekophony_eac3_abi_version, DEKOPHONY_EAC3_ABI_VERSION, path);
     constexpr unsigned count = 4;
-    measure("FFmpeg E-AC-3 5.1 including process start and temporary I/O", count * frame_samples,
+    measure("Native E-AC-3 5.1 including file I/O", count * frame_samples,
             [](bool verify) {
         dekophony_eac3_decoder* decoder = nullptr;
-        CHECK(dekophony_eac3_create_ffmpeg(nullptr, nullptr, &decoder) == DEKOPHONY_OK);
+        CHECK(dekophony_eac3_create_default(&decoder) == DEKOPHONY_OK);
         auto owner = own(decoder, dekophony_eac3_destroy);
         CHECK(dekophony_eac3_open(decoder, "decoder_fixture.eac3", DEKOPHONY_CORE_PCM_51,
                                   count, 0, 0, 0) == DEKOPHONY_OK);
@@ -287,7 +287,7 @@ int main(int argc, char** argv) try {
     const std::string_view name = argv[1];
     if (name == "pcm") { bench::multichannel(argv[2]); }
     else if (name == "joc") { bench::joc(argv[2]); }
-    else if (name == "ffmpeg") { bench::ffmpeg(argv[2]); }
+    else if (name == "eac3") { bench::eac3(argv[2]); }
     else if (name == "speaker") { bench::speaker(argv[2]); }
     else if (name == "adm" || name == "damf") { bench::master(argv[2], name == "damf"); }
     else if (name == "rosella_public" || name == "rosella_captured") {

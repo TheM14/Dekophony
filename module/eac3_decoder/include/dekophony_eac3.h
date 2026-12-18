@@ -2,6 +2,7 @@
 #pragma once
 
 #include "dekophony_core_pcm.h"
+#include "dekophony_input.h"
 #include "dekophony/call.h"
 #include "dekophony/error.h"
 #include <stddef.h>
@@ -28,7 +29,9 @@ typedef struct dekophony_eac3_decoder dekophony_eac3_decoder;
 typedef struct dekophony_eac3_input dekophony_eac3_input;
 typedef struct dekophony_eac3_scan dekophony_eac3_scan;
 
-/* Select the source at creation. The executable and working directory are optional. */
+/* Default elementary-stream decoder. No external executable or temporary PCM. */
+DEKOPHONY_EAC3_API int32_t DEKOPHONY_CALL dekophony_eac3_create_default(dekophony_eac3_decoder** out);
+/* ABI 1 compatibility alias for create_default. Both path arguments are ignored. */
 DEKOPHONY_EAC3_API int32_t DEKOPHONY_CALL dekophony_eac3_create_ffmpeg(
     const char* executable, const char* work_dir, dekophony_eac3_decoder** out);
 DEKOPHONY_EAC3_API int32_t DEKOPHONY_CALL dekophony_eac3_create_pcm(
@@ -43,9 +46,12 @@ DEKOPHONY_EAC3_API int32_t DEKOPHONY_CALL dekophony_eac3_read(
 DEKOPHONY_EAC3_API void DEKOPHONY_CALL dekophony_eac3_close(dekophony_eac3_decoder* decoder);
 DEKOPHONY_EAC3_API void DEKOPHONY_CALL dekophony_eac3_destroy(dekophony_eac3_decoder* decoder);
 
-/* Optional container extraction. Keep input alive while using the prepared path. */
+/* Native extraction. Keep input alive while using the prepared path.
+ * The legacy executable argument is ignored. */
 DEKOPHONY_EAC3_API int32_t DEKOPHONY_CALL dekophony_eac3_input_create(
     const char* path, const char* executable, const char* work_dir, dekophony_eac3_input** out);
+DEKOPHONY_EAC3_API int32_t DEKOPHONY_CALL dekophony_eac3_input_create_selected(
+    const char* path, const dekophony_input_selection* selection, const char* work_dir, dekophony_eac3_input** out);
 DEKOPHONY_EAC3_API int32_t DEKOPHONY_CALL dekophony_eac3_input_check(const dekophony_eac3_input* input);
 DEKOPHONY_EAC3_API uint32_t DEKOPHONY_CALL dekophony_eac3_input_needs_demux(const dekophony_eac3_input* input);
 DEKOPHONY_EAC3_API int32_t DEKOPHONY_CALL dekophony_eac3_input_prepare(

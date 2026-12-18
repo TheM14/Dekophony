@@ -709,7 +709,7 @@ Feeding 5 frames of constant 0.125 on Ls with weight $820/4096$ yields normalize
 
 ## Appendix C. Segmented Verification of Core PCM and Reconstruction Delays
 
-Ten frames of 48 kHz 5.1 PCM were generated with impulses (0.5 on L, 0.25 on LFE) at six sample indices, tested across (1) direct PCM, (2) FFmpeg 8.0 640 kbit/s E-AC-3 encoding decoded from syncframe 0 without trimming via the [Decoder](../../eac3_decoder/README.en.md#ffmpeg-cli-placeholder), and (3) the same independent substream paired with a 7.1 dependent substream. All three ran through a fixed L weight $820/4096$ at unity `clipgain` and user gain:
+Ten frames of 48 kHz 5.1 PCM were generated with impulses (0.5 on L, 0.25 on LFE) at six sample indices, tested across (1) direct PCM, (2) FFmpeg 8.0 640 kbit/s E-AC-3 encoding decoded from syncframe 0 without trimming via the [Decoder](../../eac3_decoder/README.en.md#native-decoding-and-container-input), and (3) the same independent substream paired with a 7.1 dependent substream. All three ran through a fixed L weight $820/4096$ at unity `clipgain` and user gain:
 
 | Pre-encode L impulse | Object peak (direct PCM) | Decoded L peak (5.1 & 7.1) | Reconstructed object peak (5.1 & 7.1) |
 |---:|---:|---:|---:|

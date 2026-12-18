@@ -116,7 +116,7 @@ DAMF 的发布与回滚规则见[格式说明第 4 节](docs/object-export.md)�
 
 ## C 文件任务
 
-[公共头文件](../../include/dekophony_core.h)中 `dekophony_task_config` 版本为 5，库 ABI 为 8。以下函数使用默认 FFmpeg 后端，处理裸流或容器输入。传入的路径按 UTF-8 编码，字符串必须在同步调用结束前保持有效。
+[公共头文件](../../include/dekophony_core.h)中 `dekophony_task_config` 版本为 5，库 ABI 为 8。以下函数默认使用原生解码器，MP4、Matroska 和 MPEG-TS 由同一模块提取 E-AC-3 音轨。传入的路径按 UTF-8 编码，字符串必须在同步调用结束前保持有效。
 
 ```c
 #include "dekophony_core.h"

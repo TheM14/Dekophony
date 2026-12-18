@@ -349,8 +349,8 @@ typedef struct dekophony_task_config {
 
     /* input */
     const char* input_path;        /* .eac3/.ec3/.m4a/... */
-    const char* ffmpeg_path;       /* NULL = FFMPEG, then "ffmpeg" on PATH */
-    const char* bed_path;          /* NULL = decode the core PCM with ffmpeg */
+    const char* ffmpeg_path;       /* retained for ABI compatibility, ignored */
+    const char* bed_path;          /* NULL = decode core PCM natively */
     const char* work_dir;          /* NULL = a temporary directory */
     double eac3_drc_scale;         /* 0 = DRC off (reference default) */
     int32_t eac3_target_level;     /* -31..0, 0 = not applied */

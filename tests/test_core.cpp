@@ -33,7 +33,7 @@
 #include "support/io/hdf5.h"
 #include "support/io/npy_writer.h"
 #include "support/io/npy.h"
-#include "ffmpeg/process.h"
+#include "support/io/process.h"
 #include "task/wav_writer.h"
 #include "support/io/zip_reader.h"
 #include "oamd_parser.h"
@@ -1007,8 +1007,8 @@ void test_wav_cli(const std::string& cli, const std::string& model) {
     auto run = [&](std::initializer_list<std::string> args, unsigned expected = 0) {
         std::vector<std::string> command{cli, input};
         command.insert(command.end(), args);
-        dekophony::decoder::ProcessResult result;
-        const auto status = dekophony::decoder::run_process(command, &result);
+        dekophony::test_io::ProcessResult result;
+        const auto status = dekophony::test_io::run_process(command, &result);
         if (result.exit_code != expected) { std::printf("%s\n", result.output.c_str()); }
         CHECK(status.ok() == (expected == 0));
         CHECK(result.exit_code == expected);
@@ -1097,23 +1097,21 @@ void test_utf8_paths() {
 }
 
 void test_process_runner() {
-    // The ffmpeg boundary must surface both the exit code and the child's stderr.
+    // The CLI test helper must surface both the exit code and the child's stderr.
 #if defined(_WIN32)
     const std::vector<std::string> command = {"cmd.exe", "/c", "echo boom 1>&2 & exit 3"};
 #else
     const std::vector<std::string> command = {"/bin/sh", "-c", "echo boom 1>&2; exit 3"};
 #endif
-    dekophony::decoder::ProcessResult result;
-    const dekophony::Status status = dekophony::decoder::run_process(command, &result);
+    dekophony::test_io::ProcessResult result;
+    const dekophony::Status status = dekophony::test_io::run_process(command, &result);
     CHECK(!status.ok());
     CHECK(result.exit_code == 3u);
     CHECK(result.output.find("boom") != std::string::npos);
 }
 
 void test_find_executable() {
-    // An executable reference has to become a concrete path: that is what turns the
-    // default "ffmpeg" into something a child process starts without a PATH search of
-    // its own, on both platforms.
+    // Resolve an executable before launching a child on either platform.
     const std::string bare =
 #if defined(_WIN32)
         "cmd";

@@ -49,7 +49,7 @@ bool rebuild_one(std::span<const std::uint8_t> bytes,
 ## 重建会话与调用顺序
 
 1. `open(const Options& = {})` 创建独立状态。再次调用会清除未消费字节、排队帧、滤波历史、序号和统计。禁止复制实例或并发操作同一实例。`open` 失败后须重新打开。
-2. `push_metadata(std::span<const std::uint8_t>)` 可以任意分块，调用结束后输入内存即可复用。同步帧的键是编码类型、子流类型和子流编号。遇到本组重复的键时，上一组结束，重复的那一帧属于下一组。本文把这样的一组音频数据称为一个音频帧。
+2. `push_metadata(std::span<const std::uint8_t>)` 可以任意分块，调用结束后输入内存即可复用。独立子流 0 开始新组，AC-3 核心按独立子流 0 处理。依赖编号在各父流内独立计数。本文把这样的一组音频数据称为一个音频帧。
 3. `layout()` 在首个可用的完整 JOC 组到达之前返回 `CoreLayout::Unknown`。仅此后才可据它启动文件解码器。开头截断的 ID14 即使带有配置号也不能决定布局。数量矛盾、不可映射或会话中途改变布局会报错。额外一对声道的身份冲突会计数，按实际声道映射工作。
 4. `ready()` 为真时，为队首组准备**下一帧** PCM。`rebuild(const CorePcmFrame&, ObjectAudioFrame&)` 先核对 48 kHz、布局、大小和 `pts_samples == stats().frames * 1536`。错误的 PCM 可更正后重试，队首和 DSP 历史不前移。成功后再消费下一帧。
 5. 输入结束调用 `finish_metadata()`，使最后一个没有后继同步帧的组也能入队，再循环读取直到 `ready()` 为假。重复结束安全，结束后不可追加。它只封闭元数据流，不会额外合成一帧。空输入不产生帧。有组却始终无完整 JOC 时返回 `DEKOPHONY_ERR_EMDF_TRANSPORT`。最终应核对实际产出数和输入长度。
@@ -65,7 +65,7 @@ bool rebuild_one(std::span<const std::uint8_t> bytes,
 | `frame_limit` | 0 | 0 表示不限帧数，非零值限定从起点输出的帧数。达到上限后停止提交数据。若指定范围内的帧均已损坏，仍需向后查找首个可靠布局。 |
 | `lock_initial_phase` | false | 同一布局内，默认随每个有效 ID14 选择环绕相移，与 C 流式入口一致。文件任务设为 true，沿用首个有效配置的相移选择，保持原有文件处理行为。 |
 
-CLI 省略 `--native-threads` 时使用单线程重建。显式指定时要求正整数，例如 `--native-threads 4` 使用调用线程和 3 个工作线程。此选项只控制 JOC 重建，FFmpeg、渲染及写盘各自调度。
+CLI 省略 `--native-threads` 时使用单线程重建。显式指定时要求正整数，例如 `--native-threads 4` 使用调用线程和 3 个工作线程。此选项只控制 JOC 重建，基础解码、渲染及写盘各自调度。
 
 `stats()` 返回只读引用。`frames`、`last_object_count`、`last_clipgain` 随成功输出更新，后两项是最近一次交给内核的参数。其他计数随解析提前更新，包括 OAMD 载荷数、缺帧、截断、对象数限制、参数带和时槽错误、多余数据、多容器及跨层不一致。重开或销毁实例会使先前引用失效。缺失 ID14 和载荷内部损坏并非一律致命，详见[数学说明](docs/joc-rebuilder-math.md)中的状态表。
 

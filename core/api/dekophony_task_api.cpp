@@ -36,7 +36,7 @@ std::unique_ptr<dekophony::decoder::Decoder> file_decoder(const dekophony_task_c
     if (config.bed_path && *config.bed_path) {
         return dekophony::eac3_backend::make_pcm_reader(config.bed_path);
     }
-    return dekophony::eac3_backend::make_ffmpeg_decoder(config.ffmpeg_path, config.work_dir);
+    return dekophony::eac3_backend::make_default_decoder();
 }
 
 }  // namespace

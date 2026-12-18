@@ -21,7 +21,7 @@
 
 | 共享库目标与 C 头文件 | 输入与输出 |
 | --- | --- |
-| [`dekophony_eac3`](eac3_decoder/include/dekophony_eac3.h) | 提取基本流，封装 FFmpeg 命令行或读取已有的交错 float32 PCM，交付[基础 PCM 帧](../include/dekophony_core_pcm.h) |
+| [`dekophony_eac3`](eac3_decoder/include/dekophony_eac3.h) | 原生解复用 MP4、Matroska、MPEG-TS，解码基本流或读取外部交错 float32 PCM，交付[基础 PCM 帧](../include/dekophony_core_pcm.h) |
 | [`dekophony_joc`](joc_rebuilder/include/dekophony_joc.h) | 按时间对齐原始同步帧和基础 PCM，输出对象帧 |
 | [`dekophony_multichannel_pcm`](multichannel_pcm/include/dekophony_multichannel_pcm.h) | 将已知布局或位置的多声道 PCM 转换为固定位置对象帧 |
 | [`dekophony_equal_power`](dolby_equal_power_speaker_renderer/include/dekophony_equal_power.h) | 将对象帧渲染为指定扬声器布局的交错 PCM |
