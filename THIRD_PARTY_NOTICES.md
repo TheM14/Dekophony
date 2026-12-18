@@ -51,8 +51,7 @@ Table E2.5 / `chanmap` 定义，位置命名沿用 ETSI TS 103 420 的 JOC 名�
 [`eac3_tables.h`](module/eac3_decoder/src/eac3_tables.h) 中的听阈和六维向量码本
 取自 [ETSI TS 102 366 V1.4.1](https://www.etsi.org/deliver/etsi_ts/102300_102399/102366/01.04.01_60/ts_102366v010401p.pdf)
 表 6.15 和 E.3.1 至 E.3.7，已逐项核对 [ATSC A/52:2018](https://www.atsc.org/wp-content/uploads/2015/03/A52-2018.pdf)
-表 7.15 和 E4.1 至 E4.7。[提取及校验工具](module/eac3_decoder/tests/check_tables.py)
-只在制表或测试时使用。对数相加、帧指数策略、窗、SPX 衰减及 GAQ 系数在模块内按公式计算。
+表 7.15 和 E4.1 至 E4.7。对数相加、帧指数策略、窗、SPX 衰减及 GAQ 系数在模块内按公式计算。
 
 ## Rosella 模型与滤波器组
 

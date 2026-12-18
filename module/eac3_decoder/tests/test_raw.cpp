@@ -27,38 +27,6 @@ template <class T> std::vector<T> load(const fs::path& path) {
     return result;
 }
 
-void dump_tables(const fs::path& path) {
-    std::ofstream out(path, std::ios::binary);
-    auto put = [&](unsigned value) {
-        for (int i = 0; i < 4; ++i) { out.put(char((value >> (8 * i)) & 255)); }
-    };
-    for (auto v : log_add()) { put(v); }
-    for (auto& column : hearing) {
-        for (int v : column) { put(v); }
-    }
-    for (int n = 0; n < 256; ++n) { put(unsigned(std::round(window()[n] * 1e5))); }
-    for (int i = 0; i < 32; ++i) {
-        for (int v : partitions(i)) { put(v); }
-    }
-    for (int i = 0; i < 32; ++i) {
-        for (int j = 0; j < 3; ++j) { put(unsigned(std::round(attenuation(i, j) * 1e9))); }
-    }
-    for (int w : {3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16}) {
-        for (bool negative : {false, true}) {
-            for (int gain : {1, 2, 4}) {
-                if (gain > 1 && w > 11) { continue; }
-                auto [a, b] = gaq_coefficients(w, gain, negative);
-                put(a & 65535);
-                put(b & 65535);
-            }
-        }
-    }
-    for (auto& row : codebook) {
-        for (int v : row) { put(v & 65535); }
-    }
-    CHECK(out.good());
-}
-
 std::vector<RawPcm> decode(RawDecoder& decoder, Bytes data, int packet, bool trace = false) {
     std::vector<RawPcm> result;
     std::mt19937 rng(734);
@@ -762,9 +730,7 @@ void vectors(const fs::path& dir) {
 }
 
 int main(int argc, char** argv) try {
-    if (argc == 3 && std::string(argv[1]) == "--tables") {
-        dump_tables(argv[2]);
-    } else if (argc == 3 && std::string(argv[1]) == "--fixture") {
+    if (argc == 3 && std::string(argv[1]) == "--fixture") {
         write_fixture(argv[2]);
     } else if (argc == 3 && std::string(argv[1]) == "--decode") {
         RawDecoder d;
