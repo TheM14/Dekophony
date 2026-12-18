@@ -2,7 +2,32 @@
 
 [简体中文](CHANGELOG.md)
 
-## Unreleased
+## v2.1.0
+
+**Dekophony now includes an E-AC-3 decoder and container demuxers.** You can read JOC metadata, render audio and export masters without installing FFmpeg. The decoder produces core PCM on demand, eliminating the temporary PCM file for the full track.
+
+### File input and track selection
+
+- Added native E-AC-3 track extraction from MP4/M4A, fragmented MP4, Matroska (MKV/MKA) and MPEG-TS/M2TS. Use `--init-segment` to supply the initialization segment for a standalone fragmented MP4 media segment.
+- Added `--audio-language` to set a preferred language and `--audio-track` to select an MP4 track ID, Matroska track number or TS PID. Use the new `--program` option to restrict selection to one TS program.
+- Added support for MP4/M4A files whose composition offset table (`ctts`) covers too few or too many samples.
+
+### Command-line pipes
+
+- Use `-` in place of a filename to receive raw E-AC-3 on stdin from an external demuxer. The CLI saves the compressed stream temporarily. Once input ends, it uses the embedded JOC metadata to render audio or export a master.
+- Added real-time rendering of 48 kHz multichannel WAV and headerless interleaved float32 PCM from stdin. The CLI reads the channel count from the WAV header. For raw PCM, use `--input-format f32le` and select 2.0, 5.1 or 7.1 with `--input-layout`.
+
+### Developer APIs and migration
+
+- Added the C++ streaming decoder `RawDecoder`. It accepts compressed data in chunks and returns multichannel PCM at the original sample rate, along with speaker positions, sample timestamps and error concealment status.
+- Added a C++ demuxing API that extracts audio packets and timestamps from files, memory or a random-access read callback.
+- Removed `--ffmpeg`, the `ffmpeg_path` file task field and the legacy decoder factories. To create the built-in decoder, use `dekophony_eac3_create_default` in C or `make_default_decoder()` in C++.
+- Replaced `dekophony_eac3_input_create` with `dekophony_eac3_input_create_selected`. Both this function and the new `dekophony_task_execute_with_input` accept a `dekophony_input_selection` or `NULL` for automatic track selection.
+- Updated `dekophony_task_config` to version 6 and the E-AC-3 module ABI to 2. File tasks reject v4 and v5 configurations. Applications that use file tasks or call the module directly must be rebuilt and relinked with the new headers.
+
+### Fixes
+
+- Corrected the OAMD payload count (`oamd_payloads`) in task reports for metadata scans, loudspeaker rendering and ADM BWF and DAMF exports.
 
 ## v2.0.0
 
@@ -13,7 +38,7 @@
 - Six components now have their own build targets and shared libraries. Applications can link just the components they need for E-AC-3 decoding, JOC reconstruction, multichannel PCM input, equal-power loudspeaker rendering, Rosella binaural rendering, or Dolby Atmos master export.
 - `ObjectAudioFrame` carries object PCM, spatial metadata, and sample timing together. The `dekophony_object_frame` type in version 1 of the object audio C ABI lets components share audio buffers across libraries without intermediate files.
 - The streaming API accepts object frames directly. Applications can also receive frames from the JOC Rebuilder or the multichannel PCM source through a callback.
-- The E-AC-3 decoder supplies base PCM to the JOC Rebuilder through a common interface. The current backend still invokes the FFmpeg CLI. You can replace it without changing downstream components.
+- The E-AC-3 decoder supplies base PCM to the JOC Rebuilder through a common interface. The default backend in v2.0.0 invoked the FFmpeg CLI. You can replace it without changing downstream components.
 
 ### Rendering and master export
 
