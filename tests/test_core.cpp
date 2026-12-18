@@ -2748,6 +2748,7 @@ void test_metadata_frame_count() {
             CHECK(dekophony::task::run(config, nullptr, &result, *decoder).ok());
             const auto expected = limit ? limit : 4u;
             CHECK(result.input_frames == expected);
+            CHECK(result.oamd_payloads == expected);
             auto file = dekophony::fs_utf8::open_input(config.metadata_json_path);
             using Iter = std::istreambuf_iterator<char>;
             const std::string json(Iter{file}, Iter{});
@@ -2816,6 +2817,7 @@ void test_injected_pcm_decoder() {
     CHECK(dekophony::task::run(config, nullptr, &result, decoder).ok());
     CHECK(decoder.frames == 1 && !decoder.opened);
     CHECK(result.input_frames == 1 && result.output_samples == DEKOPHONY_FRAME_SAMPLES);
+    CHECK(result.oamd_payloads == 1);
     CHECK(result.output_peak == 0.25 && result.output_over_unity_values == 0);
     // Check the interleaved object output itself, including the reference delay.
     const std::string raw = std::string(config.output_path) + ".objects16.f32le";
@@ -2838,6 +2840,7 @@ void test_injected_pcm_decoder() {
     CHECK(dekophony::task::run(config, nullptr, &result, decoder).ok());
     CHECK(decoder.frames == 1 && !decoder.opened);
     CHECK(result.output_samples == DEKOPHONY_FRAME_SAMPLES && result.t_render_dsp == 0.0);
+    CHECK(result.oamd_payloads == 1);
     const std::string damf = config.output_path;
     {
         auto caf = dekophony::fs_utf8::open_input(damf + ".audio");

@@ -291,11 +291,11 @@ private:
 // Parses the bitstream without decoding or rendering: --metadata-only and the
 // diagnostic metadata reports.
 Status report_metadata(const Settings& cfg, telemetry::EventBus* bus, const std::string& eac3_path,
-                       std::uint64_t total_frames) {
+                       std::uint64_t total_frames, std::uint64_t& oamd_payloads) {
     eac3_backend::SyncframeFile input(eac3_path);
     std::vector<std::string> rows;
     std::uint64_t frames = 0;
-    std::uint64_t oamd_payloads = 0;
+    oamd_payloads = 0;
     std::uint64_t objects_total = 0;
     std::uint32_t objects_min = 0xFFFFFFFFu;
     std::uint32_t objects_max = 0u;
@@ -843,8 +843,9 @@ Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, d
                  static_cast<double>(total_frames) *
                      static_cast<double>(DEKOPHONY_FRAME_SAMPLES) / 48000.0));
 
+    std::uint64_t scanned_payloads = 0;
     if (cfg.metadata_only || cfg.print_metadata != 0u || !cfg.metadata_json_path.empty()) {
-        const Status reported = report_metadata(cfg, &bus, eac3_path, total_frames);
+        const Status reported = report_metadata(cfg, &bus, eac3_path, total_frames, scanned_payloads);
         if (!reported.ok()) {
             return finalize_with_error(reported.code(), reported.stage(), reported.message());
         }
@@ -853,6 +854,7 @@ Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, d
         if (out != nullptr) {
             out->status = DEKOPHONY_TASK_OK;
             out->input_frames = total_frames;
+            out->oamd_payloads = scanned_payloads;
             out->duration_sec = static_cast<double>(total_frames) *
                                 static_cast<double>(DEKOPHONY_FRAME_SAMPLES) / 48000.0;
             out->t_decode_bed = std::chrono::duration<double>(Clock::now() - decode_started).count();
@@ -1441,6 +1443,8 @@ Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, d
             const auto render_stats = headphones->stats();
             out->oamd_payloads = render_stats.metadata_updates;
             out->oamd_transitions = render_stats.transitions;
+        } else {
+            out->oamd_payloads = stats.oamd_payloads;
         }
         out->t_decode_bed = t_decode;
         out->t_render = t_render;
