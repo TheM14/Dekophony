@@ -42,7 +42,7 @@ target_compile_definitions(joc_rebuilder PRIVATE EJOC_STATIC)
 target_link_libraries(joc_rebuilder PUBLIC Threads::Threads)
 
 dekophony_shared_module(dekophony_joc joc_rebuilder src/joc_api.cpp
-    dekophony_core_pcm.h dekophony_object_audio.h dekophony_core.h dekophony_version.h)
+    dekophony_core_pcm.h dekophony_object_audio.h dekophony_core.h dekophony_input.h dekophony_version.h)
 target_compile_definitions(dekophony_joc PRIVATE EJOC_STATIC)
 target_link_libraries(dekophony_joc PRIVATE emdf_parser)
 
