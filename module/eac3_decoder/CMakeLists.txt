@@ -15,6 +15,10 @@ add_library(eac3_decoder STATIC
     src/eac3_quantization.cpp
     src/eac3_transform.cpp
     src/eac3_render.cpp
+    src/eac3_demux.cpp
+    src/mp4_demux.cpp
+    src/matroska_demux.cpp
+    src/mpeg_ts_demux.cpp
     $<TARGET_OBJECTS:dekophony_eac3_reader>
 )
 dekophony_module(eac3_decoder)
@@ -30,6 +34,15 @@ if(DEKOPHONY_BUILD_TESTS)
     set(DEKOPHONY_EAC3_VECTORS "" CACHE PATH "Optional E-AC-3 reference vector directory")
     if(DEKOPHONY_EAC3_VECTORS)
         add_test(NAME decoder_vectors COMMAND eac3_raw_tests "${DEKOPHONY_EAC3_VECTORS}")
+    endif()
+
+    add_executable(eac3_demux_tests tests/test_demux.cpp)
+    dekophony_native_settings(eac3_demux_tests)
+    target_link_libraries(eac3_demux_tests PRIVATE eac3_decoder)
+    add_test(NAME demux COMMAND eac3_demux_tests)
+    set(DEKOPHONY_CONTAINER_VECTORS "" CACHE PATH "Optional E-AC-3 container vector directory")
+    if(DEKOPHONY_CONTAINER_VECTORS)
+        add_test(NAME demux_vectors COMMAND eac3_demux_tests "${DEKOPHONY_CONTAINER_VECTORS}")
     endif()
 
     add_executable(eac3_decoder_tests tests/test_decoder.cpp)
