@@ -44,6 +44,8 @@ qmf_synthesis_basis             float64[64,4,128]
 qmf_synthesis_taps              float64[64,10,4]
 ```
 
+用公开参考系数重建这些表的方法可参见 [`tools/generate_rosella_kernels.py`](../tools/generate_rosella_kernels.py)。
+
 float32 表值载入后提升为 float64。`src/public_filterbank.py` 在读取时校验 archive
 及每个数组的 SHA-256；这些 hash、table version 和 77 个 band-center 参考值共同进入
 `.jochrtf` cache key。analysis/synthesis 全链 latency 为 961 samples。
