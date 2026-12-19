@@ -2,7 +2,9 @@
 
 [中文版](README.md)
 
-> JustOneCacophony implements E-AC-3 JOC parsing, object reconstruction and rendering.
+> **Python reference implementation (`python-reference`)**
+>
+> The main features of this branch are no longer actively maintained or extended. It serves only as a reference for algorithms and data processing, and as a basis for mathematical derivations, numerical verification and research on reproducing coefficient tables. Primary development and maintenance have moved to the C++ implementation on [`main`](https://github.com/TheM14/Dekophony/tree/main).
 
 The project can extract and parse EMDF, ID14 JOC parameters, and ID11 OAMD metadata from common E-AC-3 JOC streams. It combines those data with the core PCM decoded by FFmpeg (N=5 or 7 full-band channels), reconstructs LFE plus 15 object channels, and writes ADM BWF, a WAV file for a selected speaker layout, or binaural stereo (a Rosella personalized model, or a compiled `.jochrtf`).
 
@@ -43,7 +45,7 @@ M4A / E-AC-3
        └─ direct ID11 timeline + HRTF (Rosella / .jochrtf) → binaural WAV
 ```
 
-JOC object reconstruction, speaker rendering, and binaural rendering follow the same mathematics: analysis QMF, parameter interpolation, the object matrix, and inverse QMF. Bitstream parsing, the OAMD timeline, and CLI behavior are in Python as well.
+JOC uses QMF analysis, parameter interpolation, the object matrix and QMF synthesis to reconstruct object PCM for speaker or binaural rendering. Bitstream parsing, the OAMD timeline and CLI behavior are also implemented in Python.
 
 ## Requirements
 
@@ -223,10 +225,8 @@ See [Binaural Rendering Mathematics](docs/binaural.en.md) for QMF, hybrid proces
 `--rosella-filterbank 1|2` selects the filterbank of the `.personalized_headphone`
 path:
 
-- `1` (default): the public bank, 13-tap hybrid / 6-slot high-band delay,
-  961 samples of latency;
-- `2`: the 11-tap Rosella bank, 11-tap hybrid /
-  3-slot high-band delay, 448 samples of latency.
+- `1` (default) uses the [Public filterbank](data/README.en.md#binaural-rendering-tables) with 10-tap QMF synthesis, a 13-tap hybrid stage and a six-slot high-band delay. Total latency is 961 samples.
+- `2` uses the Captured filterbank with an 11-tap hybrid stage and a three-slot high-band delay. Total latency is 448 samples.
 
 The option only applies to the Rosella model; the SOFA and `.jochrtf` paths
 reject it. See [Rosella filterbank](docs/rosella_filterbank.en.md) for the

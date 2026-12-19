@@ -3,9 +3,9 @@
 [中文](rosella_filterbank.md) · [Back to README](../README.en.md)
 
 The Rosella `.personalized_headphone` path can run either of two 64-QMF /
-77-hybrid filterbanks: the 13-tap public bank (the default) or the 11-tap Rosella
-bank. The SOFA and `.jochrtf` paths always use
-the public bank and never consult the selector.
+77-hybrid filterbanks. Public (default) uses 13-tap low-band hybrid filters and
+Captured uses 11-tap filters. The `.jochrtf` files compiled offline from SOFA
+measurements always use the Public bank.
 
 ## Which bank runs
 
@@ -30,7 +30,8 @@ silently ignore it.
 
 | Parameter | 11-tap Rosella bank | 13-tap public bank |
 | --- | --- | --- |
-| QMF prototype | 640 asymmetric coefficients | polyphase reorder of the public 640-tap prototype |
+| QMF analysis prototype | 640 asymmetric coefficients | Numerical match to the polyphase form of the public 640-sample SBR window |
+| QMF synthesis | 10-tap prototype-matched accumulation | 10-tap scaled adjoint stored as rank-4 factors per output phase |
 | Low-band hybrid filter | 11 taps | 13 taps |
 | High-band hybrid delay | 3 slots | 6 slots |
 | Analysis/synthesis latency | 448 samples | 961 samples |
@@ -61,6 +62,4 @@ The startup skip and the flush capacity both come from the selected bank (961 or
 `binaural_renderer_backend`, as `filterbank`, `filterbank_name` and
 `latency_compensated_samples`.
 
-The public filterbank formulas and `.jochrtf` direction field are described in
-`docs/binaural.md`; the 11-tap bank only affects the Rosella
-path.
+See the [data notes](../data/README.en.md#binaural-rendering-tables) for the Public table sources, formulas and reproducibility check, and [Binaural rendering](binaural.en.md) for the `.jochrtf` direction field.

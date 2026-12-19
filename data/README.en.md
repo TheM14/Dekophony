@@ -37,7 +37,7 @@ applies them to the object target coefficients.
 ## Binaural rendering tables
 
 `rosella_kernels.npz` contains the fixed 64-QMF/77-hybrid tables used by
-`.jochrtf` rendering and personalized bank 1. Full SOFA rendering uses PCM convolution:
+`.jochrtf` rendering and the personalized path’s Public filterbank (bank 1).
 
 ```text
 format_version                  little-endian int32[1]
@@ -49,51 +49,38 @@ qmf_synthesis_basis             float64[64,4,128]
 qmf_synthesis_taps              float64[64,10,4]
 ```
 
-The float32 table values are promoted to float64 when loaded.
-`src/public_filterbank.py` verifies the archive and every array by SHA-256.
-Those hashes, the table version, and the 77 reference band-center values all
-participate in the `.jochrtf` cache key. The full analysis/synthesis latency is
-961 samples.
+**Archive provenance.** The v1 coefficients come from early measurements of the `spatialaudio.dll` filterbank responses. See the [source notes](../THIRD_PARTY_NOTICES.md#rosella-public-滤波器组). Loading promotes `float32` values to `float64`. `src/public_filterbank.py` checks the archive and each array by SHA-256. The hashes, version and 77 reference band centers contribute to the `.jochrtf` cache key.
 
-The packaged tables implement publicly standardized filter banks, computable
-from the following formulas.
+**Independent reconstruction.** Run [`tools/generate_rosella_kernels.py`](../tools/generate_rosella_kernels.py) at the root of `python-reference`.
 
-The 64-QMF → 77-hybrid structure, the 13-tap low-band prototypes, and their
-half-bin complex modulation are defined in
-[3GPP TS 26.405 / ETSI TS 126 405](https://www.etsi.org/deliver/etsi_ts/126400_126499/126405/06.00.00_60/ts_126405v060000p.pdf),
-Section 5.2.2 (Table 1 $Q = 8$ / $Q = 4$ coefficients, delay 6):
+```sh
+python tools/generate_rosella_kernels.py --public --fetch --check
+```
+
+`--public` builds all seven members from published FFmpeg n7.1 and FDK AAC v2.0.3 prototypes. `--fetch` retrieves missing sources. The script checks the inputs against pinned SHA-256 hashes. Only `--check` reads the original archive in this command. Replace `--check` with `-o public.npz` to write a new file independently.
+
+**QMF analysis and synthesis.** Undo the sign changes at indices 384 and 512 of `sbr_qmf_window_us` to obtain the 640-sample window $c$. The script constructs the analysis coefficients $a$ and the 10-tap synthesis kernel $G$ for $p,k=0,\ldots,63$ and $\ell=0,\ldots,9$.
 
 $$
-G_q^p[n] = g^p[n] \cdot \exp\Bigl(j\,\frac{2\pi}{Q^p}\bigl(q + \tfrac{1}{2}\bigr)(n - 6)\Bigr), \qquad n = 0, \dots, 12
+\begin{aligned}
+a_{p,\ell}&=\frac{(-1)^\ell}{128}c_{63-p+64\ell},\\
+G_{k,\ell,p}&=-256\,a_{63-p,\ell}\exp\left(j\frac{\pi(k+1/2)}{128}\left[128(\ell\bmod 2)-2p-1\right]\right).
+\end{aligned}
 $$
 
-The 64-band QMF analysis is the MPEG-4 AAC/SBR 64 complex QMF analysis bank of
-ISO/IEC 14496-3/AMD1:2003, subclause 4.B.18.2; the packaged $64 \times 10$ table
-is the polyphase reordering of the public 640-tap prototype $c_0, \dots, c_{639}$:
+Interleaving real and imaginary components gives the scaled adjoint $X_0=256 M^\top P$. The real matrix $M$ stacks the modulated analysis responses by slot lag. The target $P$ represents a 577-sample delay, and the cascade satisfies $M X_0 \approx P$. The script rounds the kernel to `float32`, then uses a `float64` SVD to retain four terms per $10\times128$ output-phase matrix. Total latency is $577+6\times64=961$ samples.
+
+**Hybrid analysis and recombination.** The 13-tap prototypes in [ETSI TS 126 405, section 5.2.2, Table 1](https://www.etsi.org/deliver/etsi_ts/126400_126499/126405/06.00.00_60/ts_126405v060000p.pdf#page=8) split the three lowest QMF bands into $8+4+4$ children. For $Q\in\lbrace8,4\rbrace$, round the half-bin pre-rotation to `float32` before applying integer-bin modulation. In v1 band order, synthesis conjugates negative-frequency children before summing each group $C_p$ and maps the high bands directly.
 
 $$
-A_{r,t} = \frac{(-1)^t}{128}\,c_{63 - r + 64t}, \qquad r = 0, \dots, 63, \quad t = 0, \dots, 9
+\begin{aligned}
+H_q[n]&=g_Q[n]\exp\left(j\frac{2\pi}{Q}(q+\tfrac{1}{2})(n-6)\right),\quad n=0,\ldots,12,\\
+Y_p&=\sum_{q\in C_p}(\Re X_q+j\,s_q\Im X_q),\quad s_q\in\lbrace-1,1\rbrace,\quad p=0,1,2,\\
+Y_{3+b}&=X_{16+b},\quad b=0,\ldots,60.
+\end{aligned}
 $$
 
-The QMF synthesis table is the causal left inverse of the analysis polyphase
-matrix $\mathbf{A}$, i.e. the solution of $\mathbf{A}\mathbf{W} = \mathbf{P}$
-($\mathbf{P}$ is the 577-sample delay permutation; total latency
-$961 = 577 + 6 \times 64$), stored as a rank-4 factorization:
-
-$$
-W_{b,l} = \sum_{r=1}^{4} t_{b,l,r}\,\mathbf{b}_{b,r}^{\top}
-$$
-
-The hybrid synthesis table is the 77→64 recombination: identity for the high
-bands, $Y_{3+b} = X_{16+b}$, and for the low bands ($C_p$ is the $8 + 4 + 4$ child
-partition):
-
-$$
-Y_p = \sum_{q \in C_p}\Bigl(\mathrm{Re}\,X_q + j\,s_q\,\mathrm{Im}\,X_q\Bigr), \qquad s_q \in \lbrace \pm 1 \rbrace
-$$
-
-The same values also appear in other public implementations of these standards
-(for example FFmpeg's `aacps_tablegen.h` and `aacsbrdata.h`).
+**Comparison with v1.** The contents of `format_version` and the three `hybrid_*` arrays match byte for byte. The maximum absolute errors are about `4.66e-10` for the QMF analysis coefficients and `2.39e-7` for the synthesis matrix `taps @ basis`. The check compares the product because singular vectors can change sign. The individual factors and the NPZ file are not guaranteed to match byte for byte.
 
 ### 11-tap Rosella filterbank
 

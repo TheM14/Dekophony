@@ -1,24 +1,18 @@
 """Public 64-QMF and 77-band hybrid filterbank for binaural rendering.
 
-The fixed resource is ``data/rosella_kernels.npz``: the fixed 64-QMF /
-``3 -> 8+4+4`` 77-hybrid analysis tables and the causal synthesis tables
-computed from that analysis bank.  The filter bank is publicly standardized:
-the 64-QMF → 77-hybrid structure, the 13-tap low-band prototypes and their
-half-bin complex modulation follow 3GPP TS 26.405 / ETSI TS 126 405 (Section
-5.2.2, Table 1, ``Q=8``/``Q=4``); the 64-band QMF analysis is the MPEG-4
-AAC/SBR 64 complex QMF analysis bank (ISO/IEC 14496-3/AMD1:2003, subclause
-4.B.18.2), stored here as the polyphase form
-``A[r,t] = ((-1)**t / 128) * c[63 - r + 64*t]`` of the public 640-tap SBR
-prototype.  The QMF synthesis table is the causal left inverse of that
-analysis polyphase matrix (``A @ W = P`` with the 577-sample delay
-permutation; total latency ``961 = 577 + 6*64``), stored as the rank-4
-factorization ``W[b,l] = sum_r taps[b,l,r] * basis[b,r,:]``; the hybrid
-synthesis table is the 77->64 recombination (identity for the high bands,
-signed summation of each 8+4+4 child group for the low bands), stored as a
-154-entry sparse map.  The archive and every array inside it are
-hash-validated before use, and those hashes participate in every
-compiled-HRTF cache key.  Provenance and rights boundaries are documented in
-``data/README.md`` and ``THIRD_PARTY_NOTICES.md``.
+The v1 archive ``data/rosella_kernels.npz`` preserves coefficients from
+measurements of the spatialaudio.dll filterbank. The archive and array
+hashes are checked on load and contribute to the compiled-HRTF cache key.
+
+On python-reference, ``tools/generate_rosella_kernels.py --public`` uses
+published SBR and hybrid windows to reconstruct the tables independently.
+For the 10-tap QMF kernel, the scaled adjoint ``256 * M.T @ P`` uses the
+stacked real analysis responses M and a 577-sample delay target P. The
+cascade approximates that delay. Compare each phase's rank-4 product
+``taps @ basis`` numerically. The 13-tap hybrid stage adds six slots for
+a total delay of 961 samples. Its three arrays match v1 byte for byte.
+
+See ``data/README.md`` and ``THIRD_PARTY_NOTICES.md`` for sources and checks.
 """
 from __future__ import annotations
 
@@ -578,6 +572,8 @@ def table_info() -> dict:
             "hybrid": (
                 "3GPP TS 26.405 / ETSI TS 126 405 5.2.2 Table 1 (Q=8/Q=4) "
                 "with standard half-bin complex modulation"),
+            # Preserve the legacy report label for compatibility. The 10-tap
+            # construction uses a scaled adjoint with approximate delay recovery.
             "synthesis": (
                 "causal left inverse of the public analysis bank "
                 "(A·W = P, 577-sample QMF delay); 77→64 sparse recombination"),

@@ -3,8 +3,8 @@
 [English](rosella_filterbank.en.md) · [返回 README](../README.md)
 
 Rosella `.personalized_headphone` 路径可以在两套 64-QMF / 77-hybrid 滤波器组之间选择：
-13-tap 公开滤波器组（默认）与 11-tap Rosella 滤波器组。SOFA 与 `.jochrtf` 路径
-始终使用公开滤波器组，不经过该选择。
+Public（默认）与 Captured 的低频 hybrid 滤波器分别为 13 抽头与 11 抽头。
+由 SOFA 离线生成的 `.jochrtf` 始终使用 Public 滤波器组。
 
 ## 选择哪一套
 
@@ -25,7 +25,8 @@ flush 容量；分析与合成两级各自持有状态，互不共享。其它�
 
 | 参数 | 11-tap Rosella | 13-tap 公开版 |
 | --- | --- | --- |
-| QMF prototype | 640 个非对称系数 | 公开 640-tap prototype 的多相重排 |
+| QMF 分析原型 | 640 个非对称系数 | 公开 640 点 SBR 窗的多相重排（数值近似） |
+| QMF 合成 | 10 抽头原型匹配累加 | 10 抽头缩放伴随构造，按输出相位存储秩 4 因子 |
 | 低频 hybrid 滤波 | 11 taps | 13 taps |
 | 高频 hybrid delay | 3 slots | 6 slots |
 | analysis/synthesis 延迟 | 448 samples | 961 samples |
@@ -50,5 +51,4 @@ float64/complex128，不包含个性化 HRTF 或 room 调参。
 `.report.json` 的 `binaural_renderer_backend` 用 `filterbank`、`filterbank_name` 与
 `latency_compensated_samples` 记录实际选择。
 
-`docs/binaural.md` 描述的公开滤波器组公式与 `.jochrtf` 方向和公开版一致；11-tap 版本
-只作用于 Rosella 路径。
+Public 表的来源、公式和复现命令见[数据说明](../data/README.md#双耳渲染表)。[双耳渲染文档](binaural.md)介绍 `.jochrtf` 方向场。

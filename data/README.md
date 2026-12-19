@@ -32,7 +32,7 @@ gain、size、priority、位置、divergence 与差分/细化表在代码中按�
 
 ## 双耳渲染表
 
-`rosella_kernels.npz` 保存`.jochrtf`压缩渲染和个性化bank 1使用的64-QMF/77-hybrid固定表：
+`rosella_kernels.npz` 保存 `.jochrtf` 压缩渲染和个性化路径的 Public 滤波器组（bank 1）共用的 64-QMF / 77-hybrid 表。
 
 ```text
 format_version                  little-endian int32[1]
@@ -44,46 +44,38 @@ qmf_synthesis_basis             float64[64,4,128]
 qmf_synthesis_taps              float64[64,10,4]
 ```
 
-用公开参考系数重建这些表的方法可参见 [`tools/generate_rosella_kernels.py`](../tools/generate_rosella_kernels.py)。
+**归档来源。** v1 系数来自早期对 `spatialaudio.dll` 滤波器组响应的测量，详见[来源说明](../THIRD_PARTY_NOTICES.md#rosella-public-滤波器组)。加载时将 `float32` 提升为 `float64`。`src/public_filterbank.py` 校验归档和各数组的 SHA-256，哈希值、版本号和 77 个频带中心参考值共同构成 `.jochrtf` 缓存键的一部分。
 
-float32 表值载入后提升为 float64。`src/public_filterbank.py` 在读取时校验 archive
-及每个数组的 SHA-256；这些 hash、table version 和 77 个 band-center 参考值共同进入
-`.jochrtf` cache key。analysis/synthesis 全链 latency 为 961 samples。
+**独立复现。** 在 `python-reference` 分支根目录运行 [`tools/generate_rosella_kernels.py`](../tools/generate_rosella_kernels.py)。
 
-打包表实现的是公开标准化的滤波器组，各表可由如下公式计算。
+```sh
+python tools/generate_rosella_kernels.py --public --fetch --check
+```
 
-64-QMF → 77-hybrid 结构、13-tap 低带 prototype 与半 bin 复调制定义于
-[3GPP TS 26.405 / ETSI TS 126 405](https://www.etsi.org/deliver/etsi_ts/126400_126499/126405/06.00.00_60/ts_126405v060000p.pdf)
-第 5.2.2 节（Table 1 的 $Q = 8$ / $Q = 4$ 系数，delay 6）：
+`--public` 用 FFmpeg n7.1 和 FDK AAC v2.0.3 的公开原型生成七个成员。`--fetch` 补齐缺失的源文件，脚本按固定的 SHA-256 校验输入。只有比对步骤 `--check` 读取原归档。将 `--check` 换为 `-o public.npz` 可独立写出新文件。
 
-$$
-G_q^p[n] = g^p[n] \cdot \exp\Bigl(j\,\frac{2\pi}{Q^p}\bigl(q + \tfrac{1}{2}\bigr)(n - 6)\Bigr), \qquad n = 0, \dots, 12
-$$
-
-64-band QMF analysis 即 ISO/IEC 14496-3/AMD1:2003 第 4.B.18.2 节的 MPEG-4
-AAC/SBR 64 complex QMF bank；打包的 $64 \times 10$ 表是公开 640-tap prototype
-$c_0, \dots, c_{639}$ 的多相重排：
+**QMF 分析与合成。** 还原 `sbr_qmf_window_us` 下标 384、512 处的符号，得到 640 点窗 $c$。脚本构造分析系数 $a$ 和 10 抽头合成核 $G$，其中 $p,k=0,\ldots,63$，$\ell=0,\ldots,9$。
 
 $$
-A_{r,t} = \frac{(-1)^t}{128}\,c_{63 - r + 64t}, \qquad r = 0, \dots, 63, \quad t = 0, \dots, 9
+\begin{aligned}
+a_{p,\ell}&=\frac{(-1)^\ell}{128}c_{63-p+64\ell},\\
+G_{k,\ell,p}&=-256\,a_{63-p,\ell}\exp\left(j\frac{\pi(k+1/2)}{128}\left[128(\ell\bmod 2)-2p-1\right]\right).
+\end{aligned}
 $$
 
-QMF synthesis 表为上述 analysis 多相矩阵 $\mathbf{A}$ 的因果左逆，即求解
-$\mathbf{A}\mathbf{W} = \mathbf{P}$（$\mathbf{P}$ 为 577-sample 延迟置换；
-全链 $961 = 577 + 6 \times 64$），以 rank-4 分解形式存储：
+将实部和虚部交错排列，得到缩放伴随 $X_0=256 M^\top P$。$M$ 按时隙堆叠经调制的实数分析响应，$P$ 指定 577 个采样的目标延迟，级联满足 $M X_0 \approx P$。脚本将核舍入到 `float32`，对每个输出相位的 $10\times128$ 矩阵用 `float64` 做截断 SVD，保留四项。全链延迟为 $577+6\times64=961$ 个采样。
+
+**Hybrid 分析与重组。** 按 [ETSI TS 126 405 第 5.2.2 节表 1](https://www.etsi.org/deliver/etsi_ts/126400_126499/126405/06.00.00_60/ts_126405v060000p.pdf#page=8) 的 13 抽头原型，将最低三个 QMF 带分成 $8+4+4$ 个子带。对于 $Q\in\lbrace8,4\rbrace$，先做半个频点的预旋转并舍入到 `float32`，再做整数频点调制。合成时，按 v1 频带顺序对每组 $C_p$ 的负频率分量取共轭后求和，高频带直接映射。
 
 $$
-W_{b,l} = \sum_{r=1}^{4} t_{b,l,r}\,\mathbf{b}_{b,r}^{\top}
+\begin{aligned}
+H_q[n]&=g_Q[n]\exp\left(j\frac{2\pi}{Q}(q+\tfrac{1}{2})(n-6)\right),\quad n=0,\ldots,12,\\
+Y_p&=\sum_{q\in C_p}(\Re X_q+j\,s_q\Im X_q),\quad s_q\in\lbrace-1,1\rbrace,\quad p=0,1,2,\\
+Y_{3+b}&=X_{16+b},\quad b=0,\ldots,60.
+\end{aligned}
 $$
 
-hybrid synthesis 表为 77→64 重组：高频带恒等 $Y_{3+b} = X_{16+b}$；低频带
-（$C_p$ 为 $8 + 4 + 4$ 子带划分）：
-
-$$
-Y_p = \sum_{q \in C_p}\Bigl(\mathrm{Re}\,X_q + j\,s_q\,\mathrm{Im}\,X_q\Bigr), \qquad s_q \in \lbrace \pm 1 \rbrace
-$$
-
-相同数值可在 FFmpeg（`aacps_tablegen.h`、`aacsbrdata.h`）等公开实现中查到。
+**与 v1 比对。** `format_version` 和三个 `hybrid_*` 数组的内容逐字节一致。QMF 分析系数的最大绝对误差约为 `4.66e-10`，合成矩阵 `taps @ basis` 的最大绝对误差约为 `2.39e-7`。SVD 基向量的符号不唯一，核验以因子乘积为准。单独的因子和整个 NPZ 文件均不保证逐字节一致。
 
 ### 11-tap Rosella 滤波器组
 

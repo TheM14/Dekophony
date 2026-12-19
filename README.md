@@ -2,7 +2,9 @@
 
 [English](README.en.md)
 
-> JustOneCacophony 实现 E-AC-3 JOC 的解析、对象重建与渲染。
+> **Python 参考实现（`python-reference`）**
+>
+> 本分支不再主动维护或扩展主要功能，仅作为算法与数据处理流程的参考实现，以及数学推导、数值验证和系数表可复现性的研究基础。项目的主要开发与维护工作已迁移至 [`main`](https://github.com/TheM14/Dekophony/tree/main) 分支的 C++ 实现。
 
 项目可以从常见 E-AC-3 JOC 码流中提取并解析 EMDF、ID14 JOC 参数和 ID11 OAMD 元数据，结合 FFmpeg 解码出的核心 PCM（N=5 或 7 个全频段通道）重建 LFE 与 15 路对象 PCM，并输出 ADM BWF、指定扬声器布局的 WAV，或输出双耳 WAV（Rosella 个性化模型，或已编译的 `.jochrtf`）。
 
@@ -40,8 +42,7 @@ M4A / E-AC-3
        └─ ID11 直接时间轴 + HRTF（Rosella / .jochrtf）→ 双耳 WAV
 ```
 
-JOC 对象重建、扬声器渲染与双耳渲染使用同一组数学过程：analysis QMF、
-参数插值、对象矩阵、inverse QMF。位流解析、OAMD 时间轴和命令行逻辑同样在 Python 中。
+JOC 通过 QMF 分析、参数插值、对象矩阵和 QMF 合成重建对象 PCM，供扬声器或双耳渲染使用。位流解析、OAMD 时间轴和命令行逻辑同样在 Python 中。
 
 ## 环境
 
@@ -192,9 +193,8 @@ outer subpayload offset 与 block offset 落到绝对 sample timeline，再加�
 
 `--rosella-filterbank 1|2` 选择 `.personalized_headphone` 路径使用的滤波器组：
 
-- `1`（默认）：公开滤波器组，13-tap hybrid / 6-slot 高频延迟，961 samples 延迟；
-- `2`：11-tap Rosella 滤波器组，11-tap hybrid / 3-slot 高频延迟，
-  448 samples 延迟。
+- `1`（默认）使用 [Public 滤波器组](data/README.md#双耳渲染表)，含 10 抽头 QMF 合成、13 抽头 hybrid 和 6 个时隙的高频延迟，总延迟为 961 个采样。
+- `2` 使用 Captured 滤波器组，含 11 抽头 hybrid 和 3 个时隙的高频延迟，总延迟为 448 个采样。
 
 该选项只作用于 Rosella 模型；SOFA 与 `.jochrtf` 路径给出时报错。两套实现的参数、
 缓冲与延迟见 [Rosella 滤波器组](docs/rosella_filterbank.md)。
