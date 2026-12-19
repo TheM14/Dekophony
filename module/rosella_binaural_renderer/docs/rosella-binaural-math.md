@@ -467,7 +467,19 @@ v_{t,p,r} = \sum_{i=0}^{127} B_{p,r,i} q_t[i], \qquad
 y^{\mathrm{raw}}[64t + p] = \sum_{\ell=0}^{9}\sum_{r=0}^{3} A'_{p,\ell,r} v_{t-\ell,p,r}.
 $$
 
-该计算等价于将每个位置 $p$ 对应的 $10 \times 128$ 合成矩阵分解为 $10 \times 4$ 与 $4 \times 128$ 两个低秩因子的乘积。上述秩 4 因子表直接由内置数据给出，其原始数值拟合过程尚未确认。
+**Public 系数的独立复现。** [内置表](../src/public_filterbank_tables.cpp)逐字节保留了 Python v1 归档的六个系数数组。归档来自早期对 `spatialaudio.dll` 滤波器组响应的测量，见[来源说明](../../../THIRD_PARTY_NOTICES.md#rosella-public-滤波器组)。
+
+独立复现时，用符号已还原的公开 SBR 窗 $c$ 构造 $a_{p,\ell}=(-1)^\ell c_{63-p+64\ell}/128$，代入第 3.1 节的分析矩阵。将滞后 $s$ 对应的 64 列按实、虚部交错展开为 $F_s\in\mathbb{R}^{128\times64}$，在 $s=0,\ldots,9$ 以外取零。设 $u,p$ 为输入、输出相位，$d=0,\ldots,18$ 为级联滞后。将分析响应堆叠成 $M$，以 $P$ 表示 577 个采样的目标延迟。10 抽头合成核由缩放伴随给出。
+
+$$
+M_{64d+u,128\ell+i}=(F_{d-\ell})_{i,u},\qquad
+P_{64d+u,p}=\mathbf{1}_{64d+p=u+577},\qquad
+X_0=256 M^\top P.
+$$
+
+级联响应满足 $M X_0\approx P$。合成核舍入前，最大逐项绝对偏差约为 `6.95e-4`。加上 hybrid 的 6 个时隙，主峰延迟为 $577+6\times64=961$ 个采样。将 $X_0$ 舍入到 `float32`，再将每列重排为 $10\times128$ 矩阵，用 `float64` 做秩 4 截断 SVD，得到 $10\times4$ 与 $4\times128$ 两个因子。
+
+在 `python-reference` 分支根目录运行 [`python tools/generate_rosella_kernels.py --public --fetch --check`](https://github.com/TheM14/Dekophony/blob/python-reference/tools/generate_rosella_kernels.py)。版本字段和三个 hybrid 数组与 v1 逐字节一致。QMF 分析系数的最大绝对误差约为 `4.66e-10`，合成矩阵 `taps @ basis` 约为 `2.39e-7`。SVD 基向量的符号不唯一，单个因子不保证逐字节一致。
 
 **Captured 合成。** 构造 64 点复输入向量 $v \in \mathbb{C}^{64}$，令 $v_i = \overline{\widehat{Q}_ {2i}}$、 $v_{32+i} = \widehat{Q}_ {63-2i}$（ $0 \le i < 32$），随后经正向 64 点 DFT 与复旋转得 $Z_{t,p} = R_p \mathcal{F}_ {64}(v)_ p$。由于奇偶重排与共轭已等效反转指数符号，合成端仍使用正向 FFT。按滞后 $\ell$ 的奇偶交替选取实部与虚部，并以倒序原型 $P_{63-p, 9-\ell}$ 加权求和：
 

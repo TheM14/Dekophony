@@ -1,9 +1,9 @@
 // Public binaural filterbank tables, embedded verbatim.
 //
-// Values are hex float literals so every bit survives the trip through source;
-// they are copied from the standard-defined tables, not recomputed, because the
-// rank-4 synthesis decomposition and the delay permutation cannot be re-derived
-// from the documents alone.  The unit test checks the per-member SHA-256 below.
+// Hex literals preserve the C-order bytes of the Python v1 archive
+// data/rosella_kernels.npz. On python-reference, tools/generate_rosella_kernels.py
+// reconstructs the 10-tap scaled adjoint from public windows. Its check compares
+// the rank-4 products numerically because individual SVD factors can differ.
 //
 // Source archive members and their content hashes:
 //   qmf_analysis_coefficients        aeff6c7117d41664b9c4bf03bbf563f5319ec1b8c551f171adbb90cf19d9d306

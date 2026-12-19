@@ -112,4 +112,4 @@ flowchart TB
 
 ## 许可与参考资料
 
-项目采用 [MIT 许可](LICENSE)。第三方资源、数据表和相关声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+项目采用 [MIT 许可](LICENSE)。第三方资源、数据表和相关声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。[`python-reference` 分支的生成脚本](https://github.com/TheM14/Dekophony/blob/python-reference/tools/generate_rosella_kernels.py)可用公开系数独立复现并核验 Rosella 的 Public 滤波器组。

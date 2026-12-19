@@ -17,6 +17,8 @@ dekophony input.m4a --binaural --binaural-mode near --rosella-filterbank 2
 
 `--rosella-filterbank` 可选 `1`（Public，默认）或 `2`（Captured）。两套系数均已内置，渲染器分别补偿 961 或 448 个采样的延迟。
 
+Public 的 10 抽头 QMF 合成可用[缩放伴随构造](docs/rosella-binaural-math.md#8-77-带到双耳时域波形的合成)数值复现。13 抽头指低频 hybrid 滤波器。
+
 `--binaural-format` 默认为 `float32`，可选 `int24`。尾声参数在 JOC 文件任务和普通 WAV 输入中的含义见[缓冲与宿主适配](#缓冲与宿主适配)。
 
 ## 独立构建

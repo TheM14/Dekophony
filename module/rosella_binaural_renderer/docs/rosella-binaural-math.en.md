@@ -467,7 +467,19 @@ v_{t,p,r} = \sum_{i=0}^{127} B_{p,r,i} q_t[i], \qquad
 y^{\mathrm{raw}}[64t + p] = \sum_{\ell=0}^{9}\sum_{r=0}^{3} A'_{p,\ell,r} v_{t-\ell,p,r}.
 $$
 
-This factors each position's $10 \times 128$ synthesis operator into a rank-4 product of $10 \times 4$ and $4 \times 128$ matrices; the factor tables are embedded directly, and their original fitting procedure is unconfirmed.
+**Independent reconstruction of the Public coefficients.** The [embedded tables](../src/public_filterbank_tables.cpp) preserve the bytes of all six coefficient arrays in the Python v1 archive. The archive comes from early measurements of the `spatialaudio.dll` filterbank responses. See the [source notes](../../../THIRD_PARTY_NOTICES.md#rosella-public-滤波器组).
+
+For independent reconstruction, use the public SBR window $c$ with its signs restored to set $a_{p,\ell}=(-1)^\ell c_{63-p+64\ell}/128$ in the analysis matrix of Section 3.1. Interleave real and imaginary parts of the 64 columns at lag $s$ to form $F_s\in\mathbb{R}^{128\times64}$, zero outside $s=0,\ldots,9$. Let $u,p$ denote the input and output phases and $d=0,\ldots,18$ the cascade lag. Stack the analysis responses in $M$ and represent the target 577-sample delay by $P$. The 10-tap synthesis kernel follows from the scaled adjoint.
+
+$$
+M_{64d+u,128\ell+i}=(F_{d-\ell})_{i,u},\qquad
+P_{64d+u,p}=\mathbf{1}_{64d+p=u+577},\qquad
+X_0=256 M^\top P.
+$$
+
+The cascade satisfies $M X_0\approx P$. Before rounding the synthesis kernel, the maximum absolute entrywise deviation is about `6.95e-4`. The six hybrid slots bring the peak delay to $577+6\times64=961$ samples. Round $X_0$ to `float32` and reshape each column into a $10\times128$ matrix. A rank-4 truncated SVD in `float64` gives factors of size $10\times4$ and $4\times128$.
+
+Run [`python tools/generate_rosella_kernels.py --public --fetch --check`](https://github.com/TheM14/Dekophony/blob/python-reference/tools/generate_rosella_kernels.py) at the root of `python-reference`. The version field and three hybrid arrays match v1 byte for byte. The maximum absolute errors are about `4.66e-10` for the QMF analysis coefficients and `2.39e-7` for the synthesis matrix `taps @ basis`. Singular vectors can change sign, so individual factors need not match byte for byte.
 
 **Captured synthesis.** Form $v \in \mathbb{C}^{64}$ with $v_i = \overline{\widehat{Q}_ {2i}}$ and $v_{32+i} = \widehat{Q}_ {63-2i}$ ($0 \le i < 32$), then compute $Z_{t,p} = R_p \mathcal{F}_ {64}(v)_ p$ (the forward FFT suffices because reordering and conjugation invert the exponent sign). Alternating real and imaginary parts by lag parity and filtering with the reversed prototype $P_{63-p, 9-\ell}$ gives
 

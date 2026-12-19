@@ -1310,9 +1310,9 @@ void test_rosella_model_errors() {
 }
 
 void test_public_filterbank_tables() {
-    // The filterbank tables are compiled in, and their content must stay identical
-    // to the standard-defined archive the file loader accepts.  The hashes below are
-    // the SHA-256 of each member's C-order bytes.
+    // Check the embedded arrays against the C-order bytes of the Python v1
+    // archive, at their original precision. The public reconstruction uses
+    // a separate numerical check for the QMF operator.
     const dekophony::hrtf::PublicFilterbankTables& tables = dekophony::hrtf::public_filterbank_tables();
     CHECK(tables.qmf_analysis.size() == 640);
     CHECK(tables.hybrid_low.size() == 2496);

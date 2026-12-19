@@ -116,4 +116,4 @@ Host applications can run file tasks through [`dekophony_core.h`](include/dekoph
 
 ## License and references
 
-Dekophony uses the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for resources and data tables.
+Dekophony uses the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for resources and data tables. The [generator on `python-reference`](https://github.com/TheM14/Dekophony/blob/python-reference/tools/generate_rosella_kernels.py) independently reconstructs and checks Rosella’s Public filterbank using published coefficients.

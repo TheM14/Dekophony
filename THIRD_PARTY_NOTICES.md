@@ -2,40 +2,21 @@
 
 本文件记录 64-QMF / 77-hybrid 滤波器组表（`module/rosella_binaural_renderer/src/public_filterbank_tables.cpp`、
 `module/joc_rebuilder/src/qmf_tables.h`）与 JOC Huffman 表（`module/joc_rebuilder/src/bitstream/joc_huffman_tables.h`）
-的公开标准来源，以及 HRTF 数据与专利的边界说明。
+的来源，以及 HRTF 数据与专利的边界说明。
 
-## 公开标准来源
+## Rosella Public 滤波器组
 
-64-QMF → 77-hybrid 结构与 13-tap 低带 prototype 定义于
-[3GPP TS 26.405 / ETSI TS 126 405](https://www.etsi.org/deliver/etsi_ts/126400_126499/126405/06.00.00_60/ts_126405v060000p.pdf)
-第 5.2.2 节（Table 1 的 $Q=8$ / $Q=4$ 系数，delay 6）：
+**历史来源。** 项目早期记录显示，[v1 归档 `data/rosella_kernels.npz`](https://github.com/TheM14/Dekophony/blob/85105f21d4e3676b7152b97106d1661c4de97359/data/rosella_kernels.npz) 的系数来自对 `spatialaudio.dll` 滤波器组响应的测量。QMF 合成核按输出相位取前 10 个时隙，保存秩 4 的奇异值分解（SVD）因子。[C++ 内置表](module/rosella_binaural_renderer/src/public_filterbank_tables.cpp) 保留了归档中六个系数数组的原始字节。
 
-$$
-G_q^p[n] = g^p[n] \cdot \exp\Bigl(j\thinspace\frac{2\pi}{Q^p}\bigl(q + \tfrac{1}{2}\bigr)(n - 6)\Bigr)
-$$
+**公开资料与独立复现。** `python-reference` 分支的 [`tools/generate_rosella_kernels.py`](https://github.com/TheM14/Dekophony/blob/python-reference/tools/generate_rosella_kernels.py) 用公开资料独立构造系数。数值验证的范围限于输出系数，原实现的计算过程无法由此确定。
 
-64-band QMF analysis 即 ISO/IEC 14496-3/AMD1:2003 第 4.B.18.2 节的 MPEG-4
-AAC/SBR 64 complex QMF bank；打包的 $64 \times 10$ 表是公开 640-tap prototype 的多相重排：
+- QMF 分析以 MPEG-4 AAC/SBR 的 640 点原型窗为基础（ISO/IEC 14496-3/AMD1:2003 第 4.B.18.2 节）。脚本读取 [FFmpeg n7.1 的 `sbr_qmf_window_us`](https://github.com/FFmpeg/FFmpeg/blob/n7.1/libavcodec/aacsbrdata.h#L201-L364)，还原下标 384、512 处的符号，再按 v1 约定重排和缩放。
+- 低频 hybrid 的 13 抽头原型与半频点调制见 [3GPP TS 26.405 / ETSI TS 126 405 第 5.2.2 节表 1](https://www.etsi.org/deliver/etsi_ts/126400_126499/126405/06.00.00_60/ts_126405v060000p.pdf#page=8)。脚本读取 [FDK AAC v2.0.3 的 `FDK_hybrid.cpp`](https://github.com/mstorsjo/fdk-aac/blob/v2.0.3/libFDK/src/FDK_hybrid.cpp#L97-L192) 中的 8 路和 4 路原型，按 v1 频带顺序构造分析和重组表。
+- 10 抽头 QMF 合成采用缩放伴随 $X_0 = 256 M^\top P$，其中 $M$ 按时隙堆叠实数形式的分析响应，$P$ 指定 577 个采样的目标延迟。级联响应近似该延迟。
 
-$$
-A_{r,t} = \frac{(-1)^t}{128}\thinspace c_{63 - r + 64t}
-$$
+独立生成的三张 hybrid 表与 v1 逐字节一致。QMF 分析系数与合成因子乘积按数值误差核验，详见[双耳渲染数学模型第 8 节](module/rosella_binaural_renderer/docs/rosella-binaural-math.md#8-77-带到双耳时域波形的合成)。
 
-QMF synthesis 表为 analysis 多相矩阵 $\mathbf{A}$ 的因果左逆
-$\mathbf{A}\mathbf{W} = \mathbf{P}$（ $\mathbf{P}$ 为 577-sample 延迟置换；
-全链 $961 = 577 + 6 \times 64$），rank-4 分解存储：
-
-$$
-W_{b,l} = \sum_{r=1}^{4} t_{b,l,r}\thinspace\mathbf{b}_{b,r}^{\top}
-$$
-
-hybrid synthesis 表为 77→64 重组：高频带恒等 $Y_{3+b} = X_{16+b}$，低频带：
-
-$$
-Y_p = \sum_{q \in C_p}\Bigl(\mathrm{Re}\thinspace X_q + j\thinspace s_q\thinspace\mathrm{Im}\thinspace X_q\Bigr), \qquad s_q \in \lbrace \pm 1 \rbrace
-$$
-
-相同数值可在 FFmpeg（`aacps_tablegen.h`、`aacsbrdata.h`）等公开实现中查到。
+## 其他公开标准来源
 
 ### AC-3 / E-AC-3 传输层与通道码表
 
@@ -56,7 +37,7 @@ Table E2.5 / `chanmap` 定义，位置命名沿用 ETSI TS 103 420 的 JOC 名�
 ## Rosella 模型与滤波器组
 
 用户自行提供 `.personalized_headphone` 个性化模型。本仓库不分发听者的 HRTF 或房间参数。
-上述公开原型说明对应 Public 滤波器组。Captured 滤波器组的原型、旋转和混合系数
+Captured 滤波器组的原型、旋转和混合系数
 采自参考耳机渲染器的运行时缓冲区，保存在[内置系数表](module/rosella_binaural_renderer/src/captured_filterbank_tables.h)中。
 
 ## 专利说明

@@ -17,6 +17,8 @@ When no path is given (or `--personalized-headphone` is omitted), the CLI looks 
 
 `--rosella-filterbank` selects `1` (Public, default) or `2` (Captured). Both coefficient sets are built in. The renderer compensates for a delay of 961 samples with Public and 448 with Captured.
 
+The [scaled adjoint construction](docs/rosella-binaural-math.en.md#8-synthesis-from-77-hybrid-bands-to-stereo-pcm) reproduces the Public bank’s 10-tap QMF synthesis operator numerically. The 13 taps refer to its low-band hybrid filters.
+
 `--binaural-format` defaults to `float32` (optional `int24`). See [Buffering and host integration](#buffering-and-host-integration) for tail parameters across JOC file tasks and WAV inputs.
 
 ## Standalone build
