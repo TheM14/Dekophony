@@ -16,9 +16,9 @@ public:
     void finish(std::uint8_t out[32]);
     std::string finish_hex();
 
-private:
-    void transform(const std::uint8_t block[64]);
+    static const char* backend_name();
 
+private:
     std::uint32_t state_[8] = {};
     std::uint64_t bit_count_ = 0;
     std::uint8_t buffer_[64] = {};

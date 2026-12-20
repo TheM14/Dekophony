@@ -158,6 +158,30 @@ void test_sha256() {
     incremental.update("ab", 2);
     incremental.update("c", 1);
     CHECK(incremental.finish_hex() == dekophony::crypto::sha256_hex("abc", 3));
+
+    // Independently computed digests of byte i = i mod 256. Offset the input
+    // from an aligned address and split it at every position, including 0.
+    alignas(16) std::uint8_t storage[258]{};
+    auto* bytes = storage + 1;
+    for (unsigned i = 0; i < 257; ++i) { bytes[i] = static_cast<std::uint8_t>(i); }
+    constexpr struct {
+        std::size_t size;
+        const char* digest;
+    } cases[] = {
+        {55, "463eb28e72f82e0a96c0a4cc53690c571281131f672aa229e0d45ae59b598b59"},
+        {56, "da2ae4d6b36748f2a318f23e7ab1dfdf45acdc9d049bd80e59de82a60895f562"},
+        {64, "fdeab9acf3710362bd2658cdc9a29e8f9c757fcf9811603a8c447cd1d9151108"},
+        {257, "54acfbfedc4d8da40f76f275e1a98f10af8ef1fb9fb39e5a67a00aabcbe6597c"},
+    };
+    for (const auto& test : cases) {
+        for (std::size_t split = 0; split <= test.size; ++split) {
+            incremental.reset();
+            incremental.update(bytes, split);
+            incremental.update(nullptr, 0);
+            incremental.update(bytes + split, test.size - split);
+            CHECK(incremental.finish_hex() == test.digest);
+        }
+    }
 }
 
 void test_crc32_and_inflate() {
@@ -2856,8 +2880,15 @@ void test_injected_pcm_decoder() {
         CHECK(input.good());
     }
     dekophony_task_result result{};
+    const auto check_main_file = [&] {
+        auto file = dekophony::fs_utf8::open_input(config.output_path);
+        const std::string data((std::istreambuf_iterator<char>(file)), {});
+        CHECK(!data.empty() && data.size() == result.output_file_bytes);
+        CHECK(dekophony::crypto::sha256_hex(data.data(), data.size()) == result.output_sha256);
+    };
     CHECK(dekophony::task::run(config, nullptr, &result, decoder).ok());
     CHECK(decoder.frames == 1 && !decoder.opened);
+    check_main_file();  // Includes the finalized RF64 sizes and metadata.
     CHECK(result.input_frames == 1 && result.output_samples == DEKOPHONY_FRAME_SAMPLES);
     CHECK(result.oamd_payloads == 1);
     CHECK(result.output_peak == 0.25 && result.output_over_unity_values == 0);
@@ -2880,6 +2911,7 @@ void test_injected_pcm_decoder() {
     config.output_path = "test_injected_pcm.atmos";
     config.flags = DEKOPHONY_TASK_F_QUIET;
     CHECK(dekophony::task::run(config, nullptr, &result, decoder).ok());
+    check_main_file();  // DAMF reports the manifest only.
     CHECK(decoder.frames == 1 && !decoder.opened);
     CHECK(result.output_samples == DEKOPHONY_FRAME_SAMPLES && result.t_render_dsp == 0.0);
     CHECK(result.oamd_payloads == 1);
@@ -2896,7 +2928,7 @@ void test_injected_pcm_decoder() {
     // Drive the same pulse above full scale. The master must ignore the WAV
     // abort policy, preserve the raw signal and report the actual reduction.
     config.gain_db = 20.0 * std::log10(8.0);
-    config.flags |= DEKOPHONY_TASK_F_KEEP_INTERMEDIATE;
+    config.flags |= DEKOPHONY_TASK_F_KEEP_INTERMEDIATE | DEKOPHONY_TASK_F_SKIP_SHA256;
     config.clip_action = DEKOPHONY_CLIP_ABORT;
     std::string notice;
     dekophony_event_sink sink{};
@@ -2907,6 +2939,7 @@ void test_injected_pcm_decoder() {
     };
     atmos::Statistics levels;
     CHECK(dekophony::task::run(config, &sink, &result, decoder, &levels).ok());
+    CHECK(result.output_sha256[0] == '\0' && result.output_file_bytes > 0);
     CHECK(levels.input_peak == 2.0 && std::abs(levels.attenuation_db - 6.12059991328) < 1e-9);
     CHECK(std::abs(result.output_peak - 0.988553095) < 1e-7 && result.output_over_unity_values == 0);
     CHECK(notice.find("6.121 dB") != std::string::npos && notice.find("-0.100 dBFS") != std::string::npos);

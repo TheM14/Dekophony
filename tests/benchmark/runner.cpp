@@ -41,8 +41,9 @@ void identify(Version version, uint32_t expected_abi, const char* expected_path)
     } while (file);
     CHECK(file.eof() && !file.bad());
     const auto abi = version();
-    std::printf("module=%s abi=%u sha256=%s\n", dekophony::fs_utf8::from_path(path).c_str(),
-                abi, hash.finish_hex().c_str());
+    std::printf("module=%s abi=%u sha256=%s sha256_backend=%s\n",
+                dekophony::fs_utf8::from_path(path).c_str(), abi, hash.finish_hex().c_str(),
+                dekophony::crypto::Sha256::backend_name());
     CHECK(abi == expected_abi);
     CHECK(fs::equivalent(path, expected_path));
 }

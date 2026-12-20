@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <span>
@@ -1276,20 +1277,24 @@ Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, d
     file_bytes = fs_utf8::file_size(cfg.output_path, size_error);
     std::string digest;
     if ((cfg.flags & DEKOPHONY_TASK_F_SKIP_SHA256) == 0u) {
-        std::ifstream output = fs_utf8::open_input(cfg.output_path);
-        if (output) {
-            crypto::Sha256 hash;
-            std::vector<char> block(1u << 20);
-            for (;;) {
-                output.read(block.data(), static_cast<std::streamsize>(block.size()));
-                const std::streamsize count = output.gcount();
-                if (count <= 0) {
-                    break;
-                }
-                hash.update(block.data(), static_cast<std::size_t>(count));
-            }
-            digest = hash.finish_hex();
+        // Hash the finalized main file: ADM patches its RF64 sizes after writing PCM.
+        std::unique_ptr<std::FILE, decltype(&std::fclose)> output(
+            fs_utf8::fopen(cfg.output_path, "rb"), &std::fclose);
+        if (!output) {
+            return finalize_with_error(DEKOPHONY_ERR_IO, "output", "cannot open output for SHA-256");
         }
+        crypto::Sha256 hash;
+        std::vector<std::uint8_t> block(1u << 20);
+        std::uint64_t scanned = 0;
+        while (const auto count = std::fread(block.data(), 1, block.size(), output.get())) {
+            hash.update(block.data(), count);
+            scanned += count;
+        }
+        if (std::ferror(output.get()) || (!size_error && scanned != file_bytes)) {
+            return finalize_with_error(DEKOPHONY_ERR_IO, "output", "incomplete output scan for SHA-256");
+        }
+        file_bytes = scanned;
+        digest = hash.finish_hex();
     }
     if (out != nullptr) {
         out->status = DEKOPHONY_TASK_OK;
