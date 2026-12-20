@@ -21,7 +21,7 @@ ctest --test-dir build --output-on-failure
 
 On Windows, the explicit executable path is `.\build\dekophony.exe`. With a multi-configuration generator such as Visual Studio, add `--config Release` to the build and `-C Release` to CTest. Look for executables under `build/Release/`. The [CI workflow](.github/workflows/ci.yml) covers Windows, Linux and macOS.
 
-Extract `dekophony_windows.zip`, `dekophony_linux.zip` or `dekophony_macos.zip` with all seven libraries from the same build. Keep the directory structure intact. Run `.\dekophony.exe --version` on Windows or `./dekophony --version` on Linux and macOS from the package root. See [installation](docs/integration.md#直接调用组件) for matching C headers.
+Download and extract `dekophony_v<version>_<platform>.zip` for your platform (`windows`, `linux` or `macos`). Earlier releases omit the version from the filename. Keep all seven libraries from the same build and preserve the directory structure. Run `.\dekophony.exe --version` on Windows or `./dekophony --version` on Linux and macOS from the package root. See [installation](docs/integration.md#直接调用组件) for matching C headers.
 
 - **E-AC-3 input** supports elementary streams, MP4/M4A, fragmented MP4, Matroska (MKV/MKA) and MPEG-TS/M2TS. [Native demux and decoding](module/eac3_decoder/README.en.md#track-selection-and-timing) run without FFmpeg.
 - **Binaural rendering** requires a `.personalized_headphone` file. Rosella reads direction-dependent responses, distance parameters and the room model from this file. Other output modes work without it.

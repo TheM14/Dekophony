@@ -21,7 +21,7 @@ ctest --test-dir build --output-on-failure
 
 Windows 下可直接运行 `.\build\dekophony.exe`。使用 Visual Studio 等多配置生成器时，构建加 `--config Release`，测试加 `-C Release`，可执行文件通常位于 `build/Release/`。[持续集成](.github/workflows/ci.yml)包含 Windows、Linux 和 macOS 的构建与测试配置。
 
-使用发布包时，解压 `dekophony_windows.zip`、`dekophony_linux.zip` 或 `dekophony_macos.zip`，保留同一构建的七个共享库及其目录结构。在包根目录运行 `.\dekophony.exe --version`（Windows）或 `./dekophony --version`（Linux、macOS）。[安装与集成](docs/integration.md#直接调用组件)说明如何取得配套 C 头文件。
+下载并解压对应平台的 `dekophony_v<版本号>_<平台>.zip`（`windows`、`linux` 或 `macos`，早期发布包省略版本号），保留同一构建的七个共享库及其目录结构。在包根目录运行 `.\dekophony.exe --version`（Windows）或 `./dekophony --version`（Linux、macOS）。[安装与集成](docs/integration.md#直接调用组件)说明如何取得配套 C 头文件。
 
 - **E-AC-3 输入**支持裸流、MP4/M4A、分片 MP4、Matroska（MKV/MKA）及 MPEG-TS/M2TS。[原生解复用与解码](module/eac3_decoder/README.md#容器选轨与时间戳)均无需安装 FFmpeg。
 - **双耳渲染** 需要自备 `.personalized_headphone` 文件。Rosella 从中读取听者的方向响应、距离参数和房间模型。其他输出无需此文件。
