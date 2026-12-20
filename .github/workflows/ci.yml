@@ -13,6 +13,10 @@ jobs:
   build:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    # Keep the Linux userspace stable as the hosted runner is upgraded.
+    container: ${{ matrix.image }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: ${{ matrix.macos_target }}
     strategy:
       fail-fast: false
       matrix:
@@ -20,12 +24,21 @@ jobs:
         include:
           - os: ubuntu-latest
             label: linux
+            image: ubuntu:22.04
           - os: macos-latest
             label: macos
+            macos_target: '13.3'
           - os: windows-latest
             label: windows
 
     steps:
+      - name: Install Linux build tools
+        if: matrix.label == 'linux'
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential ca-certificates cmake git
+
       - uses: actions/checkout@v4
 
       - name: Check the tag against the declared version
