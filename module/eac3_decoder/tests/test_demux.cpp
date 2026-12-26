@@ -183,7 +183,53 @@ Data ts_file() {
                  packet(256, 1, true, second)});
 }
 
+void eb3_cases() {
+    Data stamp(16);
+    stamp[0] = 1;
+    stamp[1] = 16;
+    auto later = stamp;
+    later[9] = 1;
+    // CRC-valid AC-3 core and two different dependent lengths. Include the
+    // timecode signature inside the payload so scanning for it would fail.
+    Data core{0x0b, 0x77, 0x8d, 0x4b, 0, 0x30, 0xe1};
+    core.resize(128);
+    const Data dep{0x0b, 0x77, 0x40, 5, 0x34, 0x80, 0, 1, 16, 0, 0xb8, 0xe9};
+    Data longer(dep.begin(), dep.end() - 2);
+    longer[3] = 11;
+    longer.resize(22);
+    longer.insert(longer.end(), {0x89, 0x89});
+    const auto first = join({stamp, core, dep});
+    const auto input = join({first, later, core, longer});
+    Capture c;
+    c.read(input);
+    CHECK(c.report.format == Format::Eb3 && c.packets.size() == 2);
+    CHECK(c.report.audio_frames == 2 && c.report.samples == 3072 && c.report.sample_rate == 48000);
+    CHECK(c.bytes == join({core, dep, core, longer}));
+    CHECK(c.packets[0].source.size() == 1 && c.packets[0].source[0].offset == 16 &&
+          c.packets[0].source[0].length == core.size() + dep.size());
+    CHECK(c.packets[1].source.size() == 1 && c.packets[1].source[0].offset == first.size() + 16 &&
+          c.packets[1].source[0].length == core.size() + longer.size());
+    Capture short_reads;
+    auto read_byte = [&](std::uint64_t pos, std::span<std::uint8_t> out) {
+        out[0] = input.at(pos);
+        return 1;
+    };
+    CHECK(read_at(input.size(), read_byte, {}, short_reads.report, short_reads.sink()).ok());
+    CHECK(short_reads.bytes == c.bytes);
+    reject(join({stamp, dep}));
+    reject(join({first, core, dep}));
+    reject(join({first, later, core}));
+    reject(join({first, later}));
+    auto damaged = input;
+    damaged[first.size() + 1] = 15;
+    reject(damaged);
+    damaged = input;
+    damaged.pop_back();
+    reject(damaged);
+}
+
 void core_cases() {
+    eb3_cases();
     auto mp4 = mp4_file();
     Capture m;
     m.read(mp4);

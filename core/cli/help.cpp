@@ -37,8 +37,8 @@ void print_usage(HelpLanguage language) {
     std::puts(zh ? "用法  dekophony [选项] input" : "Usage: dekophony [options] input");
     std::puts(zh ? DEKOPHONY_PRODUCT_NAME " 支持母版导出、扬声器渲染和双耳渲染。"
                  : DEKOPHONY_PRODUCT_NAME " exports masters and renders speaker or binaural WAVs.");
-    option("input", "E-AC-3 JOC（裸流、MP4/M4A、Matroska、TS/M2TS）或多声道 WAV",
-           "E-AC-3 JOC (raw, MP4/M4A, Matroska, TS/M2TS) or multichannel WAV");
+    option("input", "E-AC-3 JOC（裸流、EB3、MP4/M4A、Matroska、TS/M2TS）或多声道 WAV",
+           "E-AC-3 JOC (raw, EB3, MP4/M4A, Matroska, TS/M2TS) or multichannel WAV");
     option("-h, --help", "按系统语言显示帮助", "Show help in the system language");
     option("--help=zh, --help=en", "指定中文或英文帮助", "Show help in Chinese or English");
     option("--version", "显示版本并退出", "Print the version and exit");

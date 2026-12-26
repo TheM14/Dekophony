@@ -166,6 +166,9 @@ void Session::finish() {
     require(consumed && enhanced, "no E-AC-3 syncframes in selected track");
 }
 
+constexpr std::uint16_t eb3_header = 0x0110; // File type 1, 16-byte timecode header.
+constexpr Offset eb3_header_bytes = 16;
+
 static Transport identify(Source& s, Report& report) {
     Cursor c(s);
     auto magic = c.u32();
@@ -174,6 +177,9 @@ static Transport identify(Source& s, Report& report) {
     } else if ((magic >> 16) == 0x0b77 || (magic >> 16) == 0x770b) {
         report.format = Format::Elementary;
         report.swapped = (magic >> 16) == 0x770b;
+    } else if ((magic >> 16) == eb3_header && s.length >= eb3_header_bytes + 2 &&
+               Cursor(s, eb3_header_bytes, 2).u16() == FrameReader::kSyncword) {
+        report.format = Format::Eb3;
     } else {
         // Top-level ISO boxes may precede ftyp or moov. Skip by size only.
         Cursor box(s);
@@ -193,11 +199,40 @@ static Transport identify(Source& s, Report& report) {
             box.skip(n - 8);
         }
         auto layout = detect_transport(s);
-        support(layout.stride != 0, "unrecognized input, expected E-AC-3, MP4, Matroska or MPEG-TS");
+        support(layout.stride != 0, "unrecognized input, expected E-AC-3, EB3, MP4, Matroska or MPEG-TS");
         report.format = Format::TransportStream;
         return layout;
     }
     return {};
+}
+
+static void eb3(Source& src, Session& session) {
+    Cursor c(src);
+    while (c.left()) {
+        require(c.take(eb3_header_bytes).u16() == eb3_header, "invalid EB3 timecode header");
+        const auto start = c.pos;
+        // A single timecode covers the independent stream and its substreams.
+        // Follow declared lengths only. Neither sync words nor timestamps are
+        // unique inside compressed audio.
+        bool enhanced = false;
+        do {
+            std::uint8_t header[12]; // Includes the longest dependent channel map.
+            const auto n = static_cast<std::size_t>(std::min<Offset>(sizeof(header), c.left()));
+            if (n < 6) fail("truncated EB3 syncframe header", DEKOPHONY_ERR_BITSTREAM_TRUNCATED);
+            src.read(c.pos, {header, n});
+            Frame f;
+            require(parse_syncframe_header(header, n, 0, &f), "invalid EB3 syncframe header");
+            const bool first = f.strmtyp != 1 && f.substreamid == 0;
+            require(first == (c.pos == start), "EB3 timecode does not align with an audio frame");
+            enhanced |= f.codec != 0;
+            c.skip(f.size);
+        } while (c.left() >= 2 && Cursor(src, c.pos, 2).u16() == FrameReader::kSyncword);
+        require(enhanced, "missing E-AC-3 substream after EB3 core");
+        Packet p;
+        p.source.push_back({start, c.pos - start});
+        p.payload = Cursor(src, start, c.pos - start).bytes();
+        session.emit(std::move(p));
+    }
 }
 
 static void elementary(Source& src, Session& session) {
@@ -206,6 +241,7 @@ static void elementary(Source& src, Session& session) {
     t.eac3 = true;
     session.report.tracks.push_back(std::move(t));
     session.select();
+    if (session.report.format == Format::Eb3) return eb3(src, session);
     Cursor c(src);
     while (c.left()) {
         const auto chunk = c.take(std::min<Offset>(c.left(), 65536));
@@ -246,6 +282,7 @@ static void read(Source& s, const Options& opt, Report& r, const Sink& cb) {
     }
     switch (r.format) {
     case Format::Elementary:
+    case Format::Eb3:
         elementary(s, session);
         break;
     case Format::Mp4:

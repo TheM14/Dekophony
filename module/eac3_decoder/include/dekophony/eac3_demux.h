@@ -11,7 +11,7 @@
 
 namespace dekophony::eac3::demux {
 
-enum class Format { Unknown, Elementary, Mp4, Matroska, TransportStream };
+enum class Format { Unknown, Elementary, Mp4, Matroska, TransportStream, Eb3 };
 
 struct Options {
     // Native track_ID, TrackNumber or PID. An explicit selection must match.
@@ -40,7 +40,8 @@ struct Range {
 };
 
 struct Packet {
-    // A complete MP4 sample, unlaced Matroska frame, PES payload or raw byte chunk.
+    // A complete MP4 sample, unlaced Matroska frame, PES payload, EB3 audio
+    // frame (without its timecode header) or raw byte chunk.
     // A PES timestamp anchors the first new access unit that starts in this packet.
     std::vector<std::uint8_t> payload;
     std::vector<Range> source;

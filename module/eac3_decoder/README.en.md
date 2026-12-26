@@ -107,6 +107,7 @@ The [file frontend](src/file_input.cpp) identifies inputs by content. Standard r
 
 | Input | Native ID | Packets and timing |
 |---|---|---|
+| Blu-ray EB3 | Single track | Each audio frame has a 16-byte timecode header (`01 10`). Read the core and dependent substreams by their declared lengths into one packet. Source ranges exclude the header. Sample counts determine playback time |
 | MP4/M4A, fragmented MP4 | `track_ID` | Read `ec-3` samples from tables or fragment indexes. Preserve `dec3`, track timescale and edit offset. Separate media segments need a matching `--init-segment` |
 | MKV/MKA | `TrackNumber` | Read `A_EAC3`, unpack Xiph, fixed and EBML laces and restore stripped headers. Timestamps use nanoseconds after CodecDelay |
 | TS, M2TS | Program and PID | Read 188-, 192- and 204-byte packets with PAT/PMT and ATSC, DVB or HDMV signalling. Preserve source ranges per PES and unwrap 90 kHz timestamps |

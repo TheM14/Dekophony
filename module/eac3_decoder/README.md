@@ -131,6 +131,7 @@ RawDecoder::Result feed(RawDecoder& decoder, std::span<const std::uint8_t> bytes
 
 | 输入 | 原始轨号 | 选中轨的包与时间 |
 |---|---|---|
+| Blu-ray EB3 | 单轨 | 每组音频帧从 16 字节时间码头（`01 10`）开始。按同步帧长度读出核心及其扩展子流，合为一个包。来源偏移不含头部，播放时间由采样数决定 |
 | MP4/M4A、分片 MP4 | `track_ID` | 按普通样本表或分片索引读取 `ec-3` 样本，保留 `dec3` 配置、轨道时基和编辑偏移。独立媒体段需匹配的 `--init-segment` |
 | MKV/MKA | `TrackNumber` | 读 `A_EAC3`，拆开 Xiph、固定长度或 EBML lacing，恢复剥离的帧头。时间戳以纳秒表示，扣除 CodecDelay |
 | TS、M2TS | 节目号和 PID | 解析 188、192、204 字节物理包及 PAT/PMT，识别 ATSC、DVB 和 HDMV 信令。每个 PES 保留分段来源，展开 90 kHz 时间戳回绕 |
