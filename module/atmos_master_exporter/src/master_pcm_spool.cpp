@@ -10,7 +10,6 @@
 namespace dekophony::atmos {
 namespace {
 
-constexpr std::size_t kSourcePlanes = 1 + kObjectCount;
 constexpr std::size_t kBlockSamples = 4096;
 constexpr double kPeakTargetDbfs = -0.1;
 
@@ -23,14 +22,13 @@ Status MasterPcmSpool::open(const std::string& output_path) {
         return Status::fail(DEKOPHONY_ERR_OUTPUT_OPEN, stage::kOutput,
                             "cannot create private master PCM spool " + path);
     }
-    block_.resize(kBlockSamples * kSourcePlanes);
     return Status::success();
 }
 
 Status MasterPcmSpool::append(const audio::ObjectAudioFrameView& frame, Statistics& stats) {
-    if (!frame.valid() || frame.object_count != kObjectCount) {
+    if (!frame.valid()) {
         return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOutput,
-                            "master export expects LFE and 15 object planes at 48 kHz");
+                            "master export expects a valid 48 kHz frame with LFE followed by object planes");
     }
     // Validate the whole frame before consuming any part of it. A caller can
     // correct a bad frame and resubmit it with the same PTS.
@@ -42,13 +40,15 @@ Status MasterPcmSpool::append(const audio::ObjectAudioFrameView& frame, Statisti
         frame_peak = std::max(frame_peak, std::abs(value));
     }
     // Interleave only the real signals so replay is independent of input frame sizes.
+    const std::size_t planes = 1u + frame.object_count;
+    block_.resize(kBlockSamples * planes);
     for (std::size_t start = 0; start < frame.frame_samples; start += kBlockSamples) {
         const auto count = std::min(kBlockSamples, frame.frame_samples - start);
-        for (std::size_t c = 0; c < kSourcePlanes; ++c) {
+        for (std::size_t c = 0; c < planes; ++c) {
             const float* src = frame.plane(c) + start;
-            for (std::size_t n = 0; n < count; ++n) { block_[n * kSourcePlanes + c] = src[n]; }
+            for (std::size_t n = 0; n < count; ++n) { block_[n * planes + c] = src[n]; }
         }
-        const auto value_count = count * kSourcePlanes;
+        const auto value_count = count * planes;
         if (std::fwrite(block_.data(), sizeof(float), value_count, spool_.get()) != value_count) {
             return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "cannot write master PCM spool");
         }
@@ -58,7 +58,7 @@ Status MasterPcmSpool::append(const audio::ObjectAudioFrameView& frame, Statisti
     return Status::success();
 }
 
-Status MasterPcmSpool::write_pcm24(const BedLayout& bed, ByteOrder order, Statistics& stats,
+Status MasterPcmSpool::write_pcm24(const MasterLayout& layout, ByteOrder order, Statistics& stats,
                                    const std::function<Status(std::string_view)>& sink) {
     if (std::fflush(spool_.get()) != 0 || std::fseek(spool_.get(), 0, SEEK_SET) != 0) {
         return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "cannot rewind master PCM spool");
@@ -76,20 +76,22 @@ Status MasterPcmSpool::write_pcm24(const BedLayout& bed, ByteOrder order, Statis
         p[1] = static_cast<char>((bits >> 8) & 0xffu);
         p[2 - low_byte_index] = static_cast<char>((bits >> 16) & 0xffu);
     };
-    const std::size_t interleaved_frame_bytes = 3u * bed.tracks();
+    const auto& bed = layout.bed;
+    const std::size_t planes = 1u + layout.object_count;
+    const std::size_t interleaved_frame_bytes = 3u * layout.tracks();
     std::string packed(kBlockSamples * interleaved_frame_bytes, '\0');
     for (auto remaining = stats.samples; remaining > 0;) {
         const auto count = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, kBlockSamples));
-        const auto value_count = count * kSourcePlanes;
+        const auto value_count = count * planes;
         if (std::fread(block_.data(), sizeof(float), value_count, spool_.get()) != value_count) {
             return Status::fail(DEKOPHONY_ERR_IO, stage::kOutput, "cannot read master PCM spool");
         }
         for (std::size_t n = 0; n < count; ++n) {
-            const float* src = block_.data() + n * kSourcePlanes;
+            const float* src = block_.data() + n * planes;
             char* row = packed.data() + n * interleaved_frame_bytes;
             // Silent bed columns remain zero in the reusable output buffer.
             store_pcm24(row + 3u * bed.lfe, src[0]);
-            for (unsigned i = 0; i < kObjectCount; ++i) {
+            for (unsigned i = 0; i < layout.object_count; ++i) {
                 store_pcm24(row + 3u * bed.object_track(i), src[i + 1]);
             }
         }

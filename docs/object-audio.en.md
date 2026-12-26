@@ -8,7 +8,7 @@ The sample rate is $F_s=48000$ Hz. All sample counts are per channel. Absolute s
 
 The [frame definition](../include/dekophony/object_audio.h) reserves plane 0 for LFE even when it is silent. With $M$ full-band slots the frame holds $(M+1)N$ float32 samples. Skip LFE and LFE2 declarations and keep the remaining declarations in order, including inactive ones. Entry $o$ of that zero-based list maps to plane $o+1$ where both exist. A missing scene means no new update.
 
-The [JOC Rebuilder](../module/joc_rebuilder/docs/joc-rebuilder-math.en.md) supplies 15 full-band slots and 1536 samples per plane. With $B$ bed channels the [master exporter](../module/atmos_master_exporter/docs/object-export.md) puts slot $o$ on physical track $B+1+o$, counting tracks from 1. The bed layout does not change the frame.
+The [JOC Rebuilder](../module/joc_rebuilder/docs/joc-rebuilder-math.en.md) supplies 15 full-band slots and 1536 samples per plane. With $B$ bed channels the [master exporter](../module/atmos_master_exporter/docs/object-export.md) puts slot $o$ on physical track $B+1+o$, counting tracks from 1. The exporter fixes $M$ at the first accepted frame and accepts 0 to 118 slots per master. The bed layout does not change the frame.
 
 ### Multichannel programme PCM
 

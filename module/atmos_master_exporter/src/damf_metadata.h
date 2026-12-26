@@ -1,6 +1,5 @@
 #pragma once
 
-#include <array>
 #include <cstdint>
 #include <iosfwd>
 #include <string>
@@ -11,7 +10,7 @@
 
 namespace dekophony::atmos {
 
-void write_damf_manifest(std::ostream& out, const std::string& filename, const BedLayout& bed);
+void write_damf_manifest(std::ostream& out, const std::string& filename, const MasterLayout& layout);
 
 class DamfMetadata {
 public:
@@ -38,7 +37,7 @@ private:
         std::uint32_t ramp;
         State target;
     };
-    std::array<std::vector<Change>, kObjectCount> tracks_;
+    std::vector<std::vector<Change>> tracks_;
 };
 
 }  // namespace dekophony::atmos

@@ -29,15 +29,15 @@ public:
 private:
     void read_fixed_bed(const audio::ProgramState& program);
 
-    std::vector<OamdEvent> events_[kObjectCount];
-    std::int16_t q_[kObjectCount][3] = {};
-    bool has_previous_[kObjectCount] = {};
-    double previous_[kObjectCount][3] = {};
-    ObjectMetadata meta_[kObjectCount];
-    ObjectMetadata previous_meta_[kObjectCount];
+    struct Slot {
+        std::vector<OamdEvent> events;
+        std::int16_t q[3] = {};
+        ObjectMetadata meta;
+        bool fixed = false;
+        double fixed_xyz[3] = {};
+    };
+    std::vector<Slot> slots_;
     bool bed_seen_ = false;
-    bool fixed_[kObjectCount] = {};
-    double fixed_xyz_[kObjectCount][3] = {};
 };
 
 }  // namespace dekophony::atmos::adm

@@ -379,7 +379,7 @@ void test_oamd_and_adm_helpers() {
 // layout the writer has always produced.
 void test_dbmd_auto_trim() {
     std::string dbmd;
-    CHECK(adm::build_dbmd(atmos::kBed712, atmos::BinauralMode::Mid, &dbmd).ok());
+    CHECK(adm::build_dbmd({atmos::kBed712, 15}, atmos::BinauralMode::Mid, &dbmd).ok());
 
     std::string segment10;
     std::size_t offset = 4;
@@ -822,7 +822,7 @@ void test_dbmd_and_axml_trim() {
     }
 
     std::string dbmd;
-    CHECK(adm::build_dbmd(atmos::kBed712, atmos::BinauralMode::Mid, &dbmd, &trim).ok());
+    CHECK(adm::build_dbmd({atmos::kBed712, 15}, atmos::BinauralMode::Mid, &dbmd, &trim).ok());
     std::string segment9;
     std::string segment10;
     std::size_t offset = 4;
@@ -868,7 +868,7 @@ void test_dbmd_and_axml_trim() {
 
     // Without a trim element the warp field keeps the template's zero.
     std::string plain;
-    CHECK(adm::build_dbmd(atmos::kBed712, atmos::BinauralMode::Mid, &plain).ok());
+    CHECK(adm::build_dbmd({atmos::kBed712, 15}, atmos::BinauralMode::Mid, &plain).ok());
     CHECK(plain.size() > 4);
     std::string plain_segment9;
     offset = 4;
@@ -943,6 +943,7 @@ void test_adm_object_metadata() {
     // next payload does not send it, matching the speaker renderer.
     adm::TrajectoryBuilder builder;
     dekophony::audio::ObjectAudioFrame frame;
+    frame.object_count = 2;
     auto& scene = frame.metadata.emplace();
     scene.object_count = 3;
     scene.block_count = 1;
@@ -2759,6 +2760,7 @@ void test_binaural_timeline_full_frame_state() {
     // ADM TrajectoryBuilder uses the same non-LFE mapping when lfe_present=0.
     adm::TrajectoryBuilder adm_tracks;
     dekophony::audio::ObjectAudioFrame adm_frame;
+    adm_frame.object_count = update.frame_state.object_count;
     adm_frame.metadata = update.frame_state;
     adm_tracks.submit_frame(adm_frame);
     std::vector<adm::Track> built_tracks;

@@ -74,12 +74,11 @@ DamfWriter::~DamfWriter() {
     fs::remove(staging_, ec);
 }
 
-Status DamfWriter::open(const std::string& path, const BedLayout& bed) {
+Status DamfWriter::open(const std::string& path) {
     if (!staging_.empty()) {
         return Status::fail(DEKOPHONY_ERR_STATE, stage::kOutput, "DAMF writer already used");
     }
     path_ = fs_utf8::to_path(path);
-    bed_ = bed;
     std::error_code ec;
     const auto dir = fs_utf8::to_path(path + ".writing");
     if (!fs::create_directory(dir, ec)) {
@@ -94,9 +93,10 @@ Status DamfWriter::open(const std::string& path, const BedLayout& bed) {
     return Status::success();
 }
 
-Status DamfWriter::finalize(const Options& options, MasterPcmSpool& pcm_spool, Statistics& stats) {
-    write_header(audio_, bed_.tracks(), stats.samples);
-    const auto status = pcm_spool.write_pcm24(bed_, ByteOrder::Big, stats, [&](std::string_view data) {
+Status DamfWriter::finalize(const Options& options, const MasterLayout& layout,
+                            MasterPcmSpool& pcm_spool, Statistics& stats) {
+    write_header(audio_, layout.tracks(), stats.samples);
+    const auto status = pcm_spool.write_pcm24(layout, ByteOrder::Big, stats, [&](std::string_view data) {
         audio_.write(data.data(), static_cast<std::streamsize>(data.size()));
         return audio_ ? Status::success() : write_error(path_);
     });
@@ -105,12 +105,12 @@ Status DamfWriter::finalize(const Options& options, MasterPcmSpool& pcm_spool, S
     if (!audio_) { return write_error(path_); }
 
     std::ofstream metadata(staging_ / "new.metadata", std::ios::binary);
-    stats.transitions = metadata_.write(metadata, bed_, static_cast<std::int64_t>(stats.samples),
+    stats.transitions = metadata_.write(metadata, layout.bed, static_cast<std::int64_t>(stats.samples),
                                         options.binaural_mode);
     metadata.close();
     if (!metadata) { return write_error(staging_ / "new.metadata"); }
     std::ofstream manifest(staging_ / "new", std::ios::binary);
-    write_damf_manifest(manifest, fs_utf8::from_path(path_.filename()), bed_);
+    write_damf_manifest(manifest, fs_utf8::from_path(path_.filename()), layout);
     manifest.close();
     if (!manifest) { return write_error(staging_ / "new"); }
     return publish();

@@ -242,12 +242,13 @@ void TrajectoryBuilder::read_fixed_bed(const audio::ProgramState& program) {
     bed_seen_ = true;
     if (!program.content_bed || program.content_isf || program.content_dynamic) { return; }
     const auto channels = bed::object_channels(mask);
-    for (std::size_t i = 0; i < channels.size() && i < kObjectCount; ++i) {
-        fixed_[i] = bed::bed_channel_adm_position(channels[i], fixed_xyz_[i]);
+    for (std::size_t i = 0; i < channels.size() && i < slots_.size(); ++i) {
+        slots_[i].fixed = bed::bed_channel_adm_position(channels[i], slots_[i].fixed_xyz);
     }
 }
 
 void TrajectoryBuilder::submit_frame(const audio::ObjectAudioFrameView& frame) {
+    if (slots_.empty()) { slots_.resize(frame.object_count); }
     std::int64_t event_sample = static_cast<std::int64_t>(frame.pts_samples) + frame.object_delay_samples;
     std::int64_t ramp_samples = 0;
     const auto* scene = frame.metadata ? &*frame.metadata : nullptr;
@@ -261,25 +262,25 @@ void TrajectoryBuilder::submit_frame(const audio::ObjectAudioFrameView& frame) {
             ramp_samples = scene->blocks[0].ramp_duration_samples;
         }
     }
-    for (int object = 1; object <= kObjectCount; ++object) {
-        if (fixed_[object - 1]) {
+    for (std::size_t slot = 0; slot < slots_.size(); ++slot) {
+        auto& state = slots_[slot];
+        if (state.fixed) {
             continue;  // 固定 bed 声道：位置由布局给出，不跟 OAMD 更新
         }
-        const int slot = object - 1;
+        auto& meta = state.meta;
         // OAMD block 0 对动态对象显式携带 gain/size/snap；divergence 只在扩展
         // 元素里出现，缺失时按 0 处理，与 speaker 渲染器的逐 payload 语义一致。
-        if (scene && static_cast<std::size_t>(slot) < indices.size()) {
+        if (scene && slot < indices.size()) {
             const auto& element = scene->objects[indices[slot]];
             if (!element.blocks.empty() && element.kind == audio::ObjectKind::kDynamic) {
                 const auto& render = element.blocks[0].render;
-                ObjectMetadata& meta = meta_[slot];
                 if (render.not_active) {
                     meta.gain = 0.0;
                 } else {
                     // Preserve the ADM position hold and its nonnegative elevation.
-                    q_[slot][0] = static_cast<std::int16_t>(render.qx);
-                    q_[slot][1] = static_cast<std::int16_t>(render.qy);
-                    q_[slot][2] = static_cast<std::int16_t>(
+                    state.q[0] = static_cast<std::int16_t>(render.qx);
+                    state.q[1] = static_cast<std::int16_t>(render.qy);
+                    state.q[2] = static_cast<std::int16_t>(
                         render.enable_elevation && render.qz > 0 ? render.qz : 0);
                     meta.gain = static_cast<double>(render.gain_q) / 4096.0;
                     if (render.size_mode == 1u || render.size_mode == 2u) {
@@ -301,36 +302,30 @@ void TrajectoryBuilder::submit_frame(const audio::ObjectAudioFrameView& frame) {
         double x = 0.0;
         double y = 0.0;
         double z = 0.0;
-        geometry::q_to_adm_xyz(q_[slot][0], q_[slot][1], q_[slot][2], &x, &y, &z);
-        const ObjectMetadata& meta = meta_[slot];
-        const bool position_changed =
-            !has_previous_[slot] || previous_[slot][0] != x || previous_[slot][1] != y ||
-            previous_[slot][2] != z;
-        const bool meta_changed = !has_previous_[slot] || !same_meta(previous_meta_[slot], meta);
-        if (position_changed || meta_changed) {
-            events_[slot].push_back(OamdEvent{event_sample, x, y, z, ramp_samples, meta});
-            previous_[slot][0] = x;
-            previous_[slot][1] = y;
-            previous_[slot][2] = z;
-            previous_meta_[slot] = meta;
-            has_previous_[slot] = true;
+        geometry::q_to_adm_xyz(state.q[0], state.q[1], state.q[2], &x, &y, &z);
+        if (!state.events.empty()) {
+            const auto& prev = state.events.back();
+            if (prev.x == x && prev.y == y && prev.z == z && same_meta(prev.meta, meta)) { continue; }
         }
+        state.events.push_back(OamdEvent{event_sample, x, y, z, ramp_samples, meta});
     }
 }
 
 Status TrajectoryBuilder::build(std::int64_t total_samples, TrajectoryMode mode,
                                 std::vector<Track>* out) const {
     out->clear();
-    out->reserve(kObjectCount);
-    for (int object = 1; object <= kObjectCount; ++object) {
+    out->reserve(slots_.size());
+    for (std::size_t i = 0; i < slots_.size(); ++i) {
+        const auto& state = slots_[i];
+        const int object = static_cast<int>(i + 1);
         Track track;
         track.name = "JOC_Object_" + std::to_string(object);
-        if (fixed_[object - 1]) {
+        if (state.fixed) {
             Keyframe block;
             block.rtime_samples = 0;
-            block.x = fixed_xyz_[object - 1][0];
-            block.y = fixed_xyz_[object - 1][1];
-            block.z = fixed_xyz_[object - 1][2];
+            block.x = state.fixed_xyz[0];
+            block.y = state.fixed_xyz[1];
+            block.z = state.fixed_xyz[2];
             block.duration_samples = total_samples;
             block.interpolation_samples = 0;
             track.blocks.push_back(block);
@@ -338,7 +333,7 @@ Status TrajectoryBuilder::build(std::int64_t total_samples, TrajectoryMode mode,
             continue;
         }
         const auto expand = mode == TrajectoryMode::Compact ? expand_compact : expand_dense64;
-        const auto status = expand(events_[object - 1], total_samples, timing::kMetadataBlockSamples,
+        const auto status = expand(state.events, total_samples, timing::kMetadataBlockSamples,
                                    object, &track.blocks);
         if (!status.ok()) {
             return status;

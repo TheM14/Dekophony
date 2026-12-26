@@ -41,6 +41,7 @@ std::vector<Status> validation_errors(const Options& options) {
 
 struct MasterExporter::State {
     Options options;
+    MasterLayout layout;
     std::variant<AdmBwfWriter, DamfWriter> writer;
     MasterPcmSpool pcm_spool;
 };
@@ -60,6 +61,7 @@ Status MasterExporter::open(const std::string& path, const Options& options) {
     const auto& bed = *resolve_bed(options);
     auto next = std::make_unique<State>();
     next->options = options;
+    next->layout.bed = bed;
     const bool damf = options.format == Format::Damf;
     if (damf) { next->writer.emplace<DamfWriter>(); }
     const auto output = damf ? damf_manifest_path(path) : path;
@@ -73,9 +75,9 @@ Status MasterExporter::open(const std::string& path, const Options& options) {
     // Reserve the scratch file before the ADM writer can truncate any existing WAV.
     auto opened = next->pcm_spool.open(output);
     if (!opened.ok()) { return opened; }
-    opened = std::visit([&](auto& writer) { return writer.open(output, bed); }, next->writer);
+    opened = std::visit([&](auto& writer) { return writer.open(output); }, next->writer);
     if (!opened.ok()) { return opened; }
-    stats_ = {bed.name, bed.tracks(), 0, 0};
+    stats_ = {bed.name, 0, 0, 0};
     state_ = std::move(next);
     return Status::success();
 }
@@ -88,6 +90,15 @@ Status MasterExporter::write_view(const audio::ObjectAudioFrameView& frame) {
     if (!state_ || frame.pts_samples != stats_.samples) {
         return Status::fail(DEKOPHONY_ERR_STATE, stage::kOutput, "master closed or non-contiguous PCM");
     }
+    auto& layout = state_->layout;
+    if (frame.object_count > kMaxObjects || frame.object_count + layout.bed.count > kMaxTracks) {
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOutput,
+                            "Atmos master supports at most 118 objects and 128 tracks including the bed");
+    }
+    if (stats_.tracks && frame.object_count != layout.object_count) {
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOutput,
+                            "object count must remain constant within a master");
+    }
     // The metadata clock is signed. Leave room for a block offset, delay,
     // ramp and rounding to the next processing boundary.
     constexpr auto limit = std::numeric_limits<std::int64_t>::max() -
@@ -98,6 +109,11 @@ Status MasterExporter::write_view(const audio::ObjectAudioFrameView& frame) {
     }
     const auto status = state_->pcm_spool.append(frame, stats_);
     if (status.ok()) {
+        // The first accepted PCM frame fixes the track order, even without a scene.
+        if (!stats_.tracks) {
+            layout.object_count = frame.object_count;
+            stats_.tracks = layout.tracks();
+        }
         std::visit([&](auto& writer) { writer.submit_metadata(frame); }, state_->writer);
     } else if (status.code() == DEKOPHONY_ERR_OUTPUT_WRITE) {
         abort();
@@ -112,7 +128,7 @@ Status MasterExporter::finalize() {
     auto current = std::move(state_);
     auto completed = stats_;
     const auto status = std::visit([&](auto& writer) {
-        return writer.finalize(current->options, current->pcm_spool, completed);
+        return writer.finalize(current->options, current->layout, current->pcm_spool, completed);
     }, current->writer);
     if (status.ok()) { stats_ = std::move(completed); }
     return status;

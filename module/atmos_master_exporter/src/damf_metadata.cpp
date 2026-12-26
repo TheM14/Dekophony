@@ -14,7 +14,7 @@
 namespace dekophony::atmos {
 namespace {
 
-// The LFE-only presentation uses sparse IDs (3, 10..24). For conventional
+// The LFE-only presentation uses sparse IDs (3, 10 onwards). For conventional
 // beds, use consecutive IDs in track order as written by the conversion tool.
 std::uint32_t first_object_id(const BedLayout& bed) {
     return bed.count == 1 ? 10u : bed.count;
@@ -62,7 +62,8 @@ std::string quoted_filename(const std::string& filename) {
 
 }  // namespace
 
-void write_damf_manifest(std::ostream& out, const std::string& filename, const BedLayout& bed) {
+void write_damf_manifest(std::ostream& out, const std::string& filename, const MasterLayout& layout) {
+    const auto& bed = layout.bed;
     out.imbue(std::locale::classic());
     out << "version: 0.5.1\npresentations:\n  - type: home\n    simplified: false\n"
         << "    metadata: " << quoted_filename(filename + ".metadata") << '\n'
@@ -75,8 +76,8 @@ void write_damf_manifest(std::ostream& out, const std::string& filename, const B
     for (std::uint32_t i = 0; i < bed.count; ++i) {
         out << "          - channel: " << bed[i].label << "\n            ID: " << bed_id(bed, i) << '\n';
     }
-    out << "    objects:\n";
-    for (std::uint32_t i = 0; i < kObjectCount; ++i) {
+    out << (layout.object_count ? "    objects:\n" : "    objects: []\n");
+    for (std::uint32_t i = 0; i < layout.object_count; ++i) {
         out << "      - ID: " << first_object_id(bed) + i << '\n';
     }
 }
@@ -89,6 +90,7 @@ bool DamfMetadata::State::operator==(const State& other) const {
 }
 
 void DamfMetadata::submit(const audio::ObjectAudioFrameView& frame) {
+    if (tracks_.empty()) { tracks_.resize(frame.object_count); }
     if (!frame.metadata) { return; }
     const auto& scene = *frame.metadata;
     const auto indices = audio::object_indices(scene);
@@ -155,10 +157,10 @@ std::uint64_t DamfMetadata::write(std::ostream& out, const BedLayout& bed, std::
         std::int64_t sample = 0;
         State origin;
     };
-    std::array<Cursor, kObjectCount> cursors{};
+    std::vector<Cursor> cursors(tracks_.size());
     std::uint64_t rows = 0;
     const Change initial{0, 0, {}};
-    while (out) {
+    while (out && !cursors.empty()) {
         const auto next = std::min_element(cursors.begin(), cursors.end(),
             [](const Cursor& a, const Cursor& b) { return a.sample < b.sample; });
         const auto slot = static_cast<std::size_t>(next - cursors.begin());

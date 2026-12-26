@@ -12,13 +12,13 @@ namespace dekophony::atmos {
 
 enum class ByteOrder { Little, Big };
 
-// The last sample can set the gain for the first. Keep the 16 source planes
+// The last sample can set the gain for the first. Keep the source planes
 // at float precision on disk until the peak of the whole programme is known.
 class MasterPcmSpool {
 public:
     Status open(const std::string& output_path);
     Status append(const audio::ObjectAudioFrameView& frame, Statistics& stats);
-    Status write_pcm24(const BedLayout& bed, ByteOrder order, Statistics& stats,
+    Status write_pcm24(const MasterLayout& layout, ByteOrder order, Statistics& stats,
                        const std::function<Status(std::string_view)>& sink);
 
 private:

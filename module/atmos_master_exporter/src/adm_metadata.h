@@ -45,9 +45,9 @@ std::string ts(double seconds);
 std::string build_axml(const std::vector<Track>& tracks, double duration_sec, std::uint32_t rate,
                        const BedLayout& bed, const audio::ProgramTrim* trim = nullptr);
 
-std::string build_chna(const BedLayout& bed);
+std::string build_chna(const MasterLayout& layout);
 
-Status build_dbmd(const BedLayout& bed, BinauralMode mode, std::string* out,
+Status build_dbmd(const MasterLayout& master, BinauralMode mode, std::string* out,
                   const audio::ProgramTrim* trim = nullptr);
 
 }  // namespace dekophony::atmos::adm

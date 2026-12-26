@@ -6,17 +6,19 @@ Dolby Atmos object-audio master exporter writing in-memory [`ObjectAudioFrame`](
 
 | Format | Default Bed | Optional Beds | Output files |
 |---|---|---|---|
-| ADM BWF | 5.1 (21 tracks) | 7.1, 7.1.2 | Single RF64 `.wav` with `axml`, `chna`, and `dbmd` |
-| DAMF | 0.1 (16 tracks) | 5.1, 7.1, 7.1.2 | `.atmos`, `.atmos.audio`, and `.atmos.metadata` in one directory (open `.atmos`) |
+| ADM BWF | 5.1 (6 bed tracks) | 7.1, 7.1.2 | Single RF64 `.wav` with `axml`, `chna`, and `dbmd` |
+| DAMF | 0.1 (1 bed track) | 5.1, 7.1, 7.1.2 | `.atmos`, `.atmos.audio`, and `.atmos.metadata` in one directory (open `.atmos`) |
 
-Input must be 48 kHz planar `float32` with 1 LFE plane plus 15 full-band object slots (`ObjectAudioFrame::object_count == 15`; scene declaration count may differ). Passing 2-, 5-, or 7-slot frames directly from [Multichannel PCM Source](../multichannel_pcm/README.en.md) returns `DEKOPHONY_ERR_INVALID_ARGUMENT`. Only LFE carries audio in the Bed; other Bed tracks write silence for downstream editing.
+Input is 48 kHz planar `float32`. Plane 0 carries LFE, followed by `ObjectAudioFrame::object_count` full-band object planes. The first accepted frame fixes the count for the master (0 to 118). Scene declarations and active object counts may vary. Frames from [Multichannel PCM Source](../multichannel_pcm/README.en.md) can be written directly.
+
+Each object slot adds one track to the Bed, up to 128 tracks in total. Only LFE carries audio in the Bed. The other Bed tracks contain silence. With 15 JOC slots, the defaults yield 21 tracks for ADM BWF and 16 for DAMF.
 
 > [!IMPORTANT]
 > **Both ADM BWF and DAMF export fixed 48 kHz, 24-bit signed integer PCM**, matching [Dolby Atmos Music Delivery Playbook p. 7](https://www.dolby.com/siteassets/dolby-creator-lab/dolby-atmos-music-accelerator/dolby-atmos-music-delivery-playbook-1.pdf#page=7).
 >
-> The exporter scans sample peaks across LFE and all 15 objects over the entire programme. **Only when the maximum absolute sample exceeds 1.0 are all tracks attenuated uniformly to a −0.1 dBFS peak**, preserving relative track balance and dynamics; peaks at or below 1.0 remain unscaled. Samples are then [quantized to 24-bit](../../core/foundation/pcm24.h) via truncation toward zero without dither.
+> The exporter scans sample peaks across LFE and all objects over the entire programme. **Only when the maximum absolute sample exceeds 1.0 are all tracks attenuated uniformly to a −0.1 dBFS peak**, preserving relative track balance and dynamics; peaks at or below 1.0 remain unscaled. Samples are then [quantized to 24-bit](../../core/foundation/pcm24.h) via truncation toward zero without dither.
 
-During export, a 16-channel `float32` spool file is written in the output directory ($\approx 184\thinspace\mathrm{MB/min}$ temporary space in addition to final master size) and cleaned up automatically on completion, cancellation, or error. Peak protection covers discrete track samples only; inter-sample true peaks and rendered mix peaks must be checked separately.
+The temporary `float32` file stores LFE and all object planes in the output directory (11.52 MB per plane per minute). It is removed on completion, cancellation, or error. Peak protection covers discrete track samples only; inter-sample true peaks and rendered mix peaks must be checked separately.
 
 ## Command-line usage
 
@@ -94,10 +96,10 @@ All symbols reside in `dekophony::atmos`. `write_view` accepts read-only object-
 
 Operate one `MasterExporter` sequentially per master with UTF-8 paths:
 
-1. `validation_errors(options)` validates without touching disk; `open(path, options)` copies options and populates `stats().bed_layout` and `stats().tracks`.
-2. `write(frame)` borrows each 48 kHz, 15-object + LFE frame synchronously (`pts_samples == stats().samples`, finite PCM, arbitrary frame lengths). Missing `metadata` retains prior state; an empty `Scene` with zero declarations is an explicit snapshot.
+1. `validation_errors(options)` validates without touching disk. `open(path, options)` copies options and populates `stats().bed_layout`. `stats().tracks` stays zero until the first successful write.
+2. `write(frame)` borrows each 48 kHz frame synchronously (`pts_samples == stats().samples`, finite PCM, arbitrary frame lengths). Missing `metadata` retains prior state. An empty `Scene` with zero declarations is an explicit snapshot.
 3. Call `finalize()` after writing at least one frame to apply global peak attenuation, quantize to 24-bit PCM, and publish output (`stats().transitions` counts ADM object blocks or DAMF object events, excluding Beds).
-4. Bad frames or non-finite samples return `DEKOPHONY_ERR_INVALID_ARGUMENT`; wrong lifecycle state or empty finalize returns `DEKOPHONY_ERR_STATE` (neither consumes the frame nor alters peak state). I/O errors, post-audio finalize failures, `abort()`, and destruction clean up incomplete files.
+4. Exceeding the object limit, changing the slot count mid-master, malformed frames and non-finite samples return `DEKOPHONY_ERR_INVALID_ARGUMENT`. Invalid lifecycle calls and empty finalization return `DEKOPHONY_ERR_STATE`. Both errors leave the frame unconsumed and the peak unchanged. I/O errors, post-audio finalize failures, `abort()`, and destruction clean up incomplete files.
 
 Helper functions `damf_manifest_path(path)` and `is_damf_member(manifest, path)` normalize DAMF paths and detect collisions with companion files.
 
@@ -105,7 +107,7 @@ Helper functions `damf_manifest_path(path)` and `is_damf_member(manifest, path)`
 
 Link `dekophony_atmos_master` and include [`dekophony_atmos_master.h`](include/dekophony_atmos_master.h). Call `dekophony_atmos_master_config_init` (`format = 0` for ADM BWF, `1` for DAMF; `bed_layout = NULL` for format default), optionally inspect issues via `dekophony_atmos_master_validate`, then open with `dekophony_atmos_master_open(path, &config, &master)`.
 
-Feed 15-object + LFE [C ABI v1 frames](../../docs/object-audio-abi.md) via `dekophony_atmos_master_write` (synchronous borrow), finish with `dekophony_atmos_master_finalize`, read `dekophony_atmos_master_get_stats` (copy `bed_layout` before further calls or destruction), and always release via `dekophony_atmos_master_destroy` (aborting unfinished exports). Copy `dekophony_atmos_master_last_error(&stage)` immediately on the same thread on error.
+Feed [C ABI v1 frames](../../docs/object-audio-abi.md) via `dekophony_atmos_master_write` (synchronous borrow), finish with `dekophony_atmos_master_finalize`, read `dekophony_atmos_master_get_stats` (copy `bed_layout` before further calls or destruction), and always release via `dekophony_atmos_master_destroy` (aborting unfinished exports). Copy `dekophony_atmos_master_last_error(&stage)` immediately on the same thread on error.
 
 ## C file tasks
 
@@ -128,7 +130,7 @@ dekophony_error export_master(const char *input, const char *output, int damf,
 }
 ```
 
-`bed_layout == NULL` selects the format default. Set `bed_layout = "7.1.2"` for 25 tracks. To match the CLI default, set `adm_binaural_mode` to `DEKOPHONY_BINAURAL_MID`. Zero means `Off`. DAMF encodes Mid as `undefined` (Dolby Atmos Conversion Tool 2.1.2 rejects literal `mid`). `dekophony_task_result.output_samples` is per track, `output_format_actual` is `DEKOPHONY_FORMAT_PCM24`, and size/SHA-256 cover the main file (`.wav` for ADM, `.atmos` manifest for DAMF).
+`bed_layout == NULL` selects the format default. With 15 JOC slots, set `bed_layout = "7.1.2"` for 25 tracks. To match the CLI default, set `adm_binaural_mode` to `DEKOPHONY_BINAURAL_MID`. Zero means `Off`. DAMF encodes Mid as `undefined` (Dolby Atmos Conversion Tool 2.1.2 rejects literal `mid`). `dekophony_task_result.output_samples` is per track, `output_format_actual` is `DEKOPHONY_FORMAT_PCM24`, and size/SHA-256 cover the main file (`.wav` for ADM, `.atmos` manifest for DAMF).
 
 ## Integration and verification
 

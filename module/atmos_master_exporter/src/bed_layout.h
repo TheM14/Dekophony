@@ -7,7 +7,10 @@
 
 namespace dekophony::atmos {
 
-inline constexpr int kObjectCount = 15;
+// Dolby Atmos Master ADM Profile, Table 2-1. Conversion Tool also enforces
+// the 118-object limit for DAMF, even with a smaller bed.
+inline constexpr std::uint32_t kMaxObjects = 118;
+inline constexpr std::uint32_t kMaxTracks = 128;
 
 // Output tracks only. An input bed can itself be reconstructed as fixed objects.
 struct Channel {
@@ -40,13 +43,19 @@ struct BedLayout {
     std::uint32_t channels[10];  // indices into kChannels in file order
 
     constexpr const Channel& operator[](std::uint32_t i) const { return kChannels[channels[i]]; }
-    constexpr std::uint32_t tracks() const { return count + kObjectCount; }
     constexpr std::uint32_t object_track(std::uint32_t slot) const { return count + slot; }
 
     // Silent bed tracks may receive audio in an editor. Only LFE stays Off.
     constexpr BinauralMode binaural_mode(std::uint32_t track, BinauralMode mode) const {
         return track == lfe ? BinauralMode::Off : mode;
     }
+};
+
+struct MasterLayout {
+    BedLayout bed;
+    std::uint32_t object_count = 0;
+
+    constexpr std::uint32_t tracks() const { return bed.count + object_count; }
 };
 
 inline constexpr BedLayout kBed01{"0.1", 1, 0, {3}};

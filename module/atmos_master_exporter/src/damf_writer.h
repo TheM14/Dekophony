@@ -14,15 +14,15 @@ class MasterPcmSpool;
 class DamfWriter {
 public:
     ~DamfWriter();
-    Status open(const std::string& path, const BedLayout& bed);
+    Status open(const std::string& path);
     void submit_metadata(const audio::ObjectAudioFrameView& frame) { metadata_.submit(frame); }
-    Status finalize(const Options& options, MasterPcmSpool& pcm_spool, Statistics& stats);
+    Status finalize(const Options& options, const MasterLayout& layout, MasterPcmSpool& pcm_spool,
+                    Statistics& stats);
 
 private:
     Status publish();
     std::filesystem::path path_;
     std::filesystem::path staging_;
-    BedLayout bed_{};
     std::ofstream audio_;
     DamfMetadata metadata_;
 };

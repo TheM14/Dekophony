@@ -150,8 +150,9 @@ void check_adm(const ex::Options& options, unsigned beds, const audio::ObjectAud
     const std::string path = "test_export.wav";
     ex::MasterExporter writer;
     CHECK(writer.open(path, options).ok());
-    CHECK(writer.stats().tracks == tracks);
+    CHECK(writer.stats().tracks == 0);
     CHECK(writer.write(frame).ok());
+    CHECK(writer.stats().tracks == tracks);
     CHECK(!writer.write(frame).ok()); // duplicate PTS
     CHECK(writer.finalize().ok());
     CHECK(writer.stats().samples == frame.frame_samples && writer.stats().transitions == 15);
@@ -191,6 +192,7 @@ void check_adm(const ex::Options& options, unsigned beds, const audio::ObjectAud
     }
     CHECK((sum & 0xffu) == 0);
     CHECK(offset == file.size());
+    CHECK(xml.find("audioProgrammeName=\"Atmos_Master\"") != std::string::npos);
     CHECK(xml.find("<DolbyAtmosMasterFile>") != std::string::npos);
     CHECK(xml.find("<depth>1.000000</depth>") != std::string::npos);
     CHECK(xml.find(beds == 6 ? "RC_Ls</" : "RC_Lss</") != std::string::npos);
@@ -220,11 +222,12 @@ void check_damf(const ex::Options& options, unsigned beds, const audio::ObjectAu
     {
         ex::MasterExporter writer;
         CHECK(writer.open("test #1", options).ok());
-        CHECK(writer.stats().tracks == tracks);
+        CHECK(writer.stats().tracks == 0);
         auto malformed = frame;
         malformed.pcm_planar.pop_back();
         CHECK(!writer.write(malformed).ok());
         CHECK(writer.write(frame).ok());
+        CHECK(writer.stats().tracks == tracks);
         CHECK(!writer.write(frame).ok());
         auto continuation = frame;
         continuation.metadata.reset();
@@ -328,10 +331,6 @@ void check_lifecycle(const audio::ObjectAudioFrame& frame) {
         bad.sample_rate = 44100;
         CHECK(!writer.write(bad).ok());
         bad = frame;
-        bad.object_count = 14;
-        bad.pcm_planar.resize(15 * bad.frame_samples);
-        CHECK(!writer.write(bad).ok());
-        bad = frame;
         bad.outer_offset = std::numeric_limits<std::int64_t>::min();
         CHECK(!writer.write(bad).ok());
         bad = frame;
@@ -345,6 +344,11 @@ void check_lifecycle(const audio::ObjectAudioFrame& frame) {
         }
         CHECK(writer.stats().samples == 0 && writer.stats().input_peak == 0.0);
         CHECK(writer.write(frame).ok());
+        bad = frame;
+        bad.pts_samples = frame.frame_samples;
+        bad.object_count = 14;
+        bad.pcm_planar.resize(15 * bad.frame_samples);
+        CHECK(!writer.write(bad).ok()); // cannot change track count mid-master
         writer.abort();
         CHECK(!writer.finalize().ok());
         CHECK(!fs::exists(path) && !fs::exists(path + ".writing") && !fs::exists(spool));

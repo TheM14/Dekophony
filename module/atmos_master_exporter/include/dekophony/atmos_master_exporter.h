@@ -28,7 +28,7 @@ struct Options {
 
 struct Statistics {
     std::string bed_layout;
-    std::uint32_t tracks = 0;
+    std::uint32_t tracks = 0;      // bed + objects, zero until the first accepted frame
     std::uint64_t samples = 0;      // per track
     std::uint64_t transitions = 0;  // finalized object blocks (ADM) or events (DAMF)
     double input_peak = 0;         // running absolute sample peak across LFE and objects
@@ -46,7 +46,8 @@ inline std::string damf_manifest_path(const std::string& path) {
 bool is_damf_member(const std::string& manifest, const std::string& path);
 
 // One open master at a time. Feed contiguous 48 kHz frames starting at PTS 0,
-// with LFE followed by 15 object planes. The caller retains ownership of each frame.
+// with LFE followed by 0..118 object planes. The first accepted frame fixes the
+// object count for this master. The caller retains ownership of each frame.
 // write() spools finite float PCM beside the output. finalize() applies one
 // gain to the entire master, targeting -0.1 dBFS only if input_peak exceeds 1.
 class MasterExporter {

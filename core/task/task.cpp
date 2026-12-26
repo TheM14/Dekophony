@@ -824,8 +824,8 @@ Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, d
                                                        : "float32");
     } else {
         bus.emit(DEKOPHONY_EV_OUTPUT_OPENED, DEKOPHONY_STAGE_OUTPUT, DEKOPHONY_LOG_INFO,
-                 "output: " + cfg.output_path + " (" + std::to_string(exporter.stats().tracks) +
-                 (cfg.operation == DEKOPHONY_OP_ADM_BWF ? "-channel RF64 ADM BWF, " : "-channel DAMF, ") +
+                 "output: " + cfg.output_path +
+                 (cfg.operation == DEKOPHONY_OP_ADM_BWF ? " (RF64 ADM BWF, " : " (DAMF, ") +
                  exporter.stats().bed_layout + " bed)");
     }
 
@@ -1180,6 +1180,8 @@ Status run(const dekophony_task_config& raw, const dekophony_event_sink* sink, d
             return finalize_with_error(code, "output", finalized.message());
         }
         const auto& levels = exporter.stats();
+        bus.emit(DEKOPHONY_EV_OUTPUT_STATS, DEKOPHONY_STAGE_OUTPUT, DEKOPHONY_LOG_INFO,
+                 std::to_string(levels.tracks) + " tracks, " + std::to_string(levels.samples) + " samples per track");
         if (out) { out->oamd_transitions = levels.transitions; }
         if (master_stats) { *master_stats = levels; }
         if (levels.attenuation_db > 0) {

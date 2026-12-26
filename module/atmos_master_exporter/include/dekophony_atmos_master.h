@@ -33,7 +33,7 @@ typedef struct dekophony_atmos_master_config {
 
 typedef struct dekophony_atmos_master_stats {
     const char* bed_layout;   /* borrowed until next write, finalize or destroy */
-    uint32_t tracks;
+    uint32_t tracks;          /* bed + objects, zero until the first accepted frame */
     uint64_t samples, transitions;
     double input_peak, attenuation_db, output_peak;
 } dekophony_atmos_master_stats;
@@ -52,6 +52,7 @@ DEKOPHONY_ATMOS_MASTER_API int32_t DEKOPHONY_CALL dekophony_atmos_master_contain
     const char* manifest, const char* path, uint32_t* member);
 DEKOPHONY_ATMOS_MASTER_API int32_t DEKOPHONY_CALL dekophony_atmos_master_open(
     const char* path, const dekophony_atmos_master_config* config, dekophony_atmos_master** out);
+/* The first accepted frame fixes the full-band plane count (0..118) for the master. */
 DEKOPHONY_ATMOS_MASTER_API int32_t DEKOPHONY_CALL dekophony_atmos_master_write(
     dekophony_atmos_master* master, const dekophony_object_frame* frame);
 DEKOPHONY_ATMOS_MASTER_API int32_t DEKOPHONY_CALL dekophony_atmos_master_finalize(dekophony_atmos_master* master);

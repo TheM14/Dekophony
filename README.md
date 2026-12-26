@@ -100,7 +100,7 @@ flowchart TB
     fixed --> frame
     frame --> speaker["Dolby Equal-Power Speaker Renderer"]
     frame --> rosella["Rosella Binaural Renderer"]
-    frame -->|"15 个对象槽 + LFE"| exporter["Dolby Atmos Master Exporter"]
+    frame -->|"0–118 个对象槽 + LFE"| exporter["Dolby Atmos Master Exporter"]
     speaker --> channels["多声道 PCM"]
     rosella --> stereo["双声道 PCM"]
     exporter --> master["ADM BWF / DAMF"]

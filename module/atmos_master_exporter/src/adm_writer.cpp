@@ -34,9 +34,8 @@ void put_u64(std::string* out, std::uint64_t value) {
 
 AdmBwfWriter::~AdmBwfWriter() { abort(); }
 
-Status AdmBwfWriter::open(const std::string& path, const BedLayout& bed) {
+Status AdmBwfWriter::open(const std::string& path) {
     abort();
-    bed_ = bed;
     finalized_ = false;
     file_ = fs_utf8::fopen(path, "wb+");
     if (file_ == nullptr) {
@@ -51,29 +50,9 @@ Status AdmBwfWriter::open(const std::string& path, const BedLayout& bed) {
         abort();
         return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "cannot write " + path);
     }
-    Status status = write_chunk("ds64", std::string(28, '\0'));
-    if (!status.ok()) {
-        abort();
-        return status;
-    }
-    std::string fmt;
-    put_u16(&fmt, 1);
-    put_u16(&fmt, static_cast<std::uint16_t>(bed_.tracks()));
-    put_u32(&fmt, kRate);
-    put_u32(&fmt, kRate * bed_.tracks() * 3u);
-    put_u16(&fmt, static_cast<std::uint16_t>(bed_.tracks() * 3u));
-    put_u16(&fmt, 24);
-    status = write_chunk("fmt ", fmt);
-    if (!status.ok()) {
-        abort();
-        return status;
-    }
-    status = write_chunk("data", std::string());
-    if (!status.ok()) {
-        abort();
-        return status;
-    }
-    return Status::success();
+    const auto status = write_chunk("ds64", std::string(28, '\0'));
+    if (!status.ok()) { abort(); }
+    return status;
 }
 
 Status AdmBwfWriter::write_chunk(const char id[4], const std::string& body) {
@@ -105,8 +84,21 @@ void AdmBwfWriter::submit_metadata(const audio::ObjectAudioFrameView& frame) {
     trajectory_.submit_frame(frame);
 }
 
-Status AdmBwfWriter::finalize(const Options& options, MasterPcmSpool& pcm_spool, Statistics& stats) {
-    auto status = pcm_spool.write_pcm24(bed_, ByteOrder::Little, stats, [&](std::string_view data) {
+Status AdmBwfWriter::finalize(const Options& options, const MasterLayout& layout,
+                              MasterPcmSpool& pcm_spool, Statistics& stats) {
+    // Channel-dependent chunks follow ds64 once the input layout is known.
+    std::string fmt;
+    put_u16(&fmt, 1);
+    put_u16(&fmt, static_cast<std::uint16_t>(layout.tracks()));
+    put_u32(&fmt, kRate);
+    put_u32(&fmt, kRate * layout.tracks() * 3u);
+    put_u16(&fmt, static_cast<std::uint16_t>(layout.tracks() * 3u));
+    put_u16(&fmt, 24);
+    auto status = write_chunk("fmt ", fmt);
+    if (!status.ok()) { return status; }
+    status = write_chunk("data", std::string());
+    if (!status.ok()) { return status; }
+    status = pcm_spool.write_pcm24(layout, ByteOrder::Little, stats, [&](std::string_view data) {
         if (std::fwrite(data.data(), 1, data.size(), file_) != data.size()) {
             return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "audio write failed for " + path_);
         }
@@ -119,12 +111,12 @@ Status AdmBwfWriter::finalize(const Options& options, MasterPcmSpool& pcm_spool,
 
     const auto& trim = options.adm_trim ? options.adm_trim : trim_;
     const auto* program = trim ? &*trim : nullptr;
-    const auto axml = adm::build_axml(tracks, static_cast<double>(stats.samples) / kRate, kRate, bed_, program);
-    const auto chna = adm::build_chna(bed_);
+    const auto axml = adm::build_axml(tracks, static_cast<double>(stats.samples) / kRate, kRate, layout.bed, program);
+    const auto chna = adm::build_chna(layout);
     std::string dbmd;
-    status = adm::build_dbmd(bed_, options.binaural_mode, &dbmd, program);
+    status = adm::build_dbmd(layout, options.binaural_mode, &dbmd, program);
     if (!status.ok()) { return status; }
-    status = finish_rf64(axml, chna, dbmd, stats.samples);
+    status = finish_rf64(axml, chna, dbmd, stats);
     if (status.ok()) {
         for (const auto& track : tracks) { stats.transitions += track.blocks.size(); }
     }
@@ -132,7 +124,7 @@ Status AdmBwfWriter::finalize(const Options& options, MasterPcmSpool& pcm_spool,
 }
 
 Status AdmBwfWriter::finish_rf64(const std::string& axml, const std::string& chna,
-                                 const std::string& dbmd, std::uint64_t samples) {
+                                 const std::string& dbmd, const Statistics& stats) {
     if (file_ == nullptr) {
         return Status::fail(DEKOPHONY_ERR_STATE, stage::kOutput, "ADM writer is not open");
     }
@@ -140,7 +132,7 @@ Status AdmBwfWriter::finish_rf64(const std::string& axml, const std::string& chn
         return Status::fail(DEKOPHONY_ERR_STATE, stage::kOutput, "ADM writer already finalized");
     }
     // RIFF chunks are word aligned even with an odd number of tracks.
-    const std::uint64_t data_len = samples * bed_.tracks() * 3u;
+    const std::uint64_t data_len = stats.samples * stats.tracks * 3u;
     if ((data_len & 1u) && std::fputc(0, file_) == EOF) {
         return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "data padding failed");
     }
@@ -180,7 +172,7 @@ Status AdmBwfWriter::finish_rf64(const std::string& axml, const std::string& chn
     std::string ds64;
     put_u64(&ds64, static_cast<std::uint64_t>(total) - 8u);
     put_u64(&ds64, data_len);
-    put_u64(&ds64, samples);
+    put_u64(&ds64, stats.samples);
     put_u32(&ds64, 0);
     if (std::fseek(file_, kDs64BodyOffset, SEEK_SET) != 0) {
         return Status::fail(DEKOPHONY_ERR_OUTPUT_WRITE, stage::kOutput, "seek failed for " + path_);

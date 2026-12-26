@@ -6,17 +6,19 @@
 
 | 格式 | 默认 Bed | 其他可选 Bed | 交付文件 |
 |---|---|---|---|
-| ADM BWF | 5.1，21 轨 | 7.1、7.1.2 | 单个 RF64 `.wav`，含 AXML、CHNA 和 DBMD |
-| DAMF | 0.1，16 轨 | 5.1、7.1、7.1.2 | `.atmos`、`.atmos.audio`、`.atmos.metadata`，放在同一目录，打开 `.atmos` |
+| ADM BWF | 5.1（6 条 Bed 轨） | 7.1、7.1.2 | 单个 RF64 `.wav`，含 AXML、CHNA 和 DBMD |
+| DAMF | 0.1（1 条 Bed 轨） | 5.1、7.1、7.1.2 | `.atmos`、`.atmos.audio`、`.atmos.metadata`，放在同一目录，打开 `.atmos` |
 
-输入为 48 kHz、平面 float32，一路 LFE 加 15 个全频段对象槽。这里要求 `ObjectAudioFrame::object_count == 15`，场景声明数量可不同。直接提交只有 2、5 或 7 个槽的[多声道 PCM 音源](../multichannel_pcm/README.md)会返回参数错误。每个对象保留独立轨道。Bed 只有 LFE 有信号，其余声道写静音，方便后续编辑。
+输入为 48 kHz 平面 `float32`，平面 0 为 LFE，随后是 `ObjectAudioFrame::object_count` 个全频段对象槽。首个成功写入的帧确定整份母版的槽数，允许 0 至 118 个。场景声明数和活动对象数可随帧变化。[多声道 PCM 音源](../multichannel_pcm/README.md)的对象帧也可直接写入。
+
+总轨数为 Bed 轨数加对象槽数，上限为 128。每个对象槽独占一轨，Bed 中仅 LFE 有信号，其余声道写静音。以现有 JOC 的 15 个槽为例，默认 ADM BWF 为 21 轨，默认 DAMF 为 16 轨。
 
 > [!IMPORTANT]
 > **本导出器将 ADM BWF 和 DAMF 固定写为 48 kHz、24 位有符号整数 PCM。** 这一位深和采样率符合 [Dolby Atmos 音乐交付指南第 7 页](https://www.dolby.com/siteassets/dolby-creator-lab/dolby-atmos-music-accelerator/dolby-atmos-music-delivery-playbook-1.pdf#page=7)对 ADM BWF 的要求。
 >
-> 导出器先扫描整段 LFE 和 15 个对象的采样峰值。**仅当最大绝对值超过 1 时，才对全部轨道统一衰减至峰值 −0.1 dBFS**，保持各轨的相对电平和节目动态。峰值等于或低于 1 时保持原电平。随后[量化为 24 位](../../core/foundation/pcm24.h)，向零截断，不加抖动。
+> 导出器先扫描整段 LFE 和全部对象的采样峰值。**仅当最大绝对值超过 1 时，才对全部轨道统一衰减至峰值 −0.1 dBFS**，保持各轨的相对电平和节目动态。峰值等于或低于 1 时保持原电平。随后[量化为 24 位](../../core/foundation/pcm24.h)，向零截断，不加抖动。
 
-导出器在输出目录临时保存 16 路 `float32` PCM，每分钟约需 184 MB，另需预留母版本身的空间。完成、取消或写入失败时自动清理。此保护仅针对各轨的采样峰值，后续渲染混音的峰值和采样间真峰值仍需单独检查。
+导出器在输出目录临时保存 LFE 和全部对象的 `float32` PCM，每路每分钟约需 11.52 MB，另需预留母版本身的空间。完成、取消或写入失败时自动清理。此保护仅针对各轨的采样峰值，后续渲染混音的峰值和采样间真峰值仍需单独检查。
 
 ## 命令行用法
 
@@ -99,10 +101,10 @@ dekophony::Status save_master(const std::string& path, dekophony::atmos::Format 
 
 每个 `MasterExporter` 同时写一份母版。一次调用结束后再从其他线程接手，避免并发调用同一实例。所有路径按 UTF-8 传递。
 
-1. `validation_errors(options)` 不访问文件。返回的每个 `Status` 用 `stage()` 指明无效字段，空列表表示选项可用。`open(path, options)` 也会校验并返回首个错误，成功后保存配置副本。`stats().bed_layout` 和 `stats().tracks` 给出实际布局和轨数。
-2. `write(const audio::ObjectAudioFrame&)` 每次同步借用[一帧](../../include/dekophony/object_audio.h)。要求 48 kHz、15 个对象和一路 LFE，帧满足 `valid()`，PCM 值均为有限数。时间戳从 0 开始，等于已接收的每轨采样数 `stats().samples`。帧长由 `frame_samples` 指定，支持不同长度的连续帧。省略 `metadata` 时沿用上一状态。具有零项声明的 `Scene` 仍是显式快照，不能当作无更新。函数返回后可立即复用输入内存。
+1. `validation_errors(options)` 不访问文件。返回的每个 `Status` 用 `stage()` 指明无效字段，空列表表示选项可用。`open(path, options)` 也会校验并返回首个错误，成功后保存配置副本。`stats().bed_layout` 给出实际布局，`stats().tracks` 在首帧写入成功前为 0。
+2. `write(const audio::ObjectAudioFrame&)` 每次同步借用[一帧](../../include/dekophony/object_audio.h)。帧须满足 `valid()`，PCM 值均为有限数。时间戳从 0 开始，等于已接收的每轨采样数 `stats().samples`。帧长由 `frame_samples` 指定，支持不同长度的连续帧。省略 `metadata` 时沿用上一状态。具有零项声明的 `Scene` 仍是显式快照，不能当作无更新。函数返回后可立即复用输入内存。
 3. 至少写一帧后调用 `finalize()`。此时全局峰值已知，导出器统一调整电平、量化并完成文件。成功后 `stats().transitions` 表示 ADM 对象块总数或 DAMF 对象事件总数，均不含 Bed。完成或取消后可用 `open` 开始下一份母版。
-4. 帧结构错误或 PCM 中含 NaN、无穷大时返回 `DEKOPHONY_ERR_INVALID_ARGUMENT`。未打开、重复打开、时间戳不连续或空母版收尾返回 `DEKOPHONY_ERR_STATE`。这两类错误不消耗帧，也不更新峰值。写入 I/O 失败、已接收音频后的收尾失败或显式 `abort()` 都会关闭本次写入。析构也会清理未完成的输出。检查 `Status::code()`、`stage()` 和 `message()` 获取原因。
+4. 对象槽数超限、写入中途改变槽数、帧结构错误或 PCM 中含 NaN、无穷大时返回 `DEKOPHONY_ERR_INVALID_ARGUMENT`。未打开、重复打开、时间戳不连续或空母版收尾返回 `DEKOPHONY_ERR_STATE`。这两类错误不消耗帧，也不更新峰值。写入 I/O 失败、已接收音频后的收尾失败或显式 `abort()` 都会关闭本次写入。析构也会清理未完成的输出。检查 `Status::code()`、`stage()` 和 `message()` 获取原因。
 
 DAMF 的发布与回滚规则见[格式说明第 4 节](docs/object-export.md)。`damf_manifest_path(path)` 补全清单后缀，`is_damf_member(manifest, path)` 用于检查其他输出是否占用清单或配套文件的路径。
 
@@ -112,7 +114,7 @@ DAMF 的发布与回滚规则见[格式说明第 4 节](docs/object-export.md)�
 
 包含 [dekophony_atmos_master.h](include/dekophony_atmos_master.h)，调用 `dekophony_atmos_master_config_init` 设置缺省值。`format` 取 0 导出 ADM BWF，取 1 导出 DAMF。`bed_layout` 留空指针时按格式选默认值。验证函数 `dekophony_atmos_master_validate` 从索引 0 开始逐项返回问题，`issue_count` 给出问题总数。打开时同样检查参数。
 
-用 `dekophony_atmos_master_open(path, &config, &master)` 创建会话。逐帧调用 `dekophony_atmos_master_write(master, &frame)`，仅在调用期间借用[对象帧](../../docs/object-audio-abi.md)，仍要求 15 个对象槽和 LFE。最后调用 `dekophony_atmos_master_finalize`，通过 `dekophony_atmos_master_get_stats` 取得布局、轨数、峰值、衰减和事件统计。布局名由会话持有，继续写入、完成或销毁前应复制。无论成功或失败均用 `dekophony_atmos_master_destroy` 释放，未完成时取消输出。失败后可在同一线程下一次状态调用前复制 `dekophony_atmos_master_last_error(&stage)`。
+用 `dekophony_atmos_master_open(path, &config, &master)` 创建会话。逐帧调用 `dekophony_atmos_master_write(master, &frame)`，仅在调用期间借用[对象帧](../../docs/object-audio-abi.md)，槽数及时间戳约定与 C++ 相同。最后调用 `dekophony_atmos_master_finalize`，通过 `dekophony_atmos_master_get_stats` 取得布局、轨数、峰值、衰减和事件统计。布局名由会话持有，继续写入、完成或销毁前应复制。无论成功或失败均用 `dekophony_atmos_master_destroy` 释放，未完成时取消输出。失败后可在同一线程下一次状态调用前复制 `dekophony_atmos_master_last_error(&stage)`。
 
 ## C 文件任务
 
@@ -135,7 +137,7 @@ dekophony_error export_master(const char *input, const char *output, int damf,
 }
 ```
 
-`bed_layout == NULL` 按格式选择默认值。非空指针必须指向表中可用的布局名。可先用 `dekophony_task_validate` 取得具体的字段错误。需要 25 轨输出时，显式设置 `bed_layout = "7.1.2"`。
+`bed_layout == NULL` 按格式选择默认值。非空指针必须指向表中可用的布局名。可先用 `dekophony_task_validate` 取得具体的字段错误。对 15 个对象的 JOC 输入，需要 25 轨输出时，显式设置 `bed_layout = "7.1.2"`。
 
 `adm_binaural_mode` 为两种母版指定双耳播放提示。CLI 的 `--binaural-mode` 默认为 Mid，也可选择 Off、Near 或 Far。所有对象和非 LFE 的 Bed 轨共用该设置，LFE 固定为 Off。静音轨也预先写入提示，方便在工作站中补录或替换音频。DAMF 的 Mid 写为 `undefined`，取决于接收端默认值。该设置不会改变 PCM。
 

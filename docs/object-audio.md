@@ -27,7 +27,7 @@
 
 调用 `audio::object_indices(scene)` 可获取非 LFE 声明下标列表。该函数跳过标签为 LFE 或 LFE2 的 Bed 项；在无对应标签时，若 `dynamic_object_only` 与 `lfe_present` 同时为真，首项 `kBed` 声明亦按 LFE 处理。纯动态对象列表无需构造虚拟 LFE 声明。例如，声明依次为 L、R、C、LFE 及两路动态对象（下标 4、5）时，返回的下标列表为 `[0, 1, 2, 4, 5]`，其中首个动态对象位于 `objects[4]` 并对应 `plane(4)`。LFE 与 LFE2 共享平面 0，不另建独立低频平面。
 
-只在表和 PCM 都有对应项的范围内配对。多出的声明依然保存在元数据里，不凭空生成额外声音。多出的 JOC 槽不移动，未被矩阵激活的槽可能还有合成滤波器的短暂尾声。公共数据结构可以存储任意数量的对象槽。杜比等功率扬声器渲染器和 [Rosella Binaural Renderer](../module/rosella_binaural_renderer/README.md#输入帧与元数据) 按实际平面数取样，Rosella 要求同一节目中的平面数保持不变。现有 JOC 重建内核、母版导出和 `PCM_OBJECTS16` 兼容入口仍按 15 个对象槽工作。
+只在表和 PCM 都有对应项的范围内配对。多出的声明依然保存在元数据里，不凭空生成额外声音。多出的 JOC 槽不移动，未被矩阵激活的槽可能还有合成滤波器的短暂尾声。公共数据结构可以存储任意数量的对象槽。杜比等功率扬声器渲染器和 [Rosella Binaural Renderer](../module/rosella_binaural_renderer/README.md#输入帧与元数据) 按实际平面数取样，Rosella 要求同一节目中的平面数保持不变。[母版导出器](../module/atmos_master_exporter/README.md)按首个有效帧确定对象槽数，每份母版支持 0 至 118 个槽。JOC 重建内核和 `PCM_OBJECTS16` 兼容入口仍按 15 个对象槽工作。
 
 ## 时间块
 

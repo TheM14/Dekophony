@@ -12,7 +12,7 @@
 | 双耳渲染输出 | [Rosella Binaural Renderer](rosella_binaural_renderer/README.md)（[EN](rosella_binaural_renderer/README.en.md)） | [`dekophony::binaural::Renderer`](../include/dekophony/binaural_renderer.h) 接收对象帧，输出左右声道 PCM。允许内部缓冲，节目结束时调用 `finish` 排空。 | [球谐函数与房间卷积](rosella_binaural_renderer/docs/rosella-binaural-math.md)（[EN](rosella_binaural_renderer/docs/rosella-binaural-math.en.md)） |
 | 空间音频导出 | [Dolby Atmos Master Exporter](atmos_master_exporter/README.md)（[EN](atmos_master_exporter/README.en.md)） | [`MasterExporter`](atmos_master_exporter/include/dekophony/atmos_master_exporter.h) 直接读取对象帧，将对象波形和空间元数据写入 ADM BWF 或 DAMF。 | [ADM 与 DAMF 轨道映射](atmos_master_exporter/docs/object-export.md) |
 
-普通多声道音源生成的对象帧可直接送入两种渲染器。当前母版导出器要求 15 个对象槽和 1 路 LFE。
+普通多声道音源生成的对象帧可直接送入两种渲染器和母版导出器。导出器按首帧确定全频段对象槽数，每份母版最多 118 个对象、128 轨（含 Bed）。
 
 JOC Rebuilder 从同一码流的同步帧中经 [EMDF](emdf/README.md)（[EN](emdf/README.en.md)）提取矩阵参数（ID 14）和 [OAMD](oamd/README.md)（[EN](oamd/README.en.md)）场景（ID 11），按采样时间与基础 PCM 配对。解码器和两个解析器均可独立构建。自定义音源可以直接构造对象帧。
 
