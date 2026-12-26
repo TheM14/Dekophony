@@ -182,7 +182,7 @@ typedef struct dekophony_frame_params {
 DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_parse_id14(const uint8_t* payload, size_t payload_size,
                                           dekophony_frame_params* out_params);
 
-/* Locate the contiguous JOC EMDF container inside one E-AC-3 syncframe and
+/* Locate the JOC EMDF container inside one E-AC-3 syncframe and
  * parse its ID14 payload.  out_emdf may be NULL.  A damaged ID14 payload is
  * reported through out_params->status like dekophony_parse_id14(); an incomplete
  * container stays a transport error. */
@@ -190,8 +190,8 @@ DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_parse_eac3_frame(const ui
                                                 dekophony_frame_params* out_params,
                                                 dekophony_emdf_info* out_emdf);
 
-/* Copy one payload's bytes out of a syncframe (MSB-first bit extraction, which
- * equals a memcpy for byte-aligned containers).  out_size receives the payload
+/* Copy one payload's bytes from the original syncframe, including payloads
+ * spanning multiple audio block skip fields. out_size receives the payload
  * byte count; pass out == NULL to query only the size. */
 DEKOPHONY_API dekophony_error DEKOPHONY_CALL dekophony_extract_payload(const uint8_t* frame, size_t frame_size,
                                                const dekophony_emdf_payload_info* payload,

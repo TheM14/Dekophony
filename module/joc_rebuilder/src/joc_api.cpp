@@ -239,7 +239,7 @@ int32_t DEKOPHONY_CALL dekophony_joc_extract_payload(const std::uint8_t* frame, 
         entry.bit_offset = payload->bit_offset;
         entry.size = payload->size;
         std::vector<std::uint8_t> bytes;
-        const dekophony::Status status = dekophony::emdf::extract_payload_bytes(frame, frame_size, entry, &bytes);
+        const dekophony::Status status = dekophony::joc::extract_eac3_payload(frame, frame_size, entry, &bytes);
         if (!status.ok()) {
             return status;
         }

@@ -310,6 +310,13 @@ void transport() {
     CHECK(frames.size() == 3 && frames[0].interleaved != frames[1].interleaved);
     CHECK(frames[0].streams[0].blocks[0].skip.length == 0);
     CHECK(frames[2].streams[0].blocks[0].skip.length == 511 * 8);
+    const auto skips = read_skip_fields(quiet);
+    CHECK(skips.size() == 1 && skips[0].bytes == 511 &&
+          skips[0].start_bit == std::size_t(frames[2].streams[0].blocks[0].skip.bit));
+    CHECK(read_skip_fields(good).empty());
+    auto invalid = quiet;
+    invalid.back() ^= 1;
+    CHECK(read_skip_fields(invalid).empty());
     CHECK(frames[2].streams[0].aux.length == 8 && frames[2].streams[0].addbsi.length == 16);
     CHECK(std::abs(frames[0].streams[0].blocks[0].gain[0] - std::pow(10., -.2)) < 1e-14);
     CHECK(std::any_of(frames[2].interleaved.begin(), frames[2].interleaved.begin() + 256,

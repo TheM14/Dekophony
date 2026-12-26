@@ -23,13 +23,17 @@ function(dekophony_use_shared_object target name source)
     target_sources(${target} PRIVATE $<TARGET_OBJECTS:${name}>)
 endfunction()
 
-# JOC also uses the reader in standalone builds without the decoder or demuxers.
+# JOC also reads audio block boundaries without linking the PCM backend.
 function(dekophony_add_eac3_reader)
     if(NOT TARGET dekophony_eac3_reader)
         set(decoder "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../module/eac3_decoder")
         add_library(dekophony_eac3_reader OBJECT "${decoder}/src/eac3_reader.cpp")
         dekophony_component(dekophony_eac3_reader)
         target_include_directories(dekophony_eac3_reader PUBLIC "${decoder}/include")
+        add_library(dekophony_eac3_syntax OBJECT
+            "${decoder}/src/eac3_parser.cpp" "${decoder}/src/eac3_quantization.cpp")
+        dekophony_component(dekophony_eac3_syntax)
+        target_link_libraries(dekophony_eac3_syntax PRIVATE dekophony_eac3_reader)
     endif()
 endfunction()
 

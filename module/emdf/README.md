@@ -37,6 +37,8 @@ bool extract(const std::uint8_t* data, std::size_t size, std::size_t start_bit,
 3. `container.find(id)` 返回目录中对应条目的指针，没有该 ID 时返回空指针。指针仅在该目录存活且未被改写期间有效。
 4. `extract_payload_bytes(data, size, *entry, &bytes)` 将载荷按最高位在前的顺序重新对齐成字节。请传回与第 2 步相同的缓冲区。调用成功后，`bytes` 可独立保存。需要整个容器时可将已验证的目录交给 `extract_container_bytes`。
 
+若传输层提供了分段边界，第 2 步可改用 `parse_fragments(data, size, fragments, &container)`。从同步字起，按物理顺序传入互不重叠的 `{start_bit, bits}` 区间，拼接后的总长度须为整字节。目录仍记录原缓冲区中的物理起始位。跨段时请保留目录项的 `fragments`，上述提取函数会自动跳过段间数据。
+
 ## 偏移和长度
 
 | 字段 | 单位及含义 |

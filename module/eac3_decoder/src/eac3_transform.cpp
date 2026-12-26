@@ -109,11 +109,6 @@ Window synthesis(const Spectrum& x, bool switched) {
     return result;
 }
 
-double Random::uniform() {
-    state = 6364136223846793005ULL * state + 1442695040888963407ULL;
-    return (2 * double(state >> 40) + 1 - 16777216.) / std::sqrt(281474976710655.);
-}
-
 Noise::Noise(std::uint64_t id) : spx{3 * id + 2}, phase{3 * id + 3} {
     for (auto& x : fixed) { x = phase.uniform(); }
 }

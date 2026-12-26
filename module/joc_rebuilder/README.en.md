@@ -69,6 +69,8 @@ Omitting `--native-threads` on the CLI runs single-threaded; explicit positive v
 
 ## Container selection, frame status, and recovery
 
+[ETSI TS 102 366, Annex H.1](https://www.etsi.org/deliver/etsi_ts/102300_102399/102366/01.04.01_60/ts_102366v010401p.pdf#page=203) lists `auxdata` and audio block `skipfld` fields as possible EMDF carriers. When the sync word starts a skip field and the container exceeds that field, the [audio block parser](../eac3_decoder/include/dekophony/eac3_reader.h) verifies the boundaries. The Rebuilder joins subsequent skip fields in block order within the same syncframe. For example, a 526-byte container may occupy fields of 511 and 15 bytes. Reading straight through the gap can misinterpret audio bits as matrix parameters even when syntax checks pass. Reconstruction, metadata inspection and C payload extraction therefore use the same fragment handling.
+
 [EMDF scanning](src/bitstream/joc_container.cpp) retains top-level containers in each syncframe carrying both ID11 and ID14, ordered by starting bit. A sole candidate passes directly to parsing; multiple candidates score as follows:
 
 1. ID14 parse failure or frame status 2, 4, or 7 scores 0.

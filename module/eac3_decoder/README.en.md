@@ -49,6 +49,8 @@ The [syncframe reader](include/dekophony/eac3_reader.h) ([implementation](src/ea
 
 `dekophony::eac3::FrameReader` operates independently of any PCM backend: append bytes with `push` and drain syncframes via `next` (`Ok` yields a frame, `End` means more bytes are needed, `Fail` reports diagnostics via `error()` and `error_message()`). Call `finish()` at EOF and drain remaining frames; trailing partial frames fail. `Frame::data` borrows internal reader storage and must be consumed before the next `push` or reader destruction.
 
+`dekophony::eac3::read_skip_fields` takes one complete syncframe. It returns the starting bit relative to the syncword and the byte count of each nonempty `skipfld` in audio block order. It uses the block syntax parser without synthesizing PCM. The list is empty if no fields are present or if CRC or syntax validation fails.
+
 ## Decode session and call order
 
 Each `dekophony::decoder::Decoder` instance is exclusively owned by its caller and processes one stream sequentially (safe to pass across threads between synchronized stages, never concurrently).

@@ -133,7 +133,10 @@ struct Plane {
 
 struct Random {
     std::uint64_t state = 1;
-    double uniform();
+    double uniform() {
+        state = 6364136223846793005ULL * state + 1442695040888963407ULL;
+        return (2 * double(state >> 40) + 1 - 16777216.) / std::sqrt(281474976710655.);
+    }
 };
 struct Noise {
     Random spx, phase;
@@ -178,10 +181,11 @@ inline unsigned seed(unsigned program, Key key) {
 using Dithers = std::map<Key, Random>;
 using Histories = std::map<Key, History>;
 
-Stream parse(const Frame& frame, int count, const RawOptions& options, Dithers& dithers);
 double attenuation(int code, int index);
 const Window& window();
 Window synthesis(const Spectrum& spectrum, bool switched);
+Stream parse(const Frame& frame, int count, const RawOptions& options, Dithers& dithers,
+             decltype(&synthesis) synthesize);
 void rotate(Spectrum& x, const Rotation& r, const Window& before, const Window* after, Noise& noise);
 void extend(Spectrum& x, const Expansion& spx, Random& noise);
 void render(Slice& slice, const Slice* next, const RawOptions& options, Histories& histories,

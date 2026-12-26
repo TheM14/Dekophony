@@ -116,7 +116,7 @@ struct RawDecoder::Impl {
         }
         if (parent == int(options.program) && (!options.core_only || f.strmtyp != 1)) {
             f.offset = offset + consumed;
-            assembling.streams.push_back(parse(f, count, options, dithers));
+            assembling.streams.push_back(parse(f, count, options, dithers, synthesis));
         }
         consumed += f.size;
         return true;

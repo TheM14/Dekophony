@@ -51,6 +51,8 @@ Decoder 与 JOC Rebuilder 从同一条基本流中分别取得基础 PCM 和对�
 
 当前公开接口是 C++20 源码接口，供同一工具链下编译链接。头文件不需要媒体库头文件。文件与流式调用分别使用 `dekophony_task_execute` 与 `dekophony_stream_push`。
 
+`dekophony::eac3::read_skip_fields` 接收一个完整同步帧，按音频块顺序返回非空 `skipfld` 的起始位（相对同步字）及字节数。它复用音频块语法解析器，无需合成 PCM。无字段或帧校验、语法解析失败时返回空列表。
+
 ## 解码会话与调用顺序
 
 `dekophony::decoder::Decoder` 的对象由调用方独占。一个实例顺序处理一条输入。允许在不同线程上先后调用，例如主线程打开、生产线程读取、线程结束后主线程关闭。不要并发操作同一实例。

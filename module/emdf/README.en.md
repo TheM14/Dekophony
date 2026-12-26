@@ -37,6 +37,8 @@ bool extract(const std::uint8_t* data, std::size_t size, std::size_t start_bit,
 3. Look up entries with `container.find(id)` (returns `nullptr` if absent; valid while `container` remains alive and unmodified).
 4. Call `extract_payload_bytes(data, size, *entry, &bytes)` with the **same** source buffer from step 2 to realign payload bits MSB-first into standalone bytes. Use `extract_container_bytes` to copy an entire validated container.
 
+When the transport supplies fragment boundaries, use `parse_fragments(data, size, fragments, &container)` in step 2. Pass nonoverlapping `{start_bit, bits}` ranges in source order, beginning at the sync word. Their combined length must be a whole number of bytes. Directory offsets still refer to the original buffer. Keep the `fragments` list on each entry so the extraction functions can skip the gaps.
+
 ## Offsets and lengths
 
 | Field | Unit and meaning |

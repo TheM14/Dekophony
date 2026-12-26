@@ -85,6 +85,7 @@ class Parser {
     const bool ac3, atsc;
     Stream& out;
     SyncInfo& info;
+    decltype(&synthesis) synthesize;
     Bits bits;
     int block = -1;
 
@@ -123,9 +124,11 @@ class Parser {
     Tool& current() { return enhanced ? ecpl : cpl; }
 
 public:
-    Parser(const Frame& frame, int count, const RawOptions& options, Stream& stream)
+    Parser(const Frame& frame, int count, const RawOptions& options, Stream& stream,
+           decltype(&synthesis) transform)
         : f(frame), blocks(count), mode(f.acmod), channels(int(layouts[mode].size())), programs(mode ? 1 : 2),
           ac3(!f.codec), atsc(options.standard == Standard::Atsc2018), out(stream), info(out.info),
+          synthesize(transform),
           bits{{f.data, f.size}, 45, int(f.size) * 8} {}
     void decode(Dithers& dithers, unsigned program);
 };
@@ -311,8 +314,10 @@ void Parser::extension_data() {
             spx.initialized[i] = true;
         }
         bits.require(int(spx_gain[i].size()) == spx.size(), "SPX coordinate reuse");
-        plane(i).expansion = std::make_unique<Expansion>(
-            Expansion{source, blend[i], attenuation_code[i], spx.bands.ranges, spx_gain[i]});
+        if (synthesize) {
+            plane(i).expansion = std::make_unique<Expansion>(
+                Expansion{source, blend[i], attenuation_code[i], spx.bands.ranges, spx_gain[i]});
+        }
     }
 }
 
@@ -554,7 +559,7 @@ void Parser::mantissas() {
         info.blocks[block].mantissas[i] = {start, bits.pos - start};
     };
     auto fill = [&](int i, const Channel& c, Spectrum& x) {
-        if (!dither[i]) { return; }
+        if (!synthesize || !dither[i]) { return; }
         for (int k = c.first; k < c.end; ++k) {
             if (!c.bap[k]) { x[k] = std::ldexp(noise[i].uniform() / std::sqrt(2.), -c.exponent[k]); }
         }
@@ -570,11 +575,12 @@ void Parser::mantissas() {
             unpack(coupling, shared);
             received = true;
         }
+        if (!synthesize) { continue; }
         Spectrum u = shared;
         fill(i, coded[coupling], u);
         if (enhanced && atsc) {
             channel.rotation = std::make_unique<Rotation>(
-                Rotation{synthesis(u, false), interpolate, transient[i], current().bands.ranges, coords[i]});
+                Rotation{synthesize(u, false), interpolate, transient[i], current().bands.ranges, coords[i]});
             continue;
         }
         for (int j = 0; j < current().size(); ++j) {
@@ -585,6 +591,7 @@ void Parser::mantissas() {
         }
     }
     if (f.lfeon) { unpack(lfe, plane(channels).x); }
+    if (!synthesize) { return; }
     // ATSC rotation is deferred until lookahead is available. Its bins
     // start at the upper bound of this independent rematrix interval.
     constexpr int bounds[] = {13, 25, 37, 61, 253};
@@ -694,10 +701,37 @@ void Parser::decode(Dithers& dithers, unsigned program) {
 
 }  // namespace
 
-Stream parse(const Frame& frame, int count, const RawOptions& options, Dithers& dithers) {
+Stream parse(const Frame& frame, int count, const RawOptions& options, Dithers& dithers,
+             decltype(&synthesis) synthesize) {
     Stream result;
-    Parser(frame, count, options, result).decode(dithers, options.program);
+    Parser(frame, count, options, result, synthesize).decode(dithers, options.program);
     return result;
 }
 
 }  // namespace dekophony::eac3::detail
+
+namespace dekophony::eac3 {
+
+std::vector<SkipField> read_skip_fields(std::span<const std::uint8_t> bytes) {
+    Frame f;
+    if (!parse_syncframe_header(bytes.data(), bytes.size(), 0, &f) ||
+        f.size != bytes.size() || f.strmtyp == 3) { return {}; }
+    RawOptions options;
+    const auto timing = detail::timing(f, options.standard);
+    if (!timing.rate) { return {}; }
+    // Reuse the actual audio syntax, including variable-length mantissas.
+    // A fresh state and a null synthesis function isolate the metadata scan.
+    detail::Dithers dithers;
+    const auto stream = detail::parse(f, timing.count, options, dithers, nullptr);
+    if (!stream.info.error.empty()) { return {}; }
+    std::vector<SkipField> fields;
+    for (const auto& block : stream.info.blocks) {
+        const auto& s = block.skip;
+        if (s.length) {
+            fields.push_back({static_cast<std::size_t>(s.bit), static_cast<std::size_t>(s.length / 8)});
+        }
+    }
+    return fields;
+}
+
+}  // namespace dekophony::eac3

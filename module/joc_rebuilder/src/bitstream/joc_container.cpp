@@ -1,13 +1,52 @@
 #include "joc_parser.h"
+#include "foundation/bit_reader.h"
 
 #include <algorithm>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace dekophony::joc {
 namespace {
 
 using emdf::Container;
+
+// Only pay for an audio-block walk when the marker could start a skipfld
+// shorter than its EMDF container. These ten bits are a hint, never a source
+// of field boundaries. A contiguous parse may succeed on unrelated mantissas.
+bool may_span_fields(const std::uint8_t* data, std::size_t size, std::size_t start) {
+    if (start < 10 || start + 32 > size * 8) { return false; }
+    bits::BitReader reader;
+    reader.reset(data, size, start - 10);
+    if (!reader.read(1)) { return false; } // skiple
+    const auto field_bytes = reader.read(9);
+    reader.skip(16); // EMDF syncword
+    const auto declared = 4u + reader.read(16);
+    return field_bytes >= 2 && (field_bytes < 4 || (declared > field_bytes && declared <= size));
+}
+
+Status parse_candidate(const std::uint8_t* data, std::size_t size, std::size_t start,
+                       std::span<const eac3::SkipField> fields, Container* out) {
+    for (std::size_t i = 0; i < fields.size(); ++i) {
+        if (fields[i].start_bit != start) { continue; }
+        // Only the actual skip bytes of this syncframe are consecutive.
+        // The EMDF length limits the container even if more fields follow.
+        std::vector<emdf::Fragment> parts;
+        for (const auto& field : fields.subspan(i)) {
+            parts.push_back({field.start_bit, field.bytes * 8});
+        }
+        return emdf::parse_fragments(data, size, parts, out);
+    }
+    return emdf::parse_at(data, size, start, out);
+}
+
+bool contains_marker(const Container& parent, std::size_t start) {
+    if (start <= parent.start_bit) { return false; }
+    if (parent.fragments.empty()) { return start < parent.start_bit + parent.raw_size * 8; }
+    return std::any_of(parent.fragments.begin(), parent.fragments.end(), [start](const auto& part) {
+        return start >= part.start_bit && start < part.start_bit + part.bits;
+    });
+}
 
 // A complete ID14 scores one point. Matching ID11 and ID14 group IDs
 // add one more point only when ID14 passed the frame status checks.
@@ -52,13 +91,17 @@ Status find_joc_emdf(const std::uint8_t* data, std::size_t size, Container* out,
     if (ignored_extra) { *ignored_extra = false; }
     std::vector<std::size_t> offsets;
     emdf::marker_offsets(data, size, &offsets);
+    std::vector<eac3::SkipField> fields;
+    if (std::any_of(offsets.begin(), offsets.end(), [&](auto bit) { return may_span_fields(data, size, bit); })) {
+        fields = eac3::read_skip_fields({data, size});
+    }
 
     std::vector<Container> matches;
     std::size_t parse_errors = 0;
     std::string first_parse_error;
     for (const std::size_t start_bit : offsets) {
         Container candidate;
-        const Status status = emdf::parse_at(data, size, start_bit, &candidate);
+        const Status status = parse_candidate(data, size, start_bit, fields, &candidate);
         if (!status.ok()) {
             ++parse_errors;
             if (first_parse_error.empty()) {
@@ -67,7 +110,7 @@ Status find_joc_emdf(const std::uint8_t* data, std::size_t size, Container* out,
             continue;
         }
         if (candidate.find(kIdOamd) != nullptr && candidate.find(kIdJoc) != nullptr) {
-            matches.push_back(candidate);
+            matches.push_back(std::move(candidate));
         }
     }
 
@@ -77,7 +120,7 @@ Status find_joc_emdf(const std::uint8_t* data, std::size_t size, Container* out,
             return Status::success();
         }
         std::string message =
-            "no contiguous EMDF container carrying ID11+ID14 in this syncframe (markers=" +
+            "no complete EMDF container carrying ID11+ID14 in this syncframe (markers=" +
             std::to_string(offsets.size()) + ", parse_failures=" + std::to_string(parse_errors) +
             ")";
         if (!first_parse_error.empty()) {
@@ -91,17 +134,16 @@ Status find_joc_emdf(const std::uint8_t* data, std::size_t size, Container* out,
 
     // Ignore markers nested in the payload of an earlier matching container.
     std::vector<Container> top_level;
-    for (const Container& candidate : matches) {
+    for (Container& candidate : matches) {
         bool nested = false;
         for (const Container& parent : top_level) {
-            if (parent.start_bit < candidate.start_bit &&
-                candidate.start_bit < parent.start_bit + parent.raw_size * 8u) {
+            if (contains_marker(parent, candidate.start_bit)) {
                 nested = true;
                 break;
             }
         }
         if (!nested) {
-            top_level.push_back(candidate);
+            top_level.push_back(std::move(candidate));
         }
     }
 
@@ -132,8 +174,23 @@ Status find_joc_emdf(const std::uint8_t* data, std::size_t size, Container* out,
                                 "); automatic selection is not defined");
     }
     if (present) { *present = true; }
-    *out = top_level.front();
+    *out = std::move(top_level.front());
     return Status::success();
+}
+
+Status extract_eac3_payload(const std::uint8_t* frame, std::size_t size, const emdf::Payload& entry,
+                            std::vector<std::uint8_t>* bytes) {
+    // The stable C directory contains physical start offsets and byte counts
+    // only. Recover the range list from the caller's original syncframe.
+    Container c;
+    bool present = false;
+    if (find_joc_emdf(frame, size, &c, &present).ok() && present) {
+        const auto* p = c.find(entry.id);
+        if (p && p->bit_offset == entry.bit_offset && p->size == entry.size) {
+            return emdf::extract_payload_bytes(frame, size, *p, bytes);
+        }
+    }
+    return emdf::extract_payload_bytes(frame, size, entry, bytes);
 }
 
 }  // namespace dekophony::joc

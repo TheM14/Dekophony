@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -35,6 +36,14 @@ struct Frame {
 // AC-3, whose frame size comes from fscod/frmsizecod, everything above is E-AC-3.
 bool parse_syncframe_header(const std::uint8_t* data, std::size_t size, std::size_t offset,
                             Frame* out);
+
+struct SkipField {
+    std::size_t start_bit, bytes;
+};
+
+// Nonempty skipfld ranges in audio block order, relative to one syncframe.
+// Invalid frames return no ranges. No PCM synthesis or decoder state is needed.
+std::vector<SkipField> read_skip_fields(std::span<const std::uint8_t> frame);
 
 class FrameReader {
 public:

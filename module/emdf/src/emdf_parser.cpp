@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <string>
+#include <utility>
 
 #include "foundation/stages.h"
 #include "variable_bits.h"
@@ -17,6 +18,46 @@ Status syntax_fail(const std::string& message) {
 Status truncated_fail(const bits::BitReader& reader) {
     return Status::fail(DEKOPHONY_ERR_BITSTREAM_TRUNCATED, stage::kEmdf,
                         std::string("EMDF bitstream truncated: ") + reader.error_message());
+}
+
+bool copy_fragments(const std::uint8_t* data, std::size_t size, std::span<const Fragment> fragments,
+                    std::vector<std::uint8_t>& out) {
+    std::size_t written = 0;
+    for (const auto& part : fragments) {
+        bits::BitReader reader;
+        reader.reset(data, size, part.start_bit);
+        if (!reader.can_read(part.bits) || part.bits > out.size() * 8 - written) { return false; }
+        // A payload can straddle a field boundary in the middle of a byte.
+        for (auto left = part.bits; left;) {
+            const auto space = 8 - written % 8;
+            const auto n = std::min(space, left);
+            out[written / 8] |= static_cast<std::uint8_t>(reader.read(static_cast<unsigned>(n)) << (space - n));
+            written += n;
+            left -= n;
+        }
+    }
+    return written == out.size() * 8;
+}
+
+// Convert a logical range within the joined stream to physical source ranges.
+void locate(std::span<const Fragment> source, std::size_t& start, std::size_t length,
+            std::vector<Fragment>& parts) {
+    auto skip = start;
+    for (const auto& part : source) {
+        if (skip >= part.bits) {
+            skip -= part.bits;
+            continue;
+        }
+        const auto n = std::min(length, part.bits - skip);
+        if (parts.empty()) {
+            start = part.start_bit + skip;
+            if (n == length) { return; }
+        }
+        parts.push_back({part.start_bit + skip, n});
+        skip = 0;
+        length -= n;
+        if (!length) { return; }
+    }
 }
 
 }  // namespace
@@ -185,7 +226,37 @@ Status parse_at(const std::uint8_t* data, std::size_t size, std::size_t start_bi
         return syntax_fail("EMDF container has no payload id 0 terminator");
     }
     container.raw_size = 4u + static_cast<std::size_t>(body_bytes);
-    *out = container;
+    *out = std::move(container);
+    return Status::success();
+}
+
+Status parse_fragments(const std::uint8_t* data, std::size_t size,
+                       std::span<const Fragment> fragments, Container* out) {
+    if (!data || !out || fragments.empty()) {
+        return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kEmdf, "missing EMDF fragments or output");
+    }
+    constexpr std::size_t max_bits = (4u + 65535u) * 8u; // sync, 16-bit length and body
+    std::size_t total = 0, end = 0;
+    for (const auto& part : fragments) {
+        if (!part.bits || part.start_bit < end || part.start_bit > size * 8 ||
+            part.bits > size * 8 - part.start_bit || part.bits > max_bits - total) {
+            return syntax_fail("invalid EMDF fragment range");
+        }
+        end = part.start_bit + part.bits;
+        total += part.bits;
+    }
+    if (total % 8) { return syntax_fail("incomplete EMDF byte"); }
+    std::vector<std::uint8_t> joined(total / 8);
+    if (!copy_fragments(data, size, fragments, joined)) { return syntax_fail("invalid EMDF fragment range"); }
+    Container c;
+    const auto status = parse_at(joined.data(), joined.size(), 0, &c);
+    if (!status.ok()) { return status; }
+    locate(fragments, c.start_bit, c.raw_size * 8, c.fragments);
+    for (std::size_t i = 0; i < c.payload_count; ++i) {
+        auto& p = c.payloads[i];
+        locate(fragments, p.bit_offset, p.size * 8, p.fragments);
+    }
+    *out = std::move(c);
     return Status::success();
 }
 
@@ -225,6 +296,10 @@ void extract_container_bytes(const std::uint8_t* data, std::size_t size, const C
     if (out->empty()) {
         return;
     }
+    if (!container.fragments.empty()) {
+        if (!copy_fragments(data, size, container.fragments, *out)) { out->clear(); }
+        return;
+    }
     bits::BitReader reader;
     reader.reset(data, size, container.start_bit);
     reader.read_bytes(out->data(), out->size());
@@ -241,7 +316,9 @@ Status extract_payload_bytes(const std::uint8_t* data, std::size_t size, const P
     }
     bits::BitReader reader;
     reader.reset(data, size, payload.bit_offset);
-    if (!reader.read_bytes(out->data(), out->size())) {
+    const bool ok = payload.fragments.empty() ? reader.read_bytes(out->data(), out->size())
+                                             : copy_fragments(data, size, payload.fragments, *out);
+    if (!ok) {
         return Status::fail(DEKOPHONY_ERR_BITSTREAM_TRUNCATED, stage::kEmdf,
                             "payload bytes extend past the syncframe");
     }

@@ -86,6 +86,26 @@ void test_container(unsigned shift) {
     dekophony::emdf::extract_container_bytes(bytes.data(), bytes.size(), container, &output);
     CHECK(output.size() == 10 && output[0] == 0x58 && output[1] == 0x38 && output[7] == 0xA5);
     CHECK(!dekophony::emdf::parse_at(bytes.data(), bytes.size() - 1, shift, &container).ok());
+
+    // Move the last 21 bits, splitting the first payload byte after bit 3.
+    // The gap is unrelated data and must not affect the payload or its offset.
+    BitWriter split;
+    split.write(0, shift);
+    for (unsigned i = 0; i < 80; ++i) {
+        if (i == 59) { split.write(0x1fff, 13); }
+        const auto bit = i + shift;
+        split.write((bytes[bit / 8] >> (7 - bit % 8)) & 1, 1);
+    }
+    const auto& source = split.bytes();
+    dekophony::emdf::Fragment parts[] = {{shift, 59}, {shift + 72, 21}};
+    CHECK(dekophony::emdf::parse_fragments(source.data(), source.size(), parts, &container).ok());
+    CHECK(container.start_bit == shift && container.raw_size == 10 && container.find(3));
+    CHECK(container.find(3)->bit_offset == shift + 56);
+    CHECK(dekophony::emdf::extract_payload_bytes(source.data(), source.size(), *container.find(3), &output).ok());
+    CHECK((output == std::vector<std::uint8_t>{0xA5, 0x1F}));
+    CHECK(!dekophony::emdf::parse_fragments(source.data(), source.size() - 1, parts, &container).ok());
+    parts[1].start_bit = shift + 58;
+    CHECK(!dekophony::emdf::parse_fragments(source.data(), source.size(), parts, &container).ok());
 }
 
 }  // namespace

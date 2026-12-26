@@ -1,6 +1,7 @@
 // Unit tests for the engine's self-contained parts: no test data files, no
 // reference implementation, no external framework.  Run with `ctest` or directly.
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <cstddef>
@@ -2028,8 +2029,11 @@ std::vector<std::uint8_t> make_joc_emdf_container(const std::vector<std::uint8_t
         body.write(1, 1);  // payload_frame_aligned
         body.write(0, 2);  // alignment padding
         body.write(0, 7);  // alignment padding
-        // The test payloads are shorter than 256 bytes: one variable_bits group.
-        body.write(static_cast<std::uint32_t>(payload.size()), 8);
+        if (payload.size() >= 256) {
+            body.write(static_cast<std::uint32_t>(payload.size() / 256 - 1), 8);
+            body.write(1, 1);
+        }
+        body.write(static_cast<std::uint32_t>(payload.size() % 256), 8);
         body.write(0, 1);
         for (const std::uint8_t byte : payload) {
             body.write(byte, 8);
@@ -2110,6 +2114,102 @@ void test_joc_container_selection() {
     frame.insert(frame.end(), good.begin(), good.end());
     CHECK(dekophony::joc::find_joc_emdf(frame.data(), frame.size(), &container, &present, &extra).code()
           == DEKOPHONY_ERR_EMDF_TRANSPORT);
+}
+
+// Six silent 5.1 blocks with independently sized, unaligned skip fields.
+std::vector<std::uint8_t> skip_frame(const std::vector<std::uint8_t>& data,
+                                     std::array<std::size_t, 6> lengths) {
+    JocBitWriter w;
+    w.write(0x0b77, 16);
+    w.write(0, 16);    // independent 0, fill in frmsiz below
+    w.write(0x3f, 8);  // 48 kHz, six blocks, 3/2 + LFE
+    w.write(16, 5);
+    w.write(31, 5);
+    w.write(0, 4);
+    w.write(0x22, 12); // explicit dither flags and skipflde
+    w.write(0, 6);     // no coupling
+    w.write(0, 25);    // D15 then reuse
+    w.write(32, 6);    // LFE exponents
+    w.write(0, 25);
+    w.write(0, 11);    // zero bit allocation and no block start codes
+    std::size_t pos = 0;
+    for (int b = 0; b < 6; ++b) {
+        w.write(0, 7);
+        if (!b) {
+            w.write(0, 30);
+            for (int c = 0; c < 6; ++c) {
+                w.write(15, 4);
+                for (int k = 0; k < (c == 5 ? 2 : 24); ++k) { w.write(62, 7); }
+                if (c != 5) { w.write(0, 2); }
+            }
+        }
+        w.write(0, 1);
+        const auto n = lengths[b];
+        w.write(n != 0, 1);
+        if (n) {
+            w.write(static_cast<unsigned>(n), 9);
+            for (std::size_t i = 0; i < n; ++i) { w.write(data.at(pos++), 8); }
+        }
+    }
+    w.write(0, 2); // auxdatae and crcrsv
+    while (w.bit_count % 16) { w.write(0, 1); }
+    auto& bytes = w.bytes;
+    const auto words = bytes.size() / 2; // final CRC word still to come
+    bytes[2] = static_cast<std::uint8_t>(words >> 8);
+    bytes[3] = static_cast<std::uint8_t>(words);
+    unsigned crc = 0;
+    for (std::size_t i = 2; i < bytes.size(); ++i) {
+        crc ^= unsigned(bytes[i]) << 8;
+        for (int j = 0; j < 8; ++j) { crc = ((crc << 1) & 65535) ^ ((crc & 32768) ? 0x8005 : 0); }
+    }
+    w.write(crc, 16);
+    return bytes;
+}
+
+void test_fragmented_joc() {
+    const auto id14 = make_id14_payload(Id14Spec{});
+    const auto id11 = from_hex("0304680004545313880D45301000");
+    const auto data = make_joc_emdf_container(id11, id14);
+    const auto frame = skip_frame(data, {data.size() - 3, 0, 0, 3});
+    const auto fields = dekophony::eac3::read_skip_fields(frame);
+    CHECK(fields.size() == 2);
+    if (fields.size() != 2) { return; }
+
+    // Reading across the gap happens to yield a valid ID14 with the wrong
+    // sequence number. Retrying only on parse failures would miss this case.
+    dekophony::emdf::Container c;
+    dekophony_frame_params params{};
+    CHECK(dekophony::emdf::parse_at(frame.data(), frame.size(), fields[0].start_bit, &c).ok());
+    CHECK(dekophony::joc::parse_joc_container(frame.data(), frame.size(), c, &params, nullptr).ok());
+    CHECK(params.status == DEKOPHONY_FRAME_STATUS_OK && params.seq_count == 0);
+    CHECK(dekophony::joc::parse_eac3_frame(frame.data(), frame.size(), &params, &c, nullptr).ok());
+    CHECK(params.status == DEKOPHONY_FRAME_STATUS_OK && params.seq_count == 1);
+    std::vector<std::uint8_t> copy;
+    dekophony::emdf::extract_container_bytes(frame.data(), frame.size(), c, &copy);
+    CHECK(copy == data);
+
+    // Both payloads cross a gap. The public C descriptors retain physical
+    // offsets and work with the original frame after the parser returns.
+    const auto three = skip_frame(data, {12, 0, data.size() - 15, 3});
+    dekophony_emdf_info info{};
+    CHECK(dekophony_parse_eac3_frame(three.data(), three.size(), &params, &info) == DEKOPHONY_OK);
+    CHECK(info.payload_count == 2 && info.container_bytes == data.size());
+    for (unsigned i = 0; i < info.payload_count; ++i) {
+        const auto& entry = info.payloads[i];
+        const auto& expected = i == 0 ? id11 : id14;
+        copy.resize(expected.size());
+        std::size_t n = 0;
+        CHECK(dekophony_extract_payload(three.data(), three.size(), &entry, copy.data(), copy.size(), &n)
+              == DEKOPHONY_OK);
+        CHECK(n == expected.size() && copy == expected);
+    }
+    // A missing continuation must not consume the following audio syntax.
+    const auto cut = skip_frame(data, {data.size() - 3});
+    CHECK(dekophony_parse_eac3_frame(cut.data(), cut.size(), &params, nullptr) == DEKOPHONY_ERR_EMDF_TRANSPORT);
+    const auto large = make_joc_emdf_container(std::vector<std::uint8_t>(495), id14);
+    const auto maximum = skip_frame(large, {511, large.size() - 511});
+    CHECK(dekophony_parse_eac3_frame(maximum.data(), maximum.size(), &params, &info) == DEKOPHONY_OK);
+    CHECK(params.status == DEKOPHONY_FRAME_STATUS_OK && params.seq_count == 1);
 }
 
 // The container layer passes a truncated ID14 payload up as a frame status while
@@ -3272,6 +3372,7 @@ int main(int argc, char** argv) {
     test_joc_parse_status_and_offset_ts();
     test_joc_truncated_payload_status();
     test_joc_container_selection();
+    test_fragmented_joc();
     test_eac3_frame_truncated_joc_payload();
     test_joc_reconstruction_threads();
     test_joc_lfe_clipgain_ramp();

@@ -10,8 +10,6 @@ dekophony_add_eac3_reader()
 add_library(eac3_decoder STATIC
     src/file_input.cpp
     src/eac3_raw.cpp
-    src/eac3_parser.cpp
-    src/eac3_quantization.cpp
     src/eac3_transform.cpp
     src/eac3_render.cpp
     src/eac3_demux.cpp
@@ -19,6 +17,7 @@ add_library(eac3_decoder STATIC
     src/matroska_demux.cpp
     src/mpeg_ts_demux.cpp
     $<TARGET_OBJECTS:dekophony_eac3_reader>
+    $<TARGET_OBJECTS:dekophony_eac3_syntax>
 )
 dekophony_module(eac3_decoder)
 dekophony_use_utf8_paths(eac3_decoder)

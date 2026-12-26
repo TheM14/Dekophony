@@ -34,6 +34,7 @@ endif()
 add_library(joc_rebuilder STATIC src/reconstruction_kernel.cpp
     $<TARGET_OBJECTS:joc_rebuilder_objects>
     $<TARGET_OBJECTS:dekophony_eac3_reader>
+    $<TARGET_OBJECTS:dekophony_eac3_syntax>
     $<TARGET_OBJECTS:emdf_parser_objects>
     $<TARGET_OBJECTS:oamd_parser_objects>
 )

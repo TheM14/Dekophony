@@ -209,7 +209,7 @@ Status Rebuilder::finish_metadata() {
     s.failure = s.parse();
     if (s.failure.ok() && !s.plan.channels && !s.groups.empty()) {
         s.failure = Status::fail(DEKOPHONY_ERR_EMDF_TRANSPORT, "emdf",
-                                 "no_contiguous_joc_container: no complete JOC frame");
+                                 "no_joc_container: no complete JOC frame");
     }
     return s.failure;
 }
