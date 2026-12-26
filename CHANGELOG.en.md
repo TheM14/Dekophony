@@ -2,6 +2,31 @@
 
 [简体中文](CHANGELOG.md)
 
+## v2.2.0
+
+**Dekophony now reads `.eb3` files encoded in Blu-ray mode.** You can scan metadata, render audio and export masters without removing the embedded timecode first.
+
+### File input and JOC reconstruction
+
+- The demuxer identifies EB3 by the 16-byte timecode header that precedes each audio frame group. It preserves the core and dependent substreams and derives playback time from the sample count. Files without timecode still use the raw bitstream reader.
+- Fixed a JOC reconstruction error when EMDF metadata spans multiple audio blocks in one E-AC-3 syncframe. Earlier versions could mistake intervening audio data for matrix parameters even when parsing succeeded. Dekophony now reassembles the fragments in audio block order before extracting JOC and OAMD payloads.
+
+### Output file checksums
+
+- SHA-256 computation now uses hardware acceleration automatically on x86-64 and ARM64 processors with the required SHA instructions. Other processors continue to use the portable implementation.
+- If the main output file cannot be opened or read in full during checksum calculation, the file task now reports an I/O error. This prevents it from returning a checksum based on only part of the file.
+
+### System compatibility and release packages
+
+- Linux packages are now built on Ubuntu 22.04 (glibc 2.35). The macOS deployment target has been lowered to 13.3 to support older systems.
+- GitHub Actions artifacts and release archives now include the version in their names, for example `dekophony_v2.2.0_linux.zip`. Update any download scripts that use fixed filenames.
+
+### Developer APIs and documentation
+
+- The new C++ functions `dekophony::eac3::read_skip_fields` and `dekophony::emdf::parse_fragments` locate `skipfld` fields in audio blocks and parse fragmented metadata without synthesizing PCM. The existing C function `dekophony_extract_payload` can now extract payloads that span multiple fields. The C ABI is unchanged.
+- Documented the origin of the Rosella Public filter bank coefficients, how to reproduce the 10-tap QMF synthesis kernel independently and the measured reconstruction errors. The built-in coefficients are unchanged.
+- The E-AC-3 coefficient tables now cite the relevant standards, editions and table numbers. The test suite no longer includes the table extraction and dump tools that relied on external reference material.
+
 ## v2.1.0
 
 **Dekophony now includes an E-AC-3 decoder and container demuxers.** You can read JOC metadata, render audio and export masters without installing FFmpeg. The decoder produces core PCM on demand, eliminating the temporary PCM file for the full track.
