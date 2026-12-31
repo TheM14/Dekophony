@@ -50,6 +50,11 @@ int compare(const char* model, uint32_t bank) {
     scene.blocks.resize(1);
     scene.objects.resize(1);
     scene.objects[0].blocks.emplace_back().render.qx = 8192;
+    scene.objects[0].blocks[0].render.binaural_mode = dekophony::audio::BinauralMode::Far;
+    scene.blocks.push_back({37, 0});
+    scene.block_count = 2;
+    scene.objects[0].blocks.push_back(scene.objects[0].blocks[0]);
+    scene.objects[0].blocks[1].render.binaural_mode = dekophony::audio::BinauralMode::Off;
 
     dekophony::audio::abi::FrameWriter writer;
     dekophony_object_frame wire{};

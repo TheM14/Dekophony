@@ -4,6 +4,8 @@
 
 #include <array>
 #include <cstdint>
+#include <deque>
+#include <optional>
 #include <vector>
 
 #include "foundation/stages.h"
@@ -21,6 +23,22 @@ struct PositionTransition {
     double origin[3] = {};
     double target[3] = {};
     std::int64_t end_sample() const { return start_sample + duration_samples; }
+};
+
+// A discrete command changes only its own object's routing, never a position ramp.
+class BinauralModeTrack {
+public:
+    Status append(std::int64_t sample, audio::BinauralMode mode);
+    // Consume through sample and shorten the half-open interval to the next change.
+    std::optional<audio::BinauralMode> at(std::int64_t sample, std::int64_t& end);
+
+private:
+    struct Command {
+        std::int64_t sample;
+        audio::BinauralMode mode;
+    };
+    std::deque<Command> pending_;
+    std::optional<audio::BinauralMode> current_;
 };
 
 class ObjectPositionTrack {
@@ -61,10 +79,12 @@ public:
     bool initialized() const { return initialized_; }
 
     const ObjectPositionTrack& track(int index) const { return tracks_[static_cast<std::size_t>(index)]; }
+    BinauralModeTrack& modes(std::size_t index) { return modes_[index]; }
 
 private:
     void ensure_tracks(int count);
-    void apply_block(const audio::Scene& state, std::uint32_t block_index);
+    void apply_block(const audio::Scene& state, const std::vector<std::uint32_t>& indices,
+                     std::uint32_t block_index);
     // Initialises from the first update or appends the changed transitions.
     Status schedule(const std::vector<std::array<double, 3>>& targets,
                     std::int64_t coded_event, std::int64_t ramp_samples,
@@ -72,6 +92,7 @@ private:
 
     int object_count_;
     std::vector<ObjectPositionTrack> tracks_;
+    std::vector<BinauralModeTrack> modes_;
     bool initialized_ = false;
     std::vector<std::array<double, 3>> previous_targets_;
     std::vector<bool> has_previous_;

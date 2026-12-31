@@ -13,7 +13,7 @@ dekophony input.m4a --binaural --binaural-mode near --rosella-filterbank 2
 
 未给路径或仅给出 `--personalized-headphone` 时，CLI 读取可执行文件旁的 `HRTF/binaural.personalized_headphone`。缺少模型会报错。模型和滤波器组选项仅用于双耳渲染。
 
-`--binaural-mode` 默认 `mid`。`near` 采用近距参数，房间发送为零。`mid` 与 `far` 各自使用模型中的距离参数，同时计算直达声和房间声。LFE 总是通过固定的低频增益进入两耳。`off` 仅用于[母版导出](../atmos_master_exporter/docs/object-export.md)的元数据。
+`--binaural-mode` 默认 `mid`。`near` 采用近距参数，房间发送为零。`mid` 与 `far` 各自使用模型中的距离参数，同时计算直达声和房间声。LFE 总是通过固定的低频增益进入两耳。CLI 不接受 `off` 作为 Rosella 的全局距离档。对象帧可以单独指定 Off。
 
 `--rosella-filterbank` 可选 `1`（Public，默认）或 `2`（Captured）。两套系数均已内置，渲染器分别补偿 961 或 448 个采样的延迟。
 
@@ -81,7 +81,8 @@ dekophony::Status render_one(const std::string& path, const dekophony::audio::Ob
 - `pts_samples` 从零开始，每帧增加上一帧的实际 $N$。输入可分成不同长度，末帧直接给实际长度。`valid()` 检查形状，调用者负责提供有限 PCM 与合法坐标。
 - `metadata` 为空时沿用历史。提供场景时按 `audio::object_indices` 配对声明与平面，跳过 LFE/LFE2。每个对象的块数应等于 `block_count`。全动态列表可直接从第一个全频对象开始。纯 Bed 用 `program.bed_labels` 取固定坐标，多出的声明不产生 PCM。
 - 动态对象更新使用 `qx/qy/qz`、`enable_elevation` 和 `not_active`。省略位置时，默认构造的有效 `ObjectRenderState` 位于正前方。非活跃块保持上一位置。没有场景的节目按原点渲染。对象增益、大小、区域、扬声器 trim 等不在该路径应用，具体见[数学说明第 2 节](docs/rosella-binaural-math.md)。
-- 有场景时 `outer_offset` 必须非负。每个块的事件为 `pts_samples + outer_offset + block_offset_samples`。元素偏移已计入块偏移。首个场景的首块在处理开始前回填到 0。后续事件加 `object_delay_samples` 后按[公共时间算例](../../docs/object-audio.md#元数据事件的调度与对齐)对齐到最近的 32 点边界，等距取早，再应用 `ramp_duration_samples`。上游负责给出对象对齐延迟，Rosella 不再叠加 JOC 专用常数。
+- 有场景时 `outer_offset` 必须非负。每个块的位置事件为 `pts_samples + outer_offset + block_offset_samples`。元素偏移已计入块偏移。首个场景的首块在处理开始前回填到 0。后续事件加 `object_delay_samples` 后按[公共时间算例](../../docs/object-audio.md#元数据事件的调度与对齐)对齐到最近的 32 点边界，等距取早，再应用 `ramp_duration_samples`。上游负责给出对象对齐延迟，Rosella 不再叠加 JOC 专用常数。
+- [逐对象双耳模式](../../docs/object-audio.md#逐对象双耳模式)由 `scene.objects[i].blocks[b].render.binaural_mode` 指定，省略时保持前值。例如 `render.binaural_mode = audio::BinauralMode::Off` 将该对象切到等功率立体声干声。模式按输入采样切换，独立于位置斜坡。各距离档保留自己的滤波历史，房间尾音自然衰减。C 调用者使用[对象帧 ABI v2](../../docs/object-audio-abi.md)。
 
 ## Rosella 实例创建与配置
 
@@ -90,7 +91,7 @@ dekophony::Status render_one(const std::string& path, const dekophony::audio::Ob
 | `Options` 字段 | 取值与默认值 |
 | --- | --- |
 | `model_path` | 必填，UTF-8 文件路径。工厂不搜索目录。 |
-| `profile` | `Profile::Near`（1）、`Far`（2）、`Mid`（3，默认），对所有全频对象生效。 |
+| `profile` | `Profile::Near`（1）、`Far`（2）、`Mid`（3，默认），为每个全频对象提供初始距离档。 |
 | `filterbank` | `Filterbank::Public`（1，默认）或 `Captured`（2）。分析和合成同步切换，分别补偿 961 或 448 个采样。 |
 | `tail_seconds` | 默认 5.0。非负有限秒数，换算后的整块静音长度须能以 uint32 表示。零仍包含保护块。 |
 

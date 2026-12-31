@@ -13,7 +13,7 @@ enum class Filterbank : std::int32_t { Public = 1, Captured = 2 };
 
 struct Options {
     std::string model_path;  // UTF-8 path to a 48 kHz .personalized_headphone model
-    Profile profile = Profile::Mid;
+    Profile profile = Profile::Mid;  // initial value until an object's first mode command
     Filterbank filterbank = Filterbank::Public;
     double tail_seconds = 5.0;  // silence budget, rounded up with a guard block
 };

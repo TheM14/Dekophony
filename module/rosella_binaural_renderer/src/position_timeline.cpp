@@ -18,6 +18,30 @@ Status timeline_fail(dekophony_error code, const std::string& message) {
 
 }  // namespace
 
+Status BinauralModeTrack::append(std::int64_t sample, audio::BinauralMode mode) {
+    if (!pending_.empty()) {
+        if (sample < pending_.back().sample) {
+            return timeline_fail(DEKOPHONY_ERR_OAMD_UNSUPPORTED_VARIANT,
+                                 "non-monotonic binaural mode commands");
+        }
+        if (sample == pending_.back().sample) {
+            pending_.back().mode = mode;
+            return Status::success();
+        }
+    }
+    pending_.push_back({sample, mode});
+    return Status::success();
+}
+
+std::optional<audio::BinauralMode> BinauralModeTrack::at(std::int64_t sample, std::int64_t& end) {
+    while (!pending_.empty() && pending_.front().sample <= sample) {
+        current_ = pending_.front().mode;
+        pending_.pop_front();
+    }
+    if (!pending_.empty()) { end = std::min(end, pending_.front().sample); }
+    return current_;
+}
+
 void ObjectPositionTrack::set_initial(const double position[3]) {
     for (int i = 0; i < 3; ++i) {
         initial_[i] = position[i];
@@ -101,6 +125,7 @@ OamdPositionTimeline::OamdPositionTimeline(int object_count)
     : object_count_(std::max(object_count, 1)) {
     const std::size_t count = static_cast<std::size_t>(object_count_);
     tracks_.resize(count);
+    modes_.resize(count);
     previous_targets_.resize(count);
     has_previous_.assign(count, false);
     targets_.resize(count, {-1.0, 1.0, 0.0});
@@ -114,6 +139,7 @@ void OamdPositionTimeline::ensure_tracks(int count) {
     const std::size_t size = static_cast<std::size_t>(requested);
     object_count_ = requested;
     tracks_.resize(size);
+    modes_.resize(size);
     previous_targets_.resize(size);
     has_previous_.resize(size, false);
     targets_.resize(size, {-1.0, 1.0, 0.0});
@@ -123,6 +149,7 @@ void OamdPositionTimeline::reset() {
     targets_.assign(tracks_.size(), {-1.0, 1.0, 0.0});
     for (int index = 0; index < object_count_; ++index) {
         tracks_[static_cast<std::size_t>(index)] = ObjectPositionTrack();
+        modes_[static_cast<std::size_t>(index)] = BinauralModeTrack();
         has_previous_[static_cast<std::size_t>(index)] = false;
         previous_targets_[static_cast<std::size_t>(index)] = {0.0, 0.0, 0.0};
     }
@@ -132,8 +159,9 @@ void OamdPositionTimeline::reset() {
     last_coded_event_sample_ = -1;
 }
 
-void OamdPositionTimeline::apply_block(const audio::Scene& state, std::uint32_t block_index) {
-    const auto indices = audio::object_indices(state);
+void OamdPositionTimeline::apply_block(const audio::Scene& state,
+                                       const std::vector<std::uint32_t>& indices,
+                                       std::uint32_t block_index) {
     const auto& program = state.program;
     for (std::size_t track = 0; track < indices.size(); ++track) {
         const auto index = indices[track];
@@ -217,7 +245,8 @@ Status OamdPositionTimeline::submit_update(const audio::Scene& state,
         return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOamd,
                             "OAMD frame, outer offset and object delay must be non-negative");
     }
-    const auto count = audio::object_indices(state).size();
+    const auto indices = audio::object_indices(state);
+    const auto count = indices.size();
     if (count > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
         return timeline_fail(DEKOPHONY_ERR_INVALID_ARGUMENT, "too many position tracks");
     }
@@ -225,7 +254,7 @@ Status OamdPositionTimeline::submit_update(const audio::Scene& state,
     const std::uint32_t block_count =
         state.blocks.empty() ? 1u : static_cast<std::uint32_t>(state.blocks.size());
     for (std::uint32_t block = 0; block < block_count; ++block) {
-        apply_block(state, block);
+        apply_block(state, indices, block);
         std::int64_t block_offset = 0;
         std::int64_t ramp_samples = 0;
         if (block < state.blocks.size()) {
@@ -241,6 +270,18 @@ Status OamdPositionTimeline::submit_update(const audio::Scene& state,
         }
         const std::int64_t coded_event =
             frame_start_sample + outer_sample_offset + block_offset;
+        // A coded initial value covers transform pre-roll. Later commands are
+        // exact input PCM boundaries, independent of the position grid.
+        const auto sample = timing::binaural_command_sample(coded_event, object_delay_samples);
+        for (std::size_t i = 0; i < indices.size(); ++i) {
+            const auto& blocks = state.objects[indices[i]].blocks;
+            if (block >= blocks.size()) { continue; }
+            const auto mode = blocks[block].render.binaural_mode;
+            if (mode) {
+                const auto result = modes_[i].append(sample, *mode);
+                if (!result.ok()) { return result; }
+            }
+        }
         const Status status = schedule(targets_, coded_event, ramp_samples,
                                        object_delay_samples, processed_sample);
         if (!status.ok()) {

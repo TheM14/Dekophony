@@ -4,7 +4,7 @@
 
 Delivering an identical dry monophonic signal to both ears leaves the listener unable to resolve source azimuth, elevation, or distance. In a physical acoustic environment, sound waves reach the left and right ears via paths of unequal length, scattering by the head and pinnae imparts direction-dependent magnitude and phase responses, and room boundaries introduce late reflections following the direct arrival. Binaural rendering synthesizes these direct-path spatial cues and room reflections directly into a stereo headphone signal.
 
-Rosella accepts separated object waveforms, time-varying spatial coordinates, an independent low-frequency effects (LFE) plane, and a listener-supplied `.personalized_headphone` model. Each full-band object receives a direction-dependent pair of complex binaural gains in the hybrid subband domain. Objects rendered under the Mid and Far profiles also feed a distance-weighted send into the room model contained inside the same `.personalized_headphone` file, whereas the Near profile and LFE have zero room send. Direct and room contributions are summed per ear and synthesized back to stereo PCM without intermediate panning onto a virtual loudspeaker array.
+Rosella accepts separated object waveforms, time-varying spatial coordinates, an independent low-frequency effects (LFE) plane, and a listener-supplied `.personalized_headphone` model. Each full-band object using a distance profile receives a direction-dependent pair of complex binaural gains in the hybrid subband domain. Objects rendered under the Mid and Far profiles also feed a distance-weighted send into the room model contained inside the same `.personalized_headphone` file, whereas the Near profile and LFE have zero room send. Direct and room contributions are summed per ear and synthesized back to stereo PCM without intermediate panning onto a virtual loudspeaker array.
 
 To distinguish theoretical guarantees from implementation specifics, this document separates five categories of statements: **public specifications and data conventions** (sample rate, object-frame layout, common timing model), **mathematical derivations** (linear time-invariant filtering, complex modulation, spherical geometry, overlap-add convolution), **implementation conventions** (embedded filterbank tables, constants, branching rules, index permutations), **empirical measurements** (filterbank impulse delays and end-to-end verification), and **unconfirmed design rationales** (training objectives, empirical constant selection, and original table-fitting procedures).
 
@@ -27,7 +27,7 @@ These four granularities serve distinct roles: the frame ($N$) is the caller's s
 
 ### 1.1 System Architecture and Signal Flow
 
-The renderer couples an audio analysis-synthesis chain with two parameter-control paths:
+The diagram shows the filtered path for distance profiles and LFE. Section 2.3 describes per-object routing and the Off bypass.
 
 ![Rosella signal flow from object PCM through the direct and room paths to stereo output](figures/rosella-signal-flow.en.svg)
 
@@ -88,6 +88,38 @@ $$
 When $D = 0$, $\mathbf{p}_1$ takes effect immediately at $S$. Events must arrive with non-decreasing $E$, ramps for the same object may not overlap, and a later zero-duration event at the same aligned time $S$ overwrites an earlier one. The renderer queries $\mathbf{p}(512b)$ once at each control-block boundary, holding that coordinate constant across all 8 timeslots of block $b$ as the input to Section 4.
 
 **Worked example.** Suppose an object moves from $(0, 1, 0)$ to $(1, 1, 0)$ with $E = 1536$, $d = 1473$, and $D = 256$. Then $E + d = 3009$ aligns to $S = 3008$. At block start $n = 2560 < S$ the position remains $(0, 1, 0)$; at $n = 3072$ the ramp fraction is $(3072 - 3008)/256 = 1/4$, yielding $(0.25, 1, 0)$; at $n = 3584 \ge S + D$ the object has reached $(1, 1, 0)$. Thus 32-sample alignment defines the ramp onset, while HRTF evaluation occurs on the 512-sample control grid.
+
+### 2.3 Per-object modes and filter state
+
+Position ramps interpolate coordinates. A binaural mode selects a discrete signal path. With $E,d$ as defined in Section 2.2, an explicit command takes effect at input sample
+
+$$
+T(E)=
+\begin{cases}
+0,&E=0,\\
+E+d,&E>0.
+\end{cases}
+$$
+
+The initial command covers transform pre-roll. Each subsequent command applies from $T$ up to, but excluding, the next command. Each object holds its own last value, initially the configured profile (Mid by default). The last explicit command at a given sample wins. In the preceding example the position ramp starts at 3008, the mode changes at 3009, and the next position query occurs at 3072. The mode follows neither the ramp nor the position grid. The producer resolves [common modes and bitstream defaults](../../../docs/object-audio.en.md#per-object-binaural-modes).
+
+Let $m_c[n]$ be the active mode of full-band object $c$ at sample $n$, one of Off, Near, Far and Mid. Before analysis, separate the signal by mode $r$ as
+
+$$
+x_{c,r}[n]=x_c[n]\thinspace\mathbf{1}_{m_c[n]=r},\qquad
+\sum_r x_{c,r}[n]=x_c[n].
+$$
+
+The indicator is one when its condition holds and zero otherwise. Exactly one path receives each sample at its original amplitude and time. An analysis window in Section 3 can straddle a switch. Applying the new gain to the entire window would also affect earlier samples. Near, Far and Mid therefore analyze their respective $x_{c,r}$ independently, following the same spatial trajectory. A path receives zeros while another mode is active, preserving the filter history when the object returns to that mode. Section 7 sums the room sends. Previously injected energy continues to decay.
+
+Rosella implements Off as dry equal-power stereo panning. Clamp the horizontal coordinate $X$ of the current control block to $[-1,1]$. Require the right and left power fractions to differ by $X$ and sum to one. Taking nonnegative square roots gives the amplitude gains and dry contribution
+
+$$
+g_L=\sqrt{(1-X)/2},\qquad g_R=\sqrt{(1+X)/2},\qquad
+y^{\mathrm{dry}}_{c,e}[n]=g_e\thinspace x_{c,\mathrm{Off}}[n],\quad e\in\lbrace L,R\rbrace.
+$$
+
+At the center each ear receives $1/\sqrt{2}$ times the amplitude. Off bypasses directional filtering and adds no new room excitation. The dry signal is delayed by the filter-bank latency (961 samples for Public, 448 for Captured) and added to each synthesized ear signal before the common latency trim. This panning law is a Rosella design choice. The bitstream signals only the mode. LFE retains its fixed path.
 
 ---
 
@@ -180,7 +212,7 @@ Concatenating $B_0, B_1, B_2$ into a 16-element vector, permuting by $(0,7,1,6,2
 
 ## 4. Transformation from Room Coordinates to Listener Frame
 
-The block-start room coordinates $(X, Y, Z)$ from Section 2 are mapped into the listener frame and distance-parameter domain of the personalized model. The model stores four distance parameter sets; ordinary full-band objects select Near (index 1), Far (2), or Mid (3). Because each profile simultaneously configures axis scales, bounding limits, and distance constants, absolute physical distances in meters cannot be inferred from the profile name alone. Sections 4–6 operate per object and per control block, omitting indices $c, b$.
+The block-start room coordinates $(X, Y, Z)$ from Section 2 are mapped into the listener frame and distance-parameter domain of the personalized model. The model stores four distance parameter sets; each filtered object path uses Near (index 1), Far (2), or Mid (3). Because each profile simultaneously configures axis scales, bounding limits, and distance constants, absolute physical distances in meters cannot be inferred from the profile name alone. Sections 4–6 operate per object and per control block, omitting indices $c, b$.
 
 ### 4.1 Re-Quantization and Axis Remapping
 
@@ -380,14 +412,16 @@ At $r = 0$ ($\alpha = 0$) only the center reference remains; for $r \ge r_{\min}
 
 ### 7.1 Subband Direct Sum and Shared Room Input
 
+Let $J$ count the full-band distance paths after routing in Section 2.3. Each object retains a primary path and adds other distance paths as needed. In this sum $c=1,\ldots,J$ indexes those paths and $c=0$ remains LFE. With one distance per object, $J=M$.
+
 For timeslot $t$, its control block is $b = \lfloor t / 8 \rfloor$. Combining the subband signals $X_{c,h}[t]$ from Section 3 with $G_{c,e,h}[b]$ and $s_c[b]$ from Section 6 yields the direct ear signals $D_{e,h}[t]$ and shared room excitation $U_h[t]$:
 
 $$
-D_{e,h}[t] = \sum_{c=0}^{M} G_{c,e,h}[b] X_{c,h}[t], \qquad
-U_h[t] = \sum_{c=0}^{M} s_c[b] X_{c,h}[t].
+D_{e,h}[t] = \sum_{c=0}^{J} G_{c,e,h}[b] X_{c,h}[t], \qquad
+U_h[t] = \sum_{c=0}^{J} s_c[b] X_{c,h}[t].
 $$
 
-Although summation order is invariant in exact arithmetic, floating-point rounding depends on order; the implementation accumulates in reverse order $c = M, M-1, \ldots, 0$. Because all sources excite one linear time-invariant room, summing weighted sends into a single $U_h[t]$ prior to convolution is exact. Source movement affects only newly injected energy; previously injected room energy continues to decay along the room impulse response.
+Although summation order is invariant in exact arithmetic, floating-point rounding depends on order; the implementation accumulates in reverse order $c = J, J-1, \ldots, 0$. Because all sources excite one linear time-invariant room, summing weighted sends into a single $U_h[t]$ prior to convolution is exact. Source movement affects only newly injected energy; previously injected room energy continues to decay along the room impulse response.
 
 ### 7.2 Room Impulse Response Generation from Table A
 

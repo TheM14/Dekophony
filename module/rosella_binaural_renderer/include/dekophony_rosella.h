@@ -34,7 +34,7 @@ typedef struct dekophony_rosella_pcm dekophony_rosella_pcm;
 typedef struct dekophony_rosella_config {
     uint32_t struct_size;
     uint32_t abi_version;
-    uint32_t profile;
+    uint32_t profile;  /* initial distance for each object, superseded by its mode commands */
     uint32_t filterbank;
     double tail_seconds;         /* literal seconds, including zero */
     const char* model_path;      /* UTF-8, borrowed until create returns */

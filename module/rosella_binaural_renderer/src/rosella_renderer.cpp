@@ -21,6 +21,9 @@ namespace dekophony::hrtf {
 namespace {
 
 using RosellaProfile = rosella::Profile;
+static_assert(static_cast<int>(audio::BinauralMode::Near) == static_cast<int>(RosellaProfile::Near) &&
+              static_cast<int>(audio::BinauralMode::Mid) == static_cast<int>(RosellaProfile::Mid) &&
+              static_cast<int>(audio::BinauralMode::Far) == static_cast<int>(RosellaProfile::Far));
 constexpr int kOutputChannels = 2;
 constexpr int kDirectionTerms = 36;
 constexpr int kBlockSamples = 512;
@@ -1015,6 +1018,18 @@ class RosellaRenderer final : public binaural::Renderer {
 
     std::size_t source_channels = 0;
     std::vector<double> positions;
+    // An object's first distance uses its original analysis channel. Only
+    // additional distances need a separate history, shared across all visits.
+    struct DistanceLane {
+        std::size_t object;
+        int profile;
+        std::unique_ptr<RosellaBank> bank;
+        std::vector<double> pcm;
+        std::vector<Complex> hybrid;
+    };
+    std::vector<int> primary;
+    std::vector<DistanceLane> extra;
+    std::vector<double> bypass;  // interleaved dry stereo including the bank delay
     std::vector<double> buffer;  // [chunk_samples][source_channels]
     std::size_t buffer_used = 0;
     std::vector<double> output;
@@ -1027,6 +1042,77 @@ class RosellaRenderer final : public binaural::Renderer {
 
     std::size_t chunk_samples() const {
         return 64u * kFrameSamples;
+    }
+
+    double* distance_input(std::size_t object, int profile, std::size_t count) {
+        for (auto& lane : extra) {
+            if (lane.object == object && lane.profile == profile) { return lane.pcm.data(); }
+        }
+        extra.push_back({object, profile, RosellaBank::create(options.filterbank, 1),
+                         std::vector<double>(count), {}});
+        return extra.back().pcm.data();
+    }
+
+    // Move exactly [begin, end) out of the original [hop][channel][sample] buffer.
+    void redirect(std::size_t object, int profile, double x,
+                  std::size_t begin, std::size_t end, std::size_t count) {
+        const auto latency = rosella_bank_latency(options.filterbank);
+        auto* alternate = profile == 0 ? nullptr : distance_input(object, profile, count);
+        double left = 0.0, right = 0.0;
+        if (!alternate) {
+            // Off is a dry stereo pan. Delay it by the bank latency before the common skip.
+            x = std::clamp(x, -1.0, 1.0);
+            left = std::sqrt((1.0 - x) * 0.5);
+            right = std::sqrt((1.0 + x) * 0.5);
+            bypass.resize((count + latency) * 2, 0.0);
+        }
+        for (auto n = begin; n < end; ++n) {
+            auto& sample = hops_[(n / kQmfHop * source_channels + object + 1) * kQmfHop + n % kQmfHop];
+            if (alternate) {
+                alternate[n] = sample;
+            } else {
+                bypass[2 * (n + latency)] += left * sample;
+                bypass[2 * (n + latency) + 1] += right * sample;
+            }
+            sample = 0.0;
+        }
+    }
+
+    // Route at the input sample, before any window spans the boundary. Keep
+    // feeding zero to inactive lanes so their old samples leave with the old
+    // transfer function. The room and synthesis bank are common to all lanes.
+    Status route_modes(std::size_t count) {
+        const auto start = static_cast<std::int64_t>(processed_input_samples);
+        const auto objects = source_channels - 1;
+        const auto previous = extra.size();
+        for (auto& lane : extra) { lane.pcm.assign(count, 0.0); }
+        positions.resize(std::max<std::size_t>(1, count / kBlockSamples * objects * 3));
+        for (std::size_t block = 0; block < count; block += kBlockSamples) {
+            double* xyz = positions.data() + block / kBlockSamples * objects * 3;
+            const auto status = timeline.positions_at(start + static_cast<std::int64_t>(block), xyz,
+                                                      static_cast<int>(objects));
+            if (!status.ok()) { return status; }
+            for (std::size_t i = 0; i < objects; ++i) {
+                std::size_t begin = block;
+                while (begin < block + kBlockSamples) {
+                    std::int64_t end = start + static_cast<std::int64_t>(block + kBlockSamples);
+                    const auto mode = timeline.modes(i).at(start + static_cast<std::int64_t>(begin), end);
+                    const int profile = mode ? static_cast<int>(*mode) : static_cast<int>(options.profile);
+                    if (start == 0 && begin == 0 && profile != 0) { primary[i] = profile; }
+                    const auto stop = static_cast<std::size_t>(end - start);
+                    if (profile != primary[i]) {
+                        redirect(i, profile, xyz[i * 3], begin, stop, count);
+                    }
+                    begin = stop;
+                }
+            }
+        }
+        if (extra.size() == previous) { return Status::success(); }
+        if (extra.size() > std::numeric_limits<int>::max() - source_channels) {
+            return render_fail(DEKOPHONY_ERR_INVALID_ARGUMENT, "too many binaural distance lanes");
+        }
+        // Refresh only the gain cache, never the convolution history.
+        return core.set_channel_count(static_cast<int>(source_channels + extra.size()));
     }
 
     // rosella_binaural_renderer._process_samples.
@@ -1056,8 +1142,14 @@ class RosellaRenderer final : public binaural::Renderer {
                 }
             }
         }
+        const auto routed = route_modes(count);
+        if (!routed.ok()) { return routed; }
         analysis_bank->analyze_qmf(hops_, slots, &qmf_);
         analysis_bank->analyze_hybrid(qmf_, slots, &hybrid_);
+        for (auto& lane : extra) {
+            lane.bank->analyze_qmf(lane.pcm, slots, &qmf_);
+            lane.bank->analyze_hybrid(qmf_, slots, &lane.hybrid);
+        }
 
         rendered_.resize(slots * 2u * kHybridBands);
         if (room_sends_buffer_.size() != slots * kHybridBands) {
@@ -1066,18 +1158,20 @@ class RosellaRenderer final : public binaural::Renderer {
         for (std::size_t block = 0u; block < blocks; ++block) {
             const std::size_t first_slot = block * (kBlockSamples / kQmfHop);
             const std::size_t block_slots = kBlockSamples / kQmfHop;
-            const std::int64_t sample =
-                static_cast<std::int64_t>(processed_input_samples) +
-                static_cast<std::int64_t>(block * kBlockSamples);
-            Status status = set_block_parameters(sample);
+            Status status = set_block_parameters(positions.data() + block * (source_channels - 1) * 3);
             if (!status.ok()) {
                 return status;
             }
-            std::vector<Complex> block_hybrid(
-                hybrid_.begin() + static_cast<std::ptrdiff_t>(first_slot * source_channels *
-                                                              kHybridBands),
-                hybrid_.begin() + static_cast<std::ptrdiff_t>((first_slot + block_slots) *
-                                                              source_channels * kHybridBands));
+            std::vector<Complex> block_hybrid;
+            block_hybrid.reserve(block_slots * (source_channels + extra.size()) * kHybridBands);
+            for (auto slot = first_slot; slot < first_slot + block_slots; ++slot) {
+                const auto* src = hybrid_.data() + slot * source_channels * kHybridBands;
+                block_hybrid.insert(block_hybrid.end(), src, src + source_channels * kHybridBands);
+                for (const auto& lane : extra) {
+                    const auto* bands = lane.hybrid.data() + slot * kHybridBands;
+                    block_hybrid.insert(block_hybrid.end(), bands, bands + kHybridBands);
+                }
+            }
             std::vector<Complex> direct;
             std::vector<Complex> room_send;
             core.direct_and_send_static(block_hybrid, block_slots, &direct, &room_send);
@@ -1115,29 +1209,36 @@ class RosellaRenderer final : public binaural::Renderer {
                 }
             }
         }
+        if (!bypass.empty()) {
+            bypass.resize((produced + rosella_bank_latency(options.filterbank)) * 2, 0.0);
+            for (std::size_t i = 0; i < produced * 2; ++i) { time_[i] += bypass[i]; }
+            bypass.erase(bypass.begin(), bypass.begin() + static_cast<std::ptrdiff_t>(produced * 2));
+        }
         append_output(time_.data(), produced);
         processed_input_samples += count;
         return Status::success();
     }
 
     // rosella_binaural_renderer._set_block_parameters.
-    Status set_block_parameters(std::int64_t sample) {
+    Status set_block_parameters(const double* xyz) {
         const int objects = static_cast<int>(source_channels - 1);
-        Status status = timeline.positions_at(sample, positions.data(), objects);
-        if (!status.ok()) {
-            return status;
-        }
         const double lfe[3] = {0.0, 1.0, 0.0};
-        status = core.set_source(0, lfe, static_cast<int>(RosellaProfile::Mid), true);
+        auto status = core.set_source(0, lfe, static_cast<int>(RosellaProfile::Mid), true);
         if (!status.ok()) {
             return status;
         }
         for (int object = 0; object < objects; ++object) {
-            status = core.set_source(object + 1, positions.data() + 3u * static_cast<std::size_t>(object),
-                                     static_cast<int>(options.profile), false);
+            status = core.set_source(object + 1, xyz + 3u * static_cast<std::size_t>(object),
+                                     primary[object], false);
             if (!status.ok()) {
                 return status;
             }
+        }
+        for (std::size_t i = 0; i < extra.size(); ++i) {
+            const auto& lane = extra[i];
+            status = core.set_source(static_cast<int>(source_channels + i), xyz + 3u * lane.object,
+                                     lane.profile, false);
+            if (!status.ok()) { return status; }
         }
         return Status::success();
     }
@@ -1230,7 +1331,7 @@ public:
             if (!status.ok()) { return status; }
             analysis_bank = RosellaBank::create(options.filterbank, channels);
             timeline = timeline::OamdPositionTimeline(static_cast<int>(frame.object_count));
-            positions.resize(std::max<std::size_t>(1u, frame.object_count) * 3u);
+            primary.assign(frame.object_count, static_cast<int>(options.profile));
             buffer.resize(chunk_samples() * channels);
         }
         if (frame.metadata) {
@@ -1302,6 +1403,9 @@ public:
         analysis_bank.reset();
         synthesis_bank->reset();
         timeline.reset();
+        extra.clear();
+        bypass.clear();
+        primary.clear();
         source_channels = 0;
         buffer_used = 0;
         output.clear();

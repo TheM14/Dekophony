@@ -30,11 +30,96 @@ dekophony::audio::ObjectAudioFrame impulse(unsigned pts, unsigned count, unsigne
     return frame;
 }
 
+// Compare live switching to independent, static, sample-gated renders. A
+// change one sample before the internal chunk boundary exercises both tails.
+int modes(dekophony::rosella::Options options) {
+    using namespace dekophony;
+    using Mode = audio::BinauralMode;
+    constexpr unsigned chunk = 64 * 1536;
+    constexpr unsigned n = chunk + 1001;
+    auto frame = impulse(0, n, 2);
+    frame.object_delay_samples = 7;
+    auto& scene = *frame.metadata;
+    // The second declaration is LFE, so the last declaration maps to plane 2.
+    scene.objects.resize(3);
+    scene.object_count = 3;
+    scene.objects[1].kind = audio::ObjectKind::kBed;
+    scene.program.bed_labels = {audio::BedChannel::kLeft, audio::BedChannel::kLfe};
+    scene.blocks = {{0, 0}, {10, 512}, {10, 0}, {11, 0}, {24, 0}, {chunk - 8, 0}, {chunk + 2, 0}};
+    scene.block_count = static_cast<unsigned>(scene.blocks.size());
+    for (auto& object : scene.objects) { object.blocks.resize(scene.block_count); }
+    auto& a = scene.objects[0].blocks;
+    auto& b = scene.objects[2].blocks;
+    for (auto& block : a) { block.render.qx = 0; }
+    a[0].render.binaural_mode = Mode::Far;
+    a[1].render.binaural_mode = Mode::Mid;
+    a[2].render.binaural_mode = Mode::Off;  // last at t=17, left only
+    a[3].render.binaural_mode = Mode::Near;
+    a[4].render.binaural_mode = Mode::Far;
+    a[5].render.binaural_mode = Mode::Off;
+    a[6].render.binaural_mode = Mode::Mid;
+    b[4].render.binaural_mode = Mode::Off;  // centre, held until t=chunk+9
+    b[6].render.binaural_mode = Mode::Near;
+    for (unsigned i = 0; i < n; ++i) {
+        frame.pcm_planar[n + i] = static_cast<float>(0.1 * std::cos(i * 0.21));
+        frame.pcm_planar[2 * n + i] = static_cast<float>(0.2 * std::cos(i * 0.03));
+    }
+    frame.pcm_planar[23] = 0.125f;
+    options.profile = rosella::Profile::Near;
+    std::unique_ptr<binaural::Renderer> renderer;
+    CHECK(rosella::create(options, renderer).ok());
+    std::vector<double> actual, tail;
+    CHECK(renderer->render(frame, actual).ok() && !actual.empty());
+    CHECK(renderer->finish(tail).ok());
+    actual.insert(actual.end(), tail.begin(), tail.end());
+    CHECK(renderer->stats().transitions == 0);
+
+    std::vector<double> expected(actual.size());
+    for (auto& object : scene.objects) {
+        for (auto& block : object.blocks) { block.render.binaural_mode.reset(); }
+    }
+    for (auto mode : {Mode::Near, Mode::Mid, Mode::Far}) {
+        auto gated = frame;
+        if (mode != Mode::Near) { gated.pcm_planar[23] = 0; }
+        for (unsigned i = 0; i < n; ++i) {
+            const auto first = i < 17 ? Mode::Far : i == 17 ? Mode::Off : i < 31 ? Mode::Near
+                               : i < chunk - 1 ? Mode::Far : i < chunk + 9 ? Mode::Off : Mode::Mid;
+            const auto second = i < 31 || i >= chunk + 9 ? Mode::Near : Mode::Off;
+            if (first != mode) { gated.pcm_planar[n + i] = 0; }
+            if (second != mode) { gated.pcm_planar[2 * n + i] = 0; }
+            if (mode == Mode::Near) {
+                if (first == Mode::Off) { expected[i * 2] += frame.pcm_planar[n + i]; }
+                if (second == Mode::Off) {
+                    const auto dry = frame.pcm_planar[2 * n + i] * std::sqrt(0.5);
+                    expected[i * 2] += dry;
+                    expected[i * 2 + 1] += dry;
+                }
+            }
+        }
+        options.profile = static_cast<rosella::Profile>(mode);
+        if (mode == Mode::Near) {
+            CHECK(renderer->reset().ok());  // must drop all prior modes and dry samples
+        } else {
+            CHECK(rosella::create(options, renderer).ok());
+        }
+        std::vector<double> result;
+        CHECK(renderer->render(gated, result).ok() && renderer->finish(tail).ok());
+        result.insert(result.end(), tail.begin(), tail.end());
+        CHECK(result.size() == expected.size());
+        for (std::size_t j = 0; j < result.size(); ++j) { expected[j] += result[j]; }
+    }
+    for (std::size_t j = 0; j < actual.size(); ++j) {
+        CHECK(std::abs(actual[j] - expected[j]) < 1e-10);
+    }
+    return 0;
+}
+
 int render(const char* path, dekophony::rosella::Filterbank bank, unsigned delay) {
     dekophony::rosella::Options options;
     options.model_path = path;
     options.filterbank = bank;
     options.tail_seconds = 0.02;
+    CHECK(modes(options) == 0);
     std::unique_ptr<dekophony::binaural::Renderer> renderer;
     const auto status = dekophony::rosella::create(options, renderer);
     if (!status.ok()) { std::fprintf(stderr, "%s\n", status.message().c_str()); }

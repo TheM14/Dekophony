@@ -13,7 +13,7 @@ dekophony input.m4a --binaural --binaural-mode near --rosella-filterbank 2
 
 When no path is given (or `--personalized-headphone` is omitted), the CLI looks for `HRTF/binaural.personalized_headphone` next to the executable and fails if missing. Model and filterbank flags apply only to binaural rendering.
 
-`--binaural-mode` defaults to `mid`. `near` sets zero room send; `mid` and `far` use their respective model distance profiles for both direct sound and room reverberation. LFE always enters both ears through a fixed low-frequency response. `off` applies only to [master export](../atmos_master_exporter/docs/object-export.md) metadata.
+`--binaural-mode` defaults to `mid`. `near` sets zero room send; `mid` and `far` use their respective model distance profiles for both direct sound and room reverberation. LFE always enters both ears through a fixed low-frequency response. The CLI accepts only distance profiles for Rosella. Individual objects may select Off in the input scene.
 
 `--rosella-filterbank` selects `1` (Public, default) or `2` (Captured). Both coefficient sets are built in. The renderer compensates for a delay of 961 samples with Public and 448 with Captured.
 
@@ -79,7 +79,8 @@ Output is 48 kHz interleaved `std::vector<double>` ordered `L0, R0, L1, R1, …`
 - `pts_samples` starts at 0 and advances by each frame's actual `N` (variable frame sizes and short final frames are accepted). Callers must provide finite PCM and valid coordinates.
 - Missing `metadata` retains prior positions. Present scenes pair with planes via `audio::object_indices` (skipping LFE/LFE2); pure-Bed streams read fixed coordinates from `program.bed_labels`.
 - Dynamic objects use `qx/qy/qz`, `enable_elevation`, and `not_active` (default `ObjectRenderState` sits at front center; inactive blocks hold previous position; sceneless programmes render at origin). Object `gain_q`, size, zones, and speaker trim are not applied here (see [Mathematics §2](docs/rosella-binaural-math.en.md)).
-- `outer_offset` must be non-negative when a scene is present. Coded event time is `pts_samples + outer_offset + block_offset_samples` (already including element offset). The first scene's first block backfills to sample 0 before processing starts; subsequent blocks add `object_delay_samples`, snap to the nearest 32-sample grid (ties earlier; see [common timing](../../docs/object-audio.en.md#reference-delay-and-event-time)), and apply `ramp_duration_samples`. Upstream supplies object alignment delay; Rosella adds no JOC constant of its own.
+- `outer_offset` must be non-negative when a scene is present. Coded position event time is `pts_samples + outer_offset + block_offset_samples` (already including element offset). The first scene's first block backfills to sample 0 before processing starts; subsequent blocks add `object_delay_samples`, snap to the nearest 32-sample grid (ties earlier; see [common timing](../../docs/object-audio.en.md#reference-delay-and-event-time)), and apply `ramp_duration_samples`. Upstream supplies object alignment delay; Rosella adds no JOC constant of its own.
+- Set [per-object modes](../../docs/object-audio.en.md#per-object-binaural-modes) through `scene.objects[i].blocks[b].render.binaural_mode`. Omission holds the last value. For example, `render.binaural_mode = audio::BinauralMode::Off` selects dry equal-power stereo panning for that object. Changes take effect at individual input samples, independently of position ramps. Each distance retains its filter history and the room tail decays naturally. C clients use [object frame ABI v2](../../docs/object-audio-abi.md).
 
 ## Factory and configuration
 
@@ -88,7 +89,7 @@ Call [`dekophony::rosella::create(options, renderer, summary)`](include/dekophon
 | `Options` field | Values and default |
 |---|---|
 | `model_path` | Required UTF-8 file path (the factory performs no directory search). |
-| `profile` | `Profile::Near` (1), `Far` (2), or `Mid` (3, default) for all full-band objects. |
+| `profile` | `Profile::Near` (1), `Far` (2), or `Mid` (3, default) as the initial profile of each full-band object. |
 | `filterbank` | `Filterbank::Public` (1, default, 961-sample compensation) or `Captured` (2, 448 samples). |
 | `tail_seconds` | Default `5.0`; non-negative finite seconds (even `0` includes the guard block and latency drain). |
 
