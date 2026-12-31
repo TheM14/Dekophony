@@ -51,7 +51,7 @@ Without `-o`, the CLI writes to an `output/` directory next to the executable. T
 
 **Both master formats use 48 kHz, 24-bit integer PCM.** Only LFE carries audio in the bed. When the absolute sample peak exceeds 1, all tracks are attenuated together to −0.1 dBFS before truncation toward zero without dither. The JSON field `master_attenuation_db` records the positive reduction. Object gain remains in the metadata. Allow about 184 MB per minute for temporary storage.
 
-Both formats support 5.1, 7.1 and 7.1.2 beds. DAMF also supports 0.1. Objects and non-LFE bed channels default to Mid, encoded as `undefined` in DAMF. LFE stays Off. Check the [Atmos Master Exporter README](module/atmos_master_exporter/README.en.md) and [export guide (Chinese)](module/atmos_master_exporter/docs/object-export.md) for 0.1 compatibility and strict ADM readers that flag programme names or DBMD.
+Both formats support 5.1, 7.1 and 7.1.2 beds. DAMF also supports 0.1. Objects and non-LFE bed channels default to Mid, encoded as `undefined` in DAMF. LFE stays Off. Check the [Atmos Master Exporter README](module/atmos_master_exporter/README.en.md) and [export guide](module/atmos_master_exporter/docs/object-export.en.md#6-import-compatibility-and-scope-of-verification) for 0.1 compatibility and strict ADM readers that flag programme names or DBMD.
 
 ### Rendering, diagnostics and external PCM
 

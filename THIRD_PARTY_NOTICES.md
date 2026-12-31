@@ -12,7 +12,7 @@
 
 - QMF 分析以 MPEG-4 AAC/SBR 的 640 点原型窗为基础（ISO/IEC 14496-3/AMD1:2003 第 4.B.18.2 节）。脚本读取 [FFmpeg n7.1 的 `sbr_qmf_window_us`](https://github.com/FFmpeg/FFmpeg/blob/n7.1/libavcodec/aacsbrdata.h#L201-L364)，还原下标 384、512 处的符号，再按 v1 约定重排和缩放。
 - 低频 hybrid 的 13 抽头原型与半频点调制见 [3GPP TS 26.405 / ETSI TS 126 405 第 5.2.2 节表 1](https://www.etsi.org/deliver/etsi_ts/126400_126499/126405/06.00.00_60/ts_126405v060000p.pdf#page=8)。脚本读取 [FDK AAC v2.0.3 的 `FDK_hybrid.cpp`](https://github.com/mstorsjo/fdk-aac/blob/v2.0.3/libFDK/src/FDK_hybrid.cpp#L97-L192) 中的 8 路和 4 路原型，按 v1 频带顺序构造分析和重组表。
-- 10 抽头 QMF 合成采用缩放伴随 $X_0 = 256 M^\top P$，其中 $M$ 按时隙堆叠实数形式的分析响应，$P$ 指定 577 个采样的目标延迟。级联响应近似该延迟。
+- 10 抽头 QMF 合成采用缩放伴随 $X_0 = 256 M^\top P$，其中 $M$ 按时隙堆叠实数形式的分析响应， $P$ 指定 577 个采样的目标延迟。级联响应近似该延迟。
 
 独立生成的三张 hybrid 表与 v1 逐字节一致。QMF 分析系数与合成因子乘积按数值误差核验，详见[双耳渲染数学模型第 8 节](module/rosella_binaural_renderer/docs/rosella-binaural-math.md#8-77-带到双耳时域波形的合成)。
 

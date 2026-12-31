@@ -1,6 +1,6 @@
 # Dolby Atmos Master Exporter
 
-[中文](README.md) · [CLI usage](#command-line-usage) · [Standalone build](#standalone-build) · [C++ interface](#c20-object-frame-interface) · [Shared C library](#shared-library-c-abi-v1) · [C file tasks](#c-file-tasks) · [Track mapping & compatibility (ZH)](docs/object-export.md)
+[中文](README.md) · [CLI usage](#command-line-usage) · [Standalone build](#standalone-build) · [C++ interface](#c20-object-frame-interface) · [Shared C library](#shared-library-c-abi-v1) · [C file tasks](#c-file-tasks) · [Track mapping & compatibility](docs/object-export.en.md)
 
 Dolby Atmos object-audio master exporter writing in-memory [`ObjectAudioFrame`](../../docs/object-audio.en.md) streams to **ADM BWF** or **DAMF**. Both formats share [`dekophony::atmos::MasterExporter`](include/dekophony/atmos_master_exporter.h) and a common Bed layout table. This module persists waveforms and spatial metadata only—it performs no decoding, JOC reconstruction, or loudspeaker/binaural rendering.
 
@@ -134,5 +134,5 @@ dekophony_error export_master(const char *input, const char *output, int damf,
 
 ## Integration and verification
 
-- [Track mapping, peak protection, and compatibility guide (Chinese)](docs/object-export.md) covers track indices, peak attenuation math, RF64/AXML/CHNA/DBMD, DAMF events, and measured tool compatibility (AtmosInfo 1.1, Dolby Atmos Conversion Tool 2.1.2).
+- [Track mapping, peak protection, and compatibility guide](docs/object-export.en.md) covers track indices, peak attenuation math, RF64/AXML/CHNA/DBMD, DAMF events, and measured tool compatibility (AtmosInfo 1.1, Dolby Atmos Conversion Tool 2.1.2).
 - [Standalone tests](tests/test_master_export.cpp) verify all seven format/layout combinations, track order, peak protection, quantization, and metadata.
