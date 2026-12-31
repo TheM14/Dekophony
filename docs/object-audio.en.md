@@ -51,3 +51,11 @@ $$
 For subsequent updates [Rosella](../module/rosella_binaural_renderer/README.en.md#input-frames-and-metadata) and DAMF schedule each block at $A(P+W+U+D)$. ADM uses only the first block of each update. The [Dolby equal-power implementation](../module/dolby_equal_power_speaker_renderer/docs/dolby-equal-power-speaker-renderer-math.en.md) preserves the legacy schedule $A(P+D_s+E+U)$ with a separately configurable speaker offset $D_s$. This counts the element offset twice and omits the outer offset. With $P = 1536$, $W = 20$, $E = U = 4$, $D_s = D = 1473$ the first rule gives 3040 and the speaker rule gives 3008. The difference is in event timing. Keep the original fields intact.
 
 Rosella samples the position every 512 samples. A ramp starting at 3008 and lasting 256 samples has advanced by $(3072 - 3008)/256 = 1/4$ at the next query. The renderer compensates its own [filter-bank delay](../module/rosella_binaural_renderer/docs/rosella-binaural-math.en.md) separately.
+
+## Per-object binaural modes
+
+Set `scene.objects[i].blocks[b].render.binaural_mode` to an `audio::BinauralMode` value. Off (0) routes dry stereo, Near (1), Far (2) and Mid (3) select distance profiles. An absent command (`std::nullopt`) holds that object's previous mode, initially the renderer's configured profile (default Mid). The non-LFE declaration order and PCM planes stay unchanged. A mode change can accompany an unchanged position. Supply the full target state for the other properties of each block.
+
+A command at coded time $P+W+U=0$ covers pre-roll from sample zero. Other commands apply at $P+W+U+D$, with the last explicit command winning on a tie. Neither position rounding nor the position ramp applies. For pre-aligned, cropped PCM use $D=0$ and submit the mode in effect at the edit point as the initial value.
+
+AC-4 A-JOC producers resolve each substream's common header first per [ETSI TS 103 190-2, Tables 120a, 120b and 121](https://www.etsi.org/deliver/etsi_ts/103100_103199/10319002/01.03.01_60/ts_10319002v010301p.pdf#page=203). Common `hp_operation_mode` values 0, 1 and 2 force Off, Near and Far. Value 3 selects per-object control, where `hp_render_mode_obj` value 3 means Mid. Send explicit Mid when the header disables headphone metadata or an initial non-differential block omits the mode. A differential omission holds the previous mode.

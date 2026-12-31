@@ -75,6 +75,9 @@ enum class ObjectKind : std::uint8_t {
     kDynamic = 2,
 };
 
+// Resolved headphone command, not the AC-4 common operation mode.
+enum class BinauralMode : std::uint8_t { Off = 0, Near = 1, Far = 2, Mid = 3 };
+
 // Render state of one object in one block (5.5.9 object_info_block).
 struct ObjectRenderState {
     bool not_active = false;
@@ -89,6 +92,8 @@ struct ObjectRenderState {
     std::uint16_t size_q[3] = {0, 0, 0};  // Q15 size per axis
     bool snap = false;
     std::uint16_t divergence_q = 0;  // Q15 divergence width
+    // Absent holds this object's previous mode, initially the renderer default.
+    std::optional<BinauralMode> binaural_mode = std::nullopt;
 };
 
 struct ObjectBlockState {
@@ -214,6 +219,9 @@ struct ObjectAudioFrameView {
         }
         for (const auto& object : scene.objects) {
             if (object.blocks.size() != scene.block_count) { return false; }
+            for (const auto& block : object.blocks) {
+                if (block.render.binaural_mode > BinauralMode::Mid) { return false; }
+            }
         }
         return true;
     }

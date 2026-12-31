@@ -16,7 +16,13 @@
 extern "C" {
 #endif
 
-#define DEKOPHONY_OBJECT_AUDIO_ABI_VERSION 1u
+#define DEKOPHONY_OBJECT_AUDIO_ABI_V1 1u
+#define DEKOPHONY_OBJECT_AUDIO_ABI_VERSION 2u
+
+enum {
+    DEKOPHONY_OBJECT_BINAURAL_OFF = 0, DEKOPHONY_OBJECT_BINAURAL_NEAR = 1,
+    DEKOPHONY_OBJECT_BINAURAL_FAR = 2, DEKOPHONY_OBJECT_BINAURAL_MID = 3
+};
 
 /* Enum constants only. Fields use fixed-width integers, flags use 0 or 1. */
 enum {
@@ -47,6 +53,9 @@ typedef struct dekophony_object_state {
     uint8_t enable_elevation;
     uint8_t size_mode;
     uint8_t snap;
+    /* v2 only. These bytes were padding in v1 and must never be read for v1. */
+    uint8_t has_binaural_mode;  /* 0 holds the previous mode, initially the renderer default */
+    uint8_t binaural_mode;      /* DEKOPHONY_OBJECT_BINAURAL_* when present */
 } dekophony_object_state;
 
 typedef struct dekophony_object_timing {
@@ -147,7 +156,8 @@ static inline int32_t dekophony_object_frame_validate(const dekophony_object_fra
     if (!frame || frame->struct_size != sizeof(*frame)) {
         return DEKOPHONY_ERR_INVALID_ARGUMENT;
     }
-    if (frame->abi_version != DEKOPHONY_OBJECT_AUDIO_ABI_VERSION) {
+    if (frame->abi_version != DEKOPHONY_OBJECT_AUDIO_ABI_VERSION &&
+        frame->abi_version != DEKOPHONY_OBJECT_AUDIO_ABI_V1) {
         return DEKOPHONY_ERR_NOT_SUPPORTED;
     }
     if (!frame->pcm_planar || frame->sample_rate != 48000 || !frame->frame_samples ||
@@ -176,6 +186,16 @@ static inline int32_t dekophony_object_frame_validate(const dekophony_object_fra
 #endif
     for (i = 0; i < scene->object_count; ++i) {
         if (scene->object_kinds[i] > DEKOPHONY_OBJECT_DYNAMIC) { return DEKOPHONY_ERR_INVALID_ARGUMENT; }
+    }
+    if (frame->abi_version != DEKOPHONY_OBJECT_AUDIO_ABI_V1) {
+        uint64_t j;
+        for (j = 0; j < scene->state_count; ++j) {
+            const dekophony_object_state* state = &scene->states[j];
+            if (state->has_binaural_mode > 1 ||
+                (state->has_binaural_mode && state->binaural_mode > DEKOPHONY_OBJECT_BINAURAL_MID)) {
+                return DEKOPHONY_ERR_INVALID_ARGUMENT;
+            }
+        }
     }
     if (scene->program) {
         for (i = 0; i < scene->program->bed_label_count; ++i) {

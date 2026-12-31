@@ -2,11 +2,12 @@
 
 [对象帧、坐标与时钟](object-audio.md) · [C 头文件](../include/dekophony_object_audio.h) · [应用集成](integration.md)
 
-对象音源每次交付一帧，渲染器或导出器可在调用期间读取该帧的所有平面和场景。C ABI v1 适用于同一进程中使用相同平台 C ABI 的组件。两端可以分别管理自己的 C++ 运行库。仅使用数据结构、回调和头文件内的辅助函数时，无需链接 `dekophony_core`。
+对象音源每次交付一帧，渲染器或导出器可在调用期间读取该帧的所有平面和场景。对象帧适用于同一进程中使用相同平台 C ABI 的组件。两端可以分别管理自己的 C++ 运行库。仅使用数据结构、回调和头文件内的辅助函数时，无需链接 `dekophony_core`。
 
 ## 生命周期与版本
 
-- 接收方先调用 `dekophony_object_frame_validate`。v1 要求 `struct_size` 精确匹配，`abi_version` 为 `DEKOPHONY_OBJECT_AUDIO_ABI_VERSION`。版本覆盖所有嵌套记录和数组元素，独立于核心 ABI 8 和低层 ABI 6。
+- 接收方先调用 `dekophony_object_frame_validate`。`struct_size` 必须精确匹配，接受 v1 和 v2。版本覆盖所有嵌套记录和数组元素，独立于核心 ABI 8 和低层 ABI 6。
+- `dekophony_object_frame_init` 默认产生 v2。v2 在 `dekophony_object_state` 的原尾部填充区使用两个字节，记录仍为 36 字节。读取 v1 时忽略这两个字节。`audio::abi::FrameWriter` 对不含模式命令的帧仍发送 v1，含命令时发送 v2。直接构造 C 帧且需要对接旧接收端时，仅在没有模式命令时可设 `abi_version = DEKOPHONY_OBJECT_AUDIO_ABI_V1`。旧接收端会拒绝 v2。
 - 帧、PCM、场景及其所有数组归发送方所有。同步调用返回前，发送方必须保证数据可读且不变。接收方只读，需要跨调用保存的内容由接收方复制。任何一方都不得释放对方的内存。把裸结构写盘或传给其他进程会留下无效指针。
 - `dekophony_object_frame_callback(context, frame)` 使用 `DEKOPHONY_CALL`，Windows 下为 `__cdecl`。返回 `int32_t`，取值见[状态码](../include/dekophony/error.h)。返回 `DEKOPHONY_OK` 表示整帧已接收。异常必须在所属模块内处理。
 - 结构错误返回 `DEKOPHONY_ERR_INVALID_ARGUMENT`，同尺寸但版本不支持返回 `DEKOPHONY_ERR_NOT_SUPPORTED`。检查涵盖长度关系、必要指针和枚举范围。调用方仍须确保每段内存具有声明的实际长度，接收方按自身要求检查时间连续性和属性范围。
@@ -21,6 +22,7 @@
 | `metadata` | 空指针沿用上一场景。非空时 `scene.object_count` 包含 Bed、ISF 和动态对象的全部声明，可与 `frame.object_count` 不同。`object_kinds[i]` 使用 `DEKOPHONY_OBJECT_*`。 |
 | `scene.blocks` | 长度为 `block_count`。所有声明共用同一组块时刻和斜坡长度。块偏移已包含 `sample_offset`。 |
 | `scene.states` | 长度 `state_count = scene.object_count * scene.block_count`。声明 `i` 在块 `b` 的完整状态位于 `i * block_count + b`。使用 64 位算术计算长度和下标。 |
+| `states[j].has_binaural_mode` | v2 中为 0 时保持前值，为 1 时读取 `binaural_mode`，使用 `DEKOPHONY_OBJECT_BINAURAL_OFF/NEAR/FAR/MID` 常量（0/1/2/3）。显式 0 与省略不同。见[采样时刻与继承](object-audio.md#逐对象双耳模式)。 |
 | `scene.program` | 可省略。`bed_labels` 按声明顺序排列，共 `bed_label_count` 项。LFE 和 LFE2 对应共享平面 0，余下声明依序匹配平面 1 起的对象，详见[平面映射](object-audio.md#声明与平面的对应关系)。 |
 | `scene.trim` | 空指针表示没有新的校准记录。保留 warp、全局模式、九项配置及前 16 个旁路标志。此标志数组长度与可传递的 PCM 平面数无关。 |
 | `scene.size_mismatch` | `mismatch_count` 项解析诊断，自建场景通常为空。 |

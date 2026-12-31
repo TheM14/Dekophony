@@ -36,6 +36,8 @@ int main() {
     state.enable_elevation = false;
     state.size_q[2] = 415;
     state.snap = true;
+    state.binaural_mode = BinauralMode::Off;
+    scene.objects[2].blocks[0].render.binaural_mode = BinauralMode::Far;
     scene.has_trim = true;
     scene.trim.configs[8].kind = TrimConfigKind::kExplicit;
     scene.trim.configs[8].height = -1.125;
@@ -47,6 +49,10 @@ int main() {
     dekophony_object_frame wire{};
     ObjectAudioFrameView view;
     CHECK(writer.write(frame.view(), wire) == DEKOPHONY_OK);
+    CHECK(wire.abi_version == DEKOPHONY_OBJECT_AUDIO_ABI_VERSION);
+    CHECK(wire.metadata->states[5].has_binaural_mode && wire.metadata->states[5].binaural_mode == 0);
+    CHECK(wire.metadata->states[4].binaural_mode == DEKOPHONY_OBJECT_BINAURAL_FAR);
+    CHECK(!wire.metadata->states[0].has_binaural_mode);
     CHECK(wire.pcm_planar == frame.pcm_planar.data() && wire.pcm_count == 740);
     CHECK(wire.metadata->state_count == 6 && wire.metadata->states[5].qz == -1337);
     CHECK(reader.read(&wire, view) == DEKOPHONY_OK && view.valid());
@@ -57,6 +63,8 @@ int main() {
     CHECK(view.metadata->program.isf_idx == 4 && view.metadata->program.content_dynamic);
     CHECK(is_lfe_bed_object(*view.metadata, 0) && view.metadata->objects[1].kind == ObjectKind::kIsf);
     const auto& out = view.metadata->objects[2].blocks[1].render;
+    CHECK(out.binaural_mode == BinauralMode::Off);
+    CHECK(view.metadata->objects[2].blocks[0].render.binaural_mode == BinauralMode::Far);
     CHECK(out.qz == -1337 && out.gain_q == 0 && !out.enable_elevation && out.snap && out.size_q[2] == 415);
     CHECK(view.metadata->has_trim && view.metadata->trim.configs[8].height == -1.125);
     CHECK(view.metadata->trim.disable_per_object[15] && view.metadata->size_mismatch[0].parsed_end_bit == 5);
@@ -77,6 +85,22 @@ int main() {
     modified.trim = nullptr;
     CHECK(reader.read(&bad, view) == DEKOPHONY_OK);
     CHECK(view.metadata->program.isf_idx == -1 && !view.metadata->has_trim);
+    // The old record's padding has no meaning, even when a reader reuses its scene.
+    std::vector<dekophony_object_state> states(modified.states, modified.states + modified.state_count);
+    modified.states = states.data();
+    states[5].binaural_mode = 255;
+    CHECK(reader.read(&bad, view) == DEKOPHONY_ERR_INVALID_ARGUMENT);
+    states[5].has_binaural_mode = 255;
+    bad.abi_version = DEKOPHONY_OBJECT_AUDIO_ABI_V1;
+    CHECK(reader.read(&bad, view) == DEKOPHONY_OK);
+    CHECK(!view.metadata->objects[2].blocks[1].render.binaural_mode);
+    state.binaural_mode = static_cast<BinauralMode>(4);
+    CHECK(writer.write(frame.view(), wire) == DEKOPHONY_ERR_INVALID_ARGUMENT);
+    state.binaural_mode.reset();
+    scene.objects[2].blocks[0].render.binaural_mode.reset();
+    CHECK(writer.write(frame.view(), wire) == DEKOPHONY_OK);
+    CHECK(wire.abi_version == DEKOPHONY_OBJECT_AUDIO_ABI_V1);
+    CHECK(reader.read(&wire, view) == DEKOPHONY_OK && !view.metadata->objects[2].blocks[0].render.binaural_mode);
     frame.metadata.reset();
     CHECK(writer.write(frame.view(), wire) == DEKOPHONY_OK);
     CHECK(reader.read(&wire, view) == DEKOPHONY_OK && !view.metadata);

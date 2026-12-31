@@ -15,6 +15,11 @@ static_assert(static_cast<int>(ObjectKind::kBed) == DEKOPHONY_OBJECT_BED &&
 static_assert(static_cast<int>(BedChannel::kLfe) == DEKOPHONY_BED_LFE &&
               static_cast<int>(BedChannel::kLfe2) == DEKOPHONY_BED_LFE2);
 static_assert(static_cast<int>(TrimConfigKind::kExplicit) == DEKOPHONY_TRIM_EXPLICIT);
+static_assert(sizeof(dekophony_object_state) == 36 && offsetof(dekophony_object_state, snap) == 32);
+static_assert(static_cast<int>(BinauralMode::Off) == DEKOPHONY_OBJECT_BINAURAL_OFF &&
+              static_cast<int>(BinauralMode::Near) == DEKOPHONY_OBJECT_BINAURAL_NEAR &&
+              static_cast<int>(BinauralMode::Far) == DEKOPHONY_OBJECT_BINAURAL_FAR &&
+              static_cast<int>(BinauralMode::Mid) == DEKOPHONY_OBJECT_BINAURAL_MID);
 
 namespace detail {
 
@@ -118,6 +123,8 @@ public:
         }
         dekophony_object_frame view{};
         dekophony_object_frame_init(&view);
+        // Keep unextended frames consumable by existing v1 DLLs.
+        if (!frame.metadata || !has_modes_) { view.abi_version = DEKOPHONY_OBJECT_AUDIO_ABI_V1; }
         view.sample_rate = frame.sample_rate;
         view.frame_samples = frame.frame_samples;
         view.pts_samples = frame.pts_samples;
@@ -146,11 +153,17 @@ private:
 
         kinds_.resize(src.object_count);
         states_.resize(count);
+        has_modes_ = false;
         std::size_t slot = 0;
         for (std::size_t i = 0; i < kinds_.size(); ++i) {
             kinds_[i] = static_cast<std::uint8_t>(src.objects[i].kind);
             for (const auto& block : src.objects[i].blocks) {
-                detail::copy_state(states_[slot++], block.render);
+                auto& state = states_[slot++];
+                detail::copy_state(state, block.render);
+                const auto mode = block.render.binaural_mode;
+                state.has_binaural_mode = mode.has_value();
+                state.binaural_mode = mode ? static_cast<std::uint8_t>(*mode) : 0;
+                has_modes_ |= mode.has_value();
             }
         }
         scene_.object_kinds = kinds_.data();
@@ -169,6 +182,7 @@ private:
         scene_.trim = src.has_trim ? &trim_ : nullptr;
     }
 
+    bool has_modes_ = false;
     dekophony_object_scene scene_{};
     dekophony_object_program program_{};
     dekophony_program_trim trim_{};
@@ -190,7 +204,9 @@ public:
         out = {};
         const auto code = dekophony_object_frame_validate(frame);
         if (code != DEKOPHONY_OK) { return static_cast<dekophony_error>(code); }
-        if (frame->metadata) { read_scene(*frame->metadata); }
+        if (frame->metadata) {
+            read_scene(*frame->metadata, frame->abi_version != DEKOPHONY_OBJECT_AUDIO_ABI_V1);
+        }
         out = {frame->sample_rate, frame->pts_samples, frame->frame_samples, frame->object_count,
                frame->outer_offset, frame->object_delay_samples,
                {frame->pcm_planar, static_cast<std::size_t>(frame->pcm_count)},
@@ -201,7 +217,7 @@ public:
       catch (...) { return DEKOPHONY_ERR_INTERNAL; }
 
 private:
-    void read_scene(const dekophony_object_scene& src) {
+    void read_scene(const dekophony_object_scene& src, bool supports_modes) {
         detail::copy_scene_fields(scene_, src);
         scene_.blocks.resize(src.block_count);
         scene_.size_mismatch.resize(src.mismatch_count);
@@ -214,7 +230,12 @@ private:
             object.kind = static_cast<ObjectKind>(src.object_kinds[i]);
             object.blocks.resize(src.block_count);
             for (auto& block : object.blocks) {
-                detail::copy_state(block.render, src.states[slot++]);
+                const auto& state = src.states[slot++];
+                detail::copy_state(block.render, state);
+                block.render.binaural_mode.reset();
+                if (supports_modes && state.has_binaural_mode) {
+                    block.render.binaural_mode = static_cast<BinauralMode>(state.binaural_mode);
+                }
             }
         }
 

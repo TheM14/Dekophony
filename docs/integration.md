@@ -6,7 +6,7 @@
 |---|---|---|
 | 从文件生成母版、扬声器 WAV 或双耳 WAV | [`dekophony_task_execute`](../include/dekophony_core.h) | 库读取输入、调用已选后端、管理写盘与报告数据 |
 | 播放器自己读取数据并逐批接收 PCM | [`dekophony_stream_*`](../include/dekophony_stream.h) | 宿主推入已匹配的码流与 PCM，或直接提供 PCM |
-| 在共享库间传递完整场景和对象 PCM | [对象音频 C ABI v1](object-audio-abi.md) | 发送方保有数据，接收方在同步调用内读取 |
+| 在共享库间传递完整场景和对象 PCM | [对象音频 C ABI](object-audio-abi.md) | 发送方保有数据，接收方在同步调用内读取 |
 | 自制音源、读取场景、替换渲染算法或写出其他格式 | [C++20 组件](../module/README.md) | 调用方选择组件并在内存中交付 `ObjectAudioFrame` |
 
 ## 1. 按需链接 C++ 组件
