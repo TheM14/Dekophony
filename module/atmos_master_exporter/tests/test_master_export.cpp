@@ -394,6 +394,73 @@ void check_fixed_input_bed(audio::ObjectAudioFrame frame) {
 }
 
 // A source with no leading LFE declaration and a non-codec frame length.
+void check_binaural_tracks(ex::Format format) {
+    using Mode = audio::BinauralMode;
+    audio::ObjectAudioFrame frame;
+    frame.object_count = 2;
+    frame.frame_samples = 4200;
+    frame.object_delay_samples = 7;
+    frame.pcm_planar.resize(3 * frame.frame_samples, 0.5f);
+    frame.pcm_planar[0] = 2.0f;  // the LFE peak must attenuate both copies equally
+    auto& scene = frame.metadata.emplace();
+    scene.blocks = {{0, 0}, {6, 0}, {6, 0}, {4130, 0}, {4193, 0}};
+    scene.block_count = 5;
+    scene.object_count = 3;
+    scene.objects.resize(3);
+    scene.program.bed_labels = {audio::BedChannel::kLeft, audio::BedChannel::kLfe};
+    scene.objects[0].kind = scene.objects[1].kind = audio::ObjectKind::kBed;
+    for (auto& object : scene.objects) { object.blocks.resize(5); }
+    scene.objects[0].blocks[0].render.binaural_mode = Mode::Far;
+    scene.objects[1].blocks[0].render.binaural_mode = Mode::Near;  // LFE is ignored
+    auto& blocks = scene.objects[2].blocks;
+    blocks[0].render.binaural_mode = Mode::Near;
+    blocks[1].render.binaural_mode = Mode::Off;  // replaced at the same sample
+    blocks[2].render.binaural_mode = Mode::Mid;
+    blocks[3].render.binaural_mode = Mode::Near;
+    blocks[3].render.qx = 32767;
+    blocks[4].render = blocks[3].render;
+    blocks[4].render.binaural_mode = Mode::Far;  // exactly at EOF
+
+    ex::Options options;
+    options.format = format;
+    options.bed_layout = "5.1";
+    const bool damf = format == ex::Format::Damf;
+    const std::string path = damf ? "modes.atmos" : "modes.wav";
+    ex::MasterExporter writer;
+    CHECK(writer.open(path, options).ok() && writer.write(frame).ok());
+    CHECK(writer.stats().tracks == 8);
+    CHECK(writer.finalize().ok() && writer.stats().tracks == 9);
+    const auto data = read_file(path + (damf ? ".audio" : ""));
+    const auto gain = std::pow(10.0, -0.1 / 20.0) / 2.0;
+    const auto quantize = [gain](float x) {
+        return static_cast<unsigned>(static_cast<float>(x * gain) * 8388607.0f);
+    };
+    for (unsigned n = 0; n < frame.frame_samples; ++n) {
+        const bool near = n < 13 || n >= 4137;
+        const auto row = (damf ? 68 : 80) + 27 * n;
+        CHECK(number(data, row + 9, 3, damf) == quantize(frame.plane(0)[n]));
+        CHECK(number(data, row + 18, 3, damf) == quantize(0.5f));
+        CHECK(number(data, row + 21, 3, damf) == (near ? quantize(0.5f) : 0));
+        CHECK(number(data, row + 24, 3, damf) == (near ? 0 : quantize(0.5f)));
+    }
+    if (damf) {
+        const auto events = read_file(path + ".metadata");
+        for (const auto& [id, mode] : {std::pair{6, "far"}, {7, "near"}, {8, "undefined"}}) {
+            const auto pos = events.find("  - ID: " + std::to_string(id) + "\n");
+            CHECK(pos != std::string::npos);
+            CHECK(events.find(std::string("binauralRenderMode: ") + mode, pos) <
+                  events.find("  - ID: ", pos + 1));
+        }
+        CHECK(fs::remove(path + ".audio") && fs::remove(path + ".metadata"));
+    } else {
+        const auto seg = data.rfind(std::string("\xbd\x6f\x72\xf8", 4));
+        CHECK(seg != std::string::npos);
+        CHECK(data.substr(seg + 142 + 9 + 6, 3) == std::string("\x02\x01\x03", 3));
+        CHECK(writer.stats().transitions == 5);  // one static track and two identical moves
+    }
+    CHECK(fs::remove(path));
+}
+
 void check_timing(audio::ObjectAudioFrame frame) {
     frame.metadata.emplace();
     auto& scene = *frame.metadata;
@@ -443,6 +510,8 @@ int main() try {
     check_lifecycle(frame);
     check_fixed_input_bed(frame);
     check_timing(frame);
+    check_binaural_tracks(ex::Format::AdmBwf);
+    check_binaural_tracks(ex::Format::Damf);
     for (const auto& [name, count] : std::array<std::pair<const char*, unsigned>, 4>{
              {{"0.1", 1}, {"5.1", 6}, {"7.1", 8}, {"7.1.2", 10}}}) {
         ex::Options options;

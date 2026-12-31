@@ -76,8 +76,8 @@ void write_damf_manifest(std::ostream& out, const std::string& filename, const M
     for (std::uint32_t i = 0; i < bed.count; ++i) {
         out << "          - channel: " << bed[i].label << "\n            ID: " << bed_id(bed, i) << '\n';
     }
-    out << (layout.object_count ? "    objects:\n" : "    objects: []\n");
-    for (std::uint32_t i = 0; i < layout.object_count; ++i) {
+    out << (layout.objects.empty() ? "    objects: []\n" : "    objects:\n");
+    for (std::uint32_t i = 0; i < layout.objects.size(); ++i) {
         out << "      - ID: " << first_object_id(bed) + i << '\n';
     }
 }
@@ -139,8 +139,9 @@ void DamfMetadata::submit(const audio::ObjectAudioFrameView& frame) {
     }
 }
 
-std::uint64_t DamfMetadata::write(std::ostream& out, const BedLayout& bed, std::int64_t samples,
+std::uint64_t DamfMetadata::write(std::ostream& out, const MasterLayout& layout, std::int64_t samples,
                                   BinauralMode binaural_mode) const {
+    const auto& bed = layout.bed;
     out.imbue(std::locale::classic());
     out << std::setprecision(12) << "sampleRate: 48000\nevents:\n";
     for (std::uint32_t i = 0; i < bed.count; ++i) {
@@ -157,7 +158,7 @@ std::uint64_t DamfMetadata::write(std::ostream& out, const BedLayout& bed, std::
         std::int64_t sample = 0;
         State origin;
     };
-    std::vector<Cursor> cursors(tracks_.size());
+    std::vector<Cursor> cursors(layout.objects.size());
     std::uint64_t rows = 0;
     const Change initial{0, 0, {}};
     while (out && !cursors.empty()) {
@@ -167,7 +168,8 @@ std::uint64_t DamfMetadata::write(std::ostream& out, const BedLayout& bed, std::
         auto& cursor = *next;
         const auto sample = cursor.sample;
         if (sample >= samples) { break; }
-        const auto& track = tracks_[slot];
+        const auto& object = layout.objects[slot];
+        const auto& track = tracks_[object.source];
         const auto& change = track.empty() ? initial : track[cursor.index];
         const auto& target = change.target;
         const auto& origin = cursor.origin;
@@ -202,7 +204,7 @@ std::uint64_t DamfMetadata::write(std::ostream& out, const BedLayout& bed, std::
         out << "\n    rampLength: " << ramp
             << "\n    trimBypass: " << (s.bypass ? "true" : "false")
             << "\n    dialog: -1\n    music: -1\n    screenFactor: 0\n    depthFactor: 0.25\n"
-            << "    headTrackMode: undefined\n    binauralRenderMode: " << mode_name(binaural_mode) << '\n';
+            << "    headTrackMode: undefined\n    binauralRenderMode: " << mode_name(object.mode) << '\n';
         ++rows;
         const auto last = std::min(end, until - 1);
         if (stepped && sample < last) {

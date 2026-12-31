@@ -105,7 +105,7 @@ Status DamfWriter::finalize(const Options& options, const MasterLayout& layout,
     if (!audio_) { return write_error(path_); }
 
     std::ofstream metadata(staging_ / "new.metadata", std::ios::binary);
-    stats.transitions = metadata_.write(metadata, layout.bed, static_cast<std::int64_t>(stats.samples),
+    stats.transitions = metadata_.write(metadata, layout, static_cast<std::int64_t>(stats.samples),
                                         options.binaural_mode);
     metadata.close();
     if (!metadata) { return write_error(staging_ / "new.metadata"); }

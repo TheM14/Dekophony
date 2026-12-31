@@ -17,7 +17,7 @@
 | `outer_offset` | 本帧外层元数据的采样偏移，默认 0。当前重建器写入 ID11 的外层偏移。 |
 | `object_delay_samples` | 供使用方调度元数据的补偿，普通自建帧默认 0，JOC 输出默认 1473。这个数没有加进 PTS。 |
 
-平面 0 固定留给 LFE，没有 LFE 时写零。平面 $1\ldots M$ 是全频段对象，顺序为下面定义的非 LFE 声明顺序。`plane(i)` 用平面号，零基对象号 $o$ 要取 `plane(o + 1)`。无效平面返回空指针。`valid()` 检查基本形状、采样率、块数、向量长度及双耳模式码，不判断样本是否有限、内容是否对齐或空间属性是否合法。`--keep-raw` 文件在写盘时才变成交错顺序。[母版导出](../module/atmos_master_exporter/docs/object-export.md)在写文件时才根据 Bed 布局决定轨数。内存平面数始终不受选择影响。
+平面 0 固定留给 LFE，没有 LFE 时写零。平面 $1\ldots M$ 是全频段对象，顺序为下面定义的非 LFE 声明顺序。`plane(i)` 用平面号，零基对象号 $o$ 要取 `plane(o + 1)`。无效平面返回空指针。`valid()` 检查基本形状、采样率、块数、向量长度及双耳模式码，不判断样本是否有限、内容是否对齐或空间属性是否合法。`--keep-raw` 文件在写盘时才变成交错顺序。[母版导出](../module/atmos_master_exporter/docs/object-export.md)在写文件时才根据 Bed 布局和各对象使用的双耳模式决定轨数。内存平面数始终不受选择影响。
 
 ## 声明与平面的对应关系
 
@@ -27,7 +27,7 @@
 
 调用 `audio::object_indices(scene)` 可获取非 LFE 声明下标列表。该函数跳过标签为 LFE 或 LFE2 的 Bed 项；在无对应标签时，若 `dynamic_object_only` 与 `lfe_present` 同时为真，首项 `kBed` 声明亦按 LFE 处理。纯动态对象列表无需构造虚拟 LFE 声明。例如，声明依次为 L、R、C、LFE 及两路动态对象（下标 4、5）时，返回的下标列表为 `[0, 1, 2, 4, 5]`，其中首个动态对象位于 `objects[4]` 并对应 `plane(4)`。LFE 与 LFE2 共享平面 0，不另建独立低频平面。
 
-只在表和 PCM 都有对应项的范围内配对。多出的声明依然保存在元数据里，不凭空生成额外声音。多出的 JOC 槽不移动，未被矩阵激活的槽可能还有合成滤波器的短暂尾声。公共数据结构可以存储任意数量的对象槽。杜比等功率扬声器渲染器和 [Rosella Binaural Renderer](../module/rosella_binaural_renderer/README.md#输入帧与元数据) 按实际平面数取样，Rosella 要求同一节目中的平面数保持不变。[母版导出器](../module/atmos_master_exporter/README.md)按首个有效帧确定对象槽数，每份母版支持 0 至 118 个槽。JOC 重建内核和 `PCM_OBJECTS16` 兼容入口仍按 15 个对象槽工作。
+只在表和 PCM 都有对应项的范围内配对。多出的声明依然保存在元数据里，不凭空生成额外声音。多出的 JOC 槽不移动，未被矩阵激活的槽可能还有合成滤波器的短暂尾声。公共数据结构可以存储任意数量的对象槽。杜比等功率扬声器渲染器和 [Rosella Binaural Renderer](../module/rosella_binaural_renderer/README.md#输入帧与元数据) 按实际平面数取样，Rosella 要求同一节目中的平面数保持不变。[母版导出器](../module/atmos_master_exporter/README.md)按首个有效帧确定对象槽数，分轨后每份母版最多支持 118 条对象轨。JOC 重建内核和 `PCM_OBJECTS16` 兼容入口仍按 15 个对象槽工作。
 
 ## 时间块
 
@@ -51,7 +51,7 @@ $$
 |---|---|
 | [Rosella](../module/rosella_binaural_renderer/README.md#输入帧与元数据) | 首状态回填到 0，开始处理后才首次收到场景会报错。后续逐块用 $A(t_b+D)$。要求 $W\ge0$。 |
 | [DAMF](../module/atmos_master_exporter/docs/object-export.md) | 首快照从 0 开始。后续逐块取 $\max(0,A(t_b+D))$，按属性变化写事件。 |
-| [ADM BWF](../module/atmos_master_exporter/docs/object-export.md) | 首状态从 0 开始，后续每帧只取第一块，使用 $A(t_0+D)$。 |
+| [ADM BWF](../module/atmos_master_exporter/docs/object-export.md) | 首状态从 0 开始，后续位置按 $A(t_b+D)$ 对齐。携带逐对象双耳命令时处理全部块，否则只取每帧首块。 |
 | [杜比等功率扬声器](../module/dolby_equal_power_speaker_renderer/README.md#时间与校准) | 首个目标前仅直通布局所含的 LFE。目标使用 $A(P+D_s+E+U_b)$，其中 $D_s$ 默认取 $D$，可由 `metadata_offset` 替换。帧尾仍未到达的目标按顺序写入斜坡状态。 |
 
 例如某次**后续**更新取 $P=1536$、 $W=20$、 $E=4$、 $k_0=0$，于是 $U_0=4$， $t_0=1560$。若 $D_s=D=1473$，Rosella 与两种导出格式的目标起点为 $A(3033)=3040$。扬声器沿用历史规则，忽略 $W$ 并再次计入 $E$，得到 $A(3017)=3008$。相差的 32 点来自事件调度，平面里的 PCM 完全相同。生成端应保留各字段的原义。
@@ -75,7 +75,7 @@ $$
 
 ### 逐对象双耳模式
 
-生产者通过 `scene.objects[i].blocks[b].render.binaural_mode` 提交 `audio::BinauralMode`。编码为 Off（0）、Near（1）、Far（2）、Mid（3）。省略命令时沿用该对象的前值，初始值取渲染器配置（默认 Mid）。显式 Off 是立体声旁路。命令按非 LFE 声明顺序关联原 PCM 平面。内存中的平面数保持不变。位置不变时也可切换模式，位置等其他属性仍须提供该块的完整目标状态。
+生产者通过 `scene.objects[i].blocks[b].render.binaural_mode` 提交 `audio::BinauralMode`。编码为 Off（0）、Near（1）、Far（2）、Mid（3）。省略命令时沿用该对象的前值，初始值取渲染器配置（默认 Mid）。显式 Off 是立体声旁路。命令按非 LFE 声明顺序关联原 PCM 平面。内存中的平面数保持不变，[母版导出器](../module/atmos_master_exporter/docs/object-export.md#动态双耳模式与物理轨)在写文件时按模式分轨。位置不变时也可切换模式，位置等其他属性仍须提供该块的完整目标状态。
 
 时刻 $t_b=0$ 的命令从采样 0 开始生效，覆盖变换预卷。其余命令从 $t_b+D$ 起生效，同一对象同一采样以最后一条显式命令为准。模式不使用位置的 32 点对齐或渐变。若输入已按文件时间轴完成补偿和剪裁，令 $D=0$，把剪入点继承的模式作为初值提交。
 

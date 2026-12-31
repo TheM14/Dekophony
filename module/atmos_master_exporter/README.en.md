@@ -11,7 +11,7 @@ Dolby Atmos object-audio master exporter writing in-memory [`ObjectAudioFrame`](
 
 Input is 48 kHz planar `float32`. Plane 0 carries LFE, followed by `ObjectAudioFrame::object_count` full-band object planes. The first accepted frame fixes the count for the master (0 to 118). Scene declarations and active object counts may vary. Frames from [Multichannel PCM Source](../multichannel_pcm/README.en.md) can be written directly.
 
-Each object slot adds one track to the Bed, up to 128 tracks in total. Only LFE carries audio in the Bed. The other Bed tracks contain silence. With 15 JOC slots, the defaults yield 21 tracks for ADM BWF and 16 for DAMF.
+Each object uses one physical track per distinct [binaural mode](../../docs/object-audio.en.md#per-object-binaural-modes) in the programme. Returning to a mode reuses its track. All copies share the original trajectory. Each sample goes to one track and the others receive zeros. Objects without commands retain one track each. The limits are 118 object tracks after splitting and 128 tracks including the Bed. Only LFE carries audio in the Bed. The other Bed tracks contain silence. With 15 JOC slots, the defaults yield 21 tracks for ADM BWF and 16 for DAMF.
 
 > [!IMPORTANT]
 > **Both ADM BWF and DAMF export fixed 48 kHz, 24-bit signed integer PCM**, matching [Dolby Atmos Music Delivery Playbook p. 7](https://www.dolby.com/siteassets/dolby-creator-lab/dolby-atmos-music-accelerator/dolby-atmos-music-delivery-playbook-1.pdf#page=7).
@@ -90,7 +90,7 @@ All symbols reside in `dekophony::atmos`. `write_view` accepts read-only object-
 |---|---|
 | `format` | Default `Format::AdmBwf`; `Format::Damf` writes the three-file DAMF set. |
 | `bed_layout` | Format default when omitted; explicit empty or unsupported names return `DEKOPHONY_ERR_LAYOUT_UNSUPPORTED`. |
-| `binaural_mode` | Default `BinauralMode::Mid` (also `Off`, `Near`, `Far`, `Unspecified`). LFE is always `Off`. |
+| `binaural_mode` | Initial object mode and non-LFE Bed mode. Default `BinauralMode::Mid` (also `Off`, `Near`, `Far`, `Unspecified`). LFE is always `Off`. |
 | `trajectory_mode` | Default `TrajectoryMode::Compact`; `Dense64` applies to ADM only (DAMF emits events independently). |
 | `adm_trim` | Optional programme-level `ProgramTrim` for ADM (falls back to first trim within the first 64 frames; rejected for DAMF, which tracks per-object bypass flags). |
 
@@ -98,7 +98,7 @@ Operate one `MasterExporter` sequentially per master with UTF-8 paths:
 
 1. `validation_errors(options)` validates without touching disk. `open(path, options)` copies options and populates `stats().bed_layout`. `stats().tracks` stays zero until the first successful write.
 2. `write(frame)` borrows each 48 kHz frame synchronously (`pts_samples == stats().samples`, finite PCM, arbitrary frame lengths). Missing `metadata` retains prior state. An empty `Scene` with zero declarations is an explicit snapshot.
-3. Call `finalize()` after writing at least one frame to apply global peak attenuation, quantize to 24-bit PCM, and publish output (`stats().transitions` counts ADM object blocks or DAMF object events, excluding Beds).
+3. Call `finalize()` after writing at least one frame to apply global peak attenuation, quantize to 24-bit PCM, and publish output (`stats().transitions` counts ADM object blocks or DAMF object events, excluding Beds). `stats().tracks` counts Bed plus input slots while writing and physical tracks after finalization. A split exceeding the limit closes the session with `DEKOPHONY_ERR_INVALID_ARGUMENT` and reports the required object count.
 4. Exceeding the object limit, changing the slot count mid-master, malformed frames and non-finite samples return `DEKOPHONY_ERR_INVALID_ARGUMENT`. Invalid lifecycle calls and empty finalization return `DEKOPHONY_ERR_STATE`. Both errors leave the frame unconsumed and the peak unchanged. I/O errors, post-audio finalize failures, `abort()`, and destruction clean up incomplete files.
 
 Helper functions `damf_manifest_path(path)` and `is_damf_member(manifest, path)` normalize DAMF paths and detect collisions with companion files.

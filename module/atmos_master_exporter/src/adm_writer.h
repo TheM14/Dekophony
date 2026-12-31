@@ -38,6 +38,7 @@ private:
     std::FILE* file_ = nullptr;
     std::string path_;
     adm::TrajectoryBuilder trajectory_;
+    std::optional<adm::TrajectoryBuilder> all_blocks_;
     std::optional<audio::ProgramTrim> trim_;
     std::uint32_t frames_scanned_ = 0;
     bool finalized_ = false;

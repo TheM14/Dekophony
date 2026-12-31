@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string_view>
+#include <vector>
 
 #include "dekophony/atmos_master_exporter.h"
 
@@ -52,10 +53,21 @@ struct BedLayout {
 };
 
 struct MasterLayout {
-    BedLayout bed;
-    std::uint32_t object_count = 0;
+    struct ObjectTrack {
+        std::uint32_t source;
+        BinauralMode mode;
+    };
+    struct Route {
+        std::int64_t start;
+        std::uint32_t track;  // output object index, excluding the bed
+    };
 
-    constexpr std::uint32_t tracks() const { return bed.count + object_count; }
+    BedLayout bed;
+    std::vector<ObjectTrack> objects;
+    std::vector<std::vector<Route>> routes;  // per input plane, starting at sample zero
+    bool has_object_modes = false;
+
+    std::uint32_t tracks() const { return bed.count + static_cast<std::uint32_t>(objects.size()); }
 };
 
 inline constexpr BedLayout kBed01{"0.1", 1, 0, {3}};

@@ -1,13 +1,18 @@
 #include "dekophony/atmos_master_exporter.h"
 
+#include <algorithm>
+#include <array>
 #include <filesystem>
+#include <iterator>
 #include <limits>
+#include <map>
 #include <utility>
 #include <variant>
 
 #include "adm_writer.h"
 #include "damf_writer.h"
 #include "foundation/fs_utf8.h"
+#include "foundation/metadata_timing.h"
 #include "foundation/stages.h"
 #include "master_pcm_spool.h"
 
@@ -44,6 +49,59 @@ struct MasterExporter::State {
     MasterLayout layout;
     std::variant<AdmBwfWriter, DamfWriter> writer;
     MasterPcmSpool pcm_spool;
+    std::vector<std::map<std::int64_t, BinauralMode>> commands;
+
+    void collect_modes(const audio::ObjectAudioFrameView& frame) {
+        if (!frame.metadata) { return; }
+        const auto& scene = *frame.metadata;
+        const auto indices = audio::object_indices(scene);
+        const auto base = static_cast<std::int64_t>(frame.pts_samples) + frame.outer_offset;
+        for (std::size_t i = 0; i < std::min(indices.size(), commands.size()); ++i) {
+            const auto& blocks = scene.objects[indices[i]].blocks;
+            for (std::size_t b = 0; b < blocks.size(); ++b) {
+                const auto mode = blocks[b].render.binaural_mode;
+                if (!mode) { continue; }
+                const auto coded = base + scene.blocks[b].block_offset_samples;
+                const auto sample = timing::binaural_command_sample(coded, frame.object_delay_samples);
+                commands[i][sample] = static_cast<BinauralMode>(*mode);
+            }
+        }
+    }
+
+    // Both master formats need one fixed mode per physical object track.
+    // Resolve duplicate timestamps and clip to presented PCM before allocating
+    // any tracks. Re-entering a mode reuses the same track and trajectory.
+    Status plan_tracks(std::int64_t samples) {
+        layout.routes.resize(commands.size());
+        for (std::uint32_t i = 0; i < commands.size(); ++i) {
+            auto& timeline = commands[i];
+            if (!timeline.empty() && timeline.begin()->first < samples) { layout.has_object_modes = true; }
+            if (timeline.empty() || timeline.begin()->first > 0) { timeline.emplace(0, options.binaural_mode); }
+            const auto first = std::prev(timeline.upper_bound(0));
+            const auto end = timeline.lower_bound(samples);
+            std::array<std::uint32_t, static_cast<unsigned>(BinauralMode::Unspecified) + 1> slots{};
+            for (auto it = first; it != end; ++it) { slots[static_cast<unsigned>(it->second)] = 1; }
+            for (unsigned m = 0; m < slots.size(); ++m) {
+                if (!slots[m]) { continue; }
+                slots[m] = static_cast<std::uint32_t>(layout.objects.size());
+                layout.objects.push_back({i, static_cast<BinauralMode>(m)});
+            }
+            auto& routes = layout.routes[i];
+            for (auto it = first; it != end; ++it) {
+                const auto track = slots[static_cast<unsigned>(it->second)];
+                if (routes.empty() || routes.back().track != track) {
+                    routes.push_back({std::max<std::int64_t>(0, it->first), track});
+                }
+            }
+        }
+        commands.clear();
+        if (layout.objects.size() > kMaxObjects || layout.tracks() > kMaxTracks) {
+            return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOutput,
+                                "binaural split requires " + std::to_string(layout.objects.size()) +
+                                " object tracks (maximum 118 objects, 128 tracks including the bed)");
+        }
+        return Status::success();
+    }
 };
 
 MasterExporter::MasterExporter() = default;
@@ -95,7 +153,7 @@ Status MasterExporter::write_view(const audio::ObjectAudioFrameView& frame) {
         return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOutput,
                             "Atmos master supports at most 118 objects and 128 tracks including the bed");
     }
-    if (stats_.tracks && frame.object_count != layout.object_count) {
+    if (stats_.tracks && frame.object_count != state_->commands.size()) {
         return Status::fail(DEKOPHONY_ERR_INVALID_ARGUMENT, stage::kOutput,
                             "object count must remain constant within a master");
     }
@@ -109,11 +167,12 @@ Status MasterExporter::write_view(const audio::ObjectAudioFrameView& frame) {
     }
     const auto status = state_->pcm_spool.append(frame, stats_);
     if (status.ok()) {
-        // The first accepted PCM frame fixes the track order, even without a scene.
+        // The source count is fixed now. Physical tracks depend on the whole master.
         if (!stats_.tracks) {
-            layout.object_count = frame.object_count;
-            stats_.tracks = layout.tracks();
+            state_->commands.resize(frame.object_count);
+            stats_.tracks = layout.bed.count + frame.object_count;
         }
+        state_->collect_modes(frame);
         std::visit([&](auto& writer) { writer.submit_metadata(frame); }, state_->writer);
     } else if (status.code() == DEKOPHONY_ERR_OUTPUT_WRITE) {
         abort();
@@ -127,6 +186,9 @@ Status MasterExporter::finalize() {
     }
     auto current = std::move(state_);
     auto completed = stats_;
+    const auto plan = current->plan_tracks(static_cast<std::int64_t>(completed.samples));
+    if (!plan.ok()) { return plan; }
+    completed.tracks = current->layout.tracks();
     const auto status = std::visit([&](auto& writer) {
         return writer.finalize(current->options, current->layout, current->pcm_spool, completed);
     }, current->writer);

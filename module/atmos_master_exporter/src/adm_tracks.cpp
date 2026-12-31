@@ -247,7 +247,7 @@ void TrajectoryBuilder::read_fixed_bed(const audio::ProgramState& program) {
     }
 }
 
-void TrajectoryBuilder::submit_frame(const audio::ObjectAudioFrameView& frame) {
+void TrajectoryBuilder::submit_frame(const audio::ObjectAudioFrameView& frame, std::size_t block) {
     if (slots_.empty()) { slots_.resize(frame.object_count); }
     std::int64_t event_sample = static_cast<std::int64_t>(frame.pts_samples) + frame.object_delay_samples;
     std::int64_t ramp_samples = 0;
@@ -258,8 +258,8 @@ void TrajectoryBuilder::submit_frame(const audio::ObjectAudioFrameView& frame) {
         indices = audio::object_indices(*scene);
         event_sample += frame.outer_offset;
         if (!scene->blocks.empty()) {
-            event_sample += scene->blocks[0].block_offset_samples;
-            ramp_samples = scene->blocks[0].ramp_duration_samples;
+            event_sample += scene->blocks[block].block_offset_samples;
+            ramp_samples = scene->blocks[block].ramp_duration_samples;
         }
     }
     for (std::size_t slot = 0; slot < slots_.size(); ++slot) {
@@ -268,12 +268,12 @@ void TrajectoryBuilder::submit_frame(const audio::ObjectAudioFrameView& frame) {
             continue;  // 固定 bed 声道：位置由布局给出，不跟 OAMD 更新
         }
         auto& meta = state.meta;
-        // OAMD block 0 对动态对象显式携带 gain/size/snap；divergence 只在扩展
+        // OAMD 对动态对象显式携带 gain/size/snap；divergence 只在扩展
         // 元素里出现，缺失时按 0 处理，与 speaker 渲染器的逐 payload 语义一致。
         if (scene && slot < indices.size()) {
             const auto& element = scene->objects[indices[slot]];
             if (!element.blocks.empty() && element.kind == audio::ObjectKind::kDynamic) {
-                const auto& render = element.blocks[0].render;
+                const auto& render = element.blocks[block].render;
                 if (render.not_active) {
                     meta.gain = 0.0;
                 } else {
@@ -319,7 +319,6 @@ Status TrajectoryBuilder::build(std::int64_t total_samples, TrajectoryMode mode,
         const auto& state = slots_[i];
         const int object = static_cast<int>(i + 1);
         Track track;
-        track.name = "JOC_Object_" + std::to_string(object);
         if (state.fixed) {
             Keyframe block;
             block.rtime_samples = 0;

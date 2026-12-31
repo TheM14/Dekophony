@@ -19,11 +19,11 @@ struct OamdEvent {
     ObjectMetadata meta;
 };
 
-// ADM uses the first block of each submitted scene and holds missing states.
+// A missing state holds the previous target.
 class TrajectoryBuilder {
 public:
     void submit_frame(const audio::ObjectAudioFrame& frame) { submit_frame(frame.view()); }
-    void submit_frame(const audio::ObjectAudioFrameView& frame);
+    void submit_frame(const audio::ObjectAudioFrameView& frame, std::size_t block = 0);
     Status build(std::int64_t total_samples, TrajectoryMode mode, std::vector<Track>* out) const;
 
 private:

@@ -15,7 +15,7 @@ void write_damf_manifest(std::ostream& out, const std::string& filename, const M
 class DamfMetadata {
 public:
     void submit(const audio::ObjectAudioFrameView& frame);
-    std::uint64_t write(std::ostream& out, const BedLayout& bed, std::int64_t samples,
+    std::uint64_t write(std::ostream& out, const MasterLayout& layout, std::int64_t samples,
                         BinauralMode binaural_mode) const;
 
 private:

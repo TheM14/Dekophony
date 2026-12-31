@@ -81,7 +81,14 @@ void AdmBwfWriter::submit_metadata(const audio::ObjectAudioFrameView& frame) {
         ++frames_scanned_;
         if (!trim_ && frame.metadata && frame.metadata->has_trim) { trim_ = frame.metadata->trim; }
     }
+    // Legacy JOC masters use block zero. An object mode may first appear
+    // later in the stream, so retain the full trajectory from the first
+    // multi-block scene without duplicating the common single-block path.
     trajectory_.submit_frame(frame);
+    const auto count = frame.metadata ? frame.metadata->block_count : 0;
+    if (all_blocks_) { all_blocks_->submit_frame(frame); }
+    if (count > 1 && !all_blocks_) { all_blocks_ = trajectory_; }
+    for (std::size_t b = 1; b < count; ++b) { all_blocks_->submit_frame(frame, b); }
 }
 
 Status AdmBwfWriter::finalize(const Options& options, const MasterLayout& layout,
@@ -106,19 +113,20 @@ Status AdmBwfWriter::finalize(const Options& options, const MasterLayout& layout
     });
     if (!status.ok()) { return status; }
     std::vector<adm::Track> tracks;
-    status = trajectory_.build(static_cast<std::int64_t>(stats.samples), options.trajectory_mode, &tracks);
+    const auto& trajectory = layout.has_object_modes && all_blocks_ ? *all_blocks_ : trajectory_;
+    status = trajectory.build(static_cast<std::int64_t>(stats.samples), options.trajectory_mode, &tracks);
     if (!status.ok()) { return status; }
 
     const auto& trim = options.adm_trim ? options.adm_trim : trim_;
     const auto* program = trim ? &*trim : nullptr;
-    const auto axml = adm::build_axml(tracks, static_cast<double>(stats.samples) / kRate, kRate, layout.bed, program);
+    const auto axml = adm::build_axml(tracks, static_cast<double>(stats.samples) / kRate, kRate, layout, program);
     const auto chna = adm::build_chna(layout);
     std::string dbmd;
     status = adm::build_dbmd(layout, options.binaural_mode, &dbmd, program);
     if (!status.ok()) { return status; }
     status = finish_rf64(axml, chna, dbmd, stats);
     if (status.ok()) {
-        for (const auto& track : tracks) { stats.transitions += track.blocks.size(); }
+        for (const auto& object : layout.objects) { stats.transitions += tracks[object.source].blocks.size(); }
     }
     return status;
 }

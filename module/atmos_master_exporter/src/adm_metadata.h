@@ -31,7 +31,6 @@ struct Keyframe {
 };
 
 struct Track {
-    std::string name;
     std::vector<Keyframe> blocks;
 };
 
@@ -42,8 +41,8 @@ std::string ts(double seconds);
 // AXML carries the Dolby master-file block (content info, trim records, warp
 // mode) and the dbmd chunk carries the per-configuration records and the warp
 // code.
-std::string build_axml(const std::vector<Track>& tracks, double duration_sec, std::uint32_t rate,
-                       const BedLayout& bed, const audio::ProgramTrim* trim = nullptr);
+std::string build_axml(const std::vector<Track>& sources, double duration_sec, std::uint32_t rate,
+                       const MasterLayout& layout, const audio::ProgramTrim* trim = nullptr);
 
 std::string build_chna(const MasterLayout& layout);
 

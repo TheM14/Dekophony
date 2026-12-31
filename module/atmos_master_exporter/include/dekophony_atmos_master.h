@@ -25,7 +25,7 @@ typedef struct dekophony_atmos_master dekophony_atmos_master;
 typedef struct dekophony_atmos_master_config {
     uint32_t struct_size, abi_version;
     uint32_t format;          /* 0 ADM BWF, 1 DAMF */
-    uint32_t binaural_mode;   /* 0 off, 1 near, 2 far, 3 mid, 4 unspecified */
+    uint32_t binaural_mode;   /* default: 0 off, 1 near, 2 far, 3 mid, 4 unspecified */
     uint32_t trajectory_mode; /* 0 compact, 1 dense64 (ADM only) */
     const char* bed_layout;   /* NULL selects the format default */
     const dekophony_program_trim* adm_trim;
@@ -33,7 +33,7 @@ typedef struct dekophony_atmos_master_config {
 
 typedef struct dekophony_atmos_master_stats {
     const char* bed_layout;   /* borrowed until next write, finalize or destroy */
-    uint32_t tracks;          /* bed + objects, zero until the first accepted frame */
+    uint32_t tracks;          /* bed + inputs while writing, final physical count after splitting */
     uint64_t samples, transitions;
     double input_peak, attenuation_db, output_peak;
 } dekophony_atmos_master_stats;

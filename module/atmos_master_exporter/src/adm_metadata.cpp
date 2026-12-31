@@ -131,7 +131,7 @@ std::string build_chna(const MasterLayout& layout) {
         out += "AP_00011001";
         out.push_back('\0');
     }
-    for (std::uint32_t i = 0; i < layout.object_count; ++i) {
+    for (std::uint32_t i = 0; i < layout.objects.size(); ++i) {
         put_u16(&out, static_cast<std::uint16_t>(bed.object_track(i) + 1));
         out += "ATU_" + hex8(bed.object_track(i) + 1);
         out += "AT_0003" + hex4(0x1001 + i) + "_01";
@@ -233,7 +233,9 @@ Status build_dbmd(const MasterLayout& master, BinauralMode mode, std::string* ou
         segment10[base + 14u] = static_cast<char>(balance_byte(listener));
     }
     for (std::uint32_t i = 0; i < track_count; ++i) {
-        segment10[track_modes + i] = static_cast<char>(master.bed.binaural_mode(i, mode));
+        const auto value = i < master.bed.count ? master.bed.binaural_mode(i, mode)
+                                                : master.objects[i - master.bed.count].mode;
+        segment10[track_modes + i] = static_cast<char>(value);
     }
     out->push_back(10);
     put_u16(out, static_cast<std::uint16_t>(segment10.size()));
@@ -243,8 +245,10 @@ Status build_dbmd(const MasterLayout& master, BinauralMode mode, std::string* ou
     return Status::success();
 }
 
-std::string build_axml(const std::vector<Track>& tracks, double duration_sec, std::uint32_t rate,
-                       const BedLayout& bed, const audio::ProgramTrim* trim) {
+std::string build_axml(const std::vector<Track>& sources, double duration_sec, std::uint32_t rate,
+                       const MasterLayout& layout, const audio::ProgramTrim* trim) {
+    const auto& tracks = layout.objects;
+    const auto& bed = layout.bed;
     const double scale = static_cast<double>(rate);
     std::string out;
     out.reserve(64u * 1024u);
@@ -325,10 +329,10 @@ std::string build_axml(const std::vector<Track>& tracks, double duration_sec, st
         out += "</audioChannelFormat>";
     }
     for (std::size_t i = 0; i < tracks.size(); ++i) {
-        const Track& track = tracks[i];
+        const Track& track = sources[tracks[i].source];
         out += "<audioChannelFormat audioChannelFormatID=\"AC_0003" +
                hex4(0x1001 + static_cast<std::uint32_t>(i)) + "\" audioChannelFormatName=\"" +
-               track.name + "\" typeDefinition=\"Objects\" typeLabel=\"0003\">";
+               "JOC_Object_" + std::to_string(i + 1) + "\" typeDefinition=\"Objects\" typeLabel=\"0003\">";
         for (std::size_t k = 0; k < track.blocks.size(); ++k) {
             const Keyframe& block = track.blocks[k];
             out += "<audioBlockFormat audioBlockFormatID=\"AB_0003" +

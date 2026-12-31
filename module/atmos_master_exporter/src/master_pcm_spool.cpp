@@ -77,7 +77,9 @@ Status MasterPcmSpool::write_pcm24(const MasterLayout& layout, ByteOrder order, 
         p[2 - low_byte_index] = static_cast<char>((bits >> 16) & 0xffu);
     };
     const auto& bed = layout.bed;
-    const std::size_t planes = 1u + layout.object_count;
+    const std::size_t planes = 1u + layout.routes.size();
+    const bool split = layout.objects.size() != layout.routes.size();
+    std::vector<std::size_t> cursors(layout.routes.size());
     const std::size_t interleaved_frame_bytes = 3u * layout.tracks();
     std::string packed(kBlockSamples * interleaved_frame_bytes, '\0');
     for (auto remaining = stats.samples; remaining > 0;) {
@@ -86,13 +88,25 @@ Status MasterPcmSpool::write_pcm24(const MasterLayout& layout, ByteOrder order, 
         if (std::fread(block_.data(), sizeof(float), value_count, spool_.get()) != value_count) {
             return Status::fail(DEKOPHONY_ERR_IO, stage::kOutput, "cannot read master PCM spool");
         }
+        // A previously active track may be silent throughout the next block.
+        if (split) { std::fill_n(packed.data(), count * interleaved_frame_bytes, '\0'); }
         for (std::size_t n = 0; n < count; ++n) {
             const float* src = block_.data() + n * planes;
             char* row = packed.data() + n * interleaved_frame_bytes;
             // Silent bed columns remain zero in the reusable output buffer.
             store_pcm24(row + 3u * bed.lfe, src[0]);
-            for (unsigned i = 0; i < layout.object_count; ++i) {
-                store_pcm24(row + 3u * bed.object_track(i), src[i + 1]);
+            if (!split) {
+                for (unsigned i = 0; i < layout.routes.size(); ++i) {
+                    store_pcm24(row + 3u * bed.object_track(i), src[i + 1]);
+                }
+                continue;
+            }
+            const auto sample = static_cast<std::int64_t>(stats.samples - remaining + n);
+            for (unsigned i = 0; i < layout.routes.size(); ++i) {
+                const auto& routes = layout.routes[i];
+                auto& cursor = cursors[i];
+                if (cursor + 1 < routes.size() && routes[cursor + 1].start <= sample) { ++cursor; }
+                store_pcm24(row + 3u * bed.object_track(routes[cursor].track), src[i + 1]);
             }
         }
         const auto status = sink(std::string_view(packed.data(), count * interleaved_frame_bytes));

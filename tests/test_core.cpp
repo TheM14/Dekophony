@@ -374,12 +374,19 @@ void test_oamd_and_adm_helpers() {
     CHECK(x == 1.0 && y == 1.0 && z == 0.0);
 }
 
+atmos::MasterLayout joc_master_layout() {
+    atmos::MasterLayout layout{};
+    layout.bed = atmos::kBed712;
+    for (unsigned i = 0; i < 15; ++i) { layout.objects.push_back({i, atmos::BinauralMode::Mid}); }
+    return layout;
+}
+
 // DBMD segment 10: the nine configuration trims must default to automatic (bit 0
 // of each trim's first byte), and every other field of the block must keep the
 // layout the writer has always produced.
 void test_dbmd_auto_trim() {
     std::string dbmd;
-    CHECK(adm::build_dbmd({atmos::kBed712, 15}, atmos::BinauralMode::Mid, &dbmd).ok());
+    CHECK(adm::build_dbmd(joc_master_layout(), atmos::BinauralMode::Mid, &dbmd).ok());
 
     std::string segment10;
     std::size_t offset = 4;
@@ -822,7 +829,7 @@ void test_dbmd_and_axml_trim() {
     }
 
     std::string dbmd;
-    CHECK(adm::build_dbmd({atmos::kBed712, 15}, atmos::BinauralMode::Mid, &dbmd, &trim).ok());
+    CHECK(adm::build_dbmd(joc_master_layout(), atmos::BinauralMode::Mid, &dbmd, &trim).ok());
     std::string segment9;
     std::string segment10;
     std::size_t offset = 4;
@@ -868,7 +875,7 @@ void test_dbmd_and_axml_trim() {
 
     // Without a trim element the warp field keeps the template's zero.
     std::string plain;
-    CHECK(adm::build_dbmd({atmos::kBed712, 15}, atmos::BinauralMode::Mid, &plain).ok());
+    CHECK(adm::build_dbmd(joc_master_layout(), atmos::BinauralMode::Mid, &plain).ok());
     CHECK(plain.size() > 4);
     std::string plain_segment9;
     offset = 4;
@@ -886,10 +893,7 @@ void test_dbmd_and_axml_trim() {
     CHECK(static_cast<unsigned char>(plain_segment9[152]) == 0u);
 
     std::vector<adm::Track> tracks(15);
-    for (std::size_t i = 0; i < tracks.size(); ++i) {
-        tracks[i].name = "obj" + std::to_string(i);
-    }
-    const std::string axml = adm::build_axml(tracks, 1.0, 48000, atmos::kBed712, &trim);
+    const std::string axml = adm::build_axml(tracks, 1.0, 48000, joc_master_layout(), &trim);
     const std::string expected_block =
         "<DolbyAtmosMasterFile><DolbyMasterContentInfo><render_warp_mode>2</render_warp_mode>"
         "</DolbyMasterContentInfo><DolbyTrimModeSetup>"
@@ -909,15 +913,12 @@ void test_dbmd_and_axml_trim() {
     const std::size_t found = axml.find(expected_block);
     CHECK(found != std::string::npos);
     CHECK(found < axml.find("</audioFormatExtended>"));
-    const std::string plain_axml = adm::build_axml(tracks, 1.0, 48000, atmos::kBed712);
+    const std::string plain_axml = adm::build_axml(tracks, 1.0, 48000, joc_master_layout());
     CHECK(plain_axml.find("<DolbyAtmosMasterFile>") == std::string::npos);
 }
 
 void test_adm_object_metadata() {
     std::vector<adm::Track> tracks(15);
-    for (std::size_t i = 0; i < tracks.size(); ++i) {
-        tracks[i].name = "obj" + std::to_string(i);
-    }
     adm::Keyframe block;
     block.duration_samples = 48000;
     block.meta.gain = 0.5;
@@ -926,7 +927,7 @@ void test_adm_object_metadata() {
     block.meta.size[2] = 0.516155;
     block.meta.divergence = 0.25;
     tracks[1].blocks.push_back(block);
-    const std::string axml = adm::build_axml(tracks, 1.0, 48000, atmos::kBed712);
+    const std::string axml = adm::build_axml(tracks, 1.0, 48000, joc_master_layout());
     CHECK(axml.find("<width>0.516155</width><height>0.516155</height><depth>0.516155</depth>") !=
           std::string::npos);
     CHECK(axml.find("<gain gainUnit=\"linear\">0.500000</gain>") != std::string::npos);
@@ -934,7 +935,7 @@ void test_adm_object_metadata() {
 
     // Default metadata writes no fields.
     tracks[1].blocks[0].meta = adm::ObjectMetadata{};
-    const std::string plain = adm::build_axml(tracks, 1.0, 48000, atmos::kBed712);
+    const std::string plain = adm::build_axml(tracks, 1.0, 48000, joc_master_layout());
     CHECK(plain.find("<width>") == std::string::npos);
     CHECK(plain.find("<gain ") == std::string::npos);
     CHECK(plain.find("<objectDivergence ") == std::string::npos);
