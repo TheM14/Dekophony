@@ -2,6 +2,29 @@
 
 [简体中文](CHANGELOG.md)
 
+## v2.3.0
+
+**Each object can now switch binaural modes independently during playback.** Supply Off, Near, Mid or Far in object audio frames. Rosella switches modes at the specified sample, and the ADM BWF and DAMF exporters split each object into tracks according to the modes it uses.
+
+### Rosella binaural rendering
+
+- Mode changes are independent of position updates. Even a stationary object can switch modes within a processing block. Each distance profile retains its own filter history, and existing room reverberation decays naturally after a switch.
+- In Off mode, Rosella uses equal-power stereo panning based on the object's horizontal position and keeps the dry signal aligned with the filtered paths. Objects without mode commands still use the configured profile, which defaults to Mid.
+
+### ADM BWF and DAMF export
+
+- The first object frame sets the full-band object count for the entire master. The exporter accepts 0 to 118 input objects. E-AC-3 JOC reconstruction still produces 15 full-band object slots and one LFE channel.
+- Each object uses one track per distinct binaural mode. For example, Near → Mid → Near uses two tracks and reuses the first track when the object returns to Near. All tracks for an object share its complete spatial trajectory. Each sample goes only to the track for the current mode. LFE is written once.
+- After splitting, the limits are 118 object tracks and 128 total tracks including the bed. If either limit is exceeded, the exporter reports an error with the required object track count. File tasks report the final track count and samples per track when export completes.
+- The ADM BWF programme name changed from `EAC3JOC_Export` to `Atmos_Master`.
+
+### Developer APIs and documentation
+
+- The C++ `ObjectRenderState` now has an optional `binaural_mode` field. Omitting it keeps the object's previous mode. Switching modes requires no additional input PCM planes.
+- The object frame C ABI is now v2. Updated receivers still accept v1 frames. The C++ `FrameWriter` sends v2 only for frames with mode commands and v1 otherwise.
+- `dekophony_object_frame_init` defaults to v2. When constructing C frames for a v1-only receiver, omit mode commands and set `abi_version` to `DEKOPHONY_OBJECT_AUDIO_ABI_V1`.
+- Expanded the Rosella mathematical model to cover mode changes and filter state. Added an English guide to ADM BWF and DAMF export.
+
 ## v2.2.0
 
 **Dekophony now reads `.eb3` files encoded in Blu-ray mode.** You can scan metadata, render audio and export masters without removing the embedded timecode first.
