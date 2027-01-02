@@ -80,6 +80,25 @@ void test_public_modulation() {
     }
 }
 
+void test_public_synthesis() {
+    using namespace dekophony::hrtf;
+    auto tables = public_filterbank_tables();
+    PublicFilterbank bank(tables, 1);
+    // Force the general sparse map by adding a zero coefficient.
+    tables.hybrid_indices.insert(tables.hybrid_indices.end(), {0, 0, 0, 0});
+    tables.hybrid_values.push_back(0);
+    ++tables.hybrid_count;
+    PublicFilterbank general(tables, 1);
+    constexpr std::size_t rows = 11;  // One eight-row block and three single rows.
+    std::vector<Complex> input(rows * kHybridBands), folded, ref;
+    for (std::size_t i = 0; i < input.size(); ++i) {
+        input[i] = {std::sin(0.3 * i), std::cos(0.7 * i)};
+    }
+    bank.synthesize_hybrid(input, rows, &folded);
+    general.synthesize_hybrid(input, rows, &ref);
+    check(folded == ref, "hybrid collapse preserves the component map");
+}
+
 void test_reference_and_streaming() {
     constexpr std::size_t slots = 24;
     constexpr std::size_t channels = 2;
@@ -307,6 +326,7 @@ void test_bank_latency_and_reset() {
 
 int main() {
     test_public_modulation();
+    test_public_synthesis();
     test_reference_and_streaming();
     test_latency();
     test_bank_selection();

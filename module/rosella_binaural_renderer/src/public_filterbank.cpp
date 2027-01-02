@@ -332,56 +332,70 @@ private:
 class HybridSynthesis {
 public:
     explicit HybridSynthesis(const PublicFilterbankTables& tables) {
-        const std::size_t rows = tables.hybrid_indices.size() / 4u;
-        mapping_.reserve(rows);
-        for (std::size_t index = 0u; index < rows; ++index) {
-            Entry entry;
-            for (int field = 0; field < 4; ++field) {
-                entry.index[static_cast<std::size_t>(field)] =
-                    tables.hybrid_indices[index * 4u + static_cast<std::size_t>(field)];
-            }
-            entry.gain = tables.hybrid_values[index];
-            mapping_.push_back(entry);
+        // Only collapse a map with the exact built-in component order and gains.
+        // Preserve arbitrary maps supplied to PublicFilterbank.
+        if (standard_map(tables)) { return; }
+        const auto& indices = tables.hybrid_indices;
+        for (std::size_t i = 0; i < indices.size(); i += 4) {
+            mapping_.push_back({2u * indices[i] + indices[i + 1],
+                                2u * indices[i + 2] + indices[i + 3], tables.hybrid_values[i / 4]});
         }
+        generic_ = true;
     }
 
     // hybrid: [slots, channels, 77]; output: [slots, channels, 64] complex.
-    // The sparse map moves a real or imaginary part of one band into a real or
-    // imaginary part of another, so the two components are accumulated apart.
     void process(const std::vector<Complex>& hybrid, std::size_t slots, std::size_t channels,
                  std::vector<Complex>* output) const {
         const std::size_t rows = slots * channels;
-        std::vector<double> real(rows * kQmfBands, 0.0);
-        std::vector<double> imaginary(rows * kQmfBands, 0.0);
-        for (std::size_t slot = 0u; slot < slots; ++slot) {
-            for (std::size_t channel = 0u; channel < channels; ++channel) {
-                const std::size_t row = slot * channels + channel;
-                const Complex* source = hybrid.data() + row * kHybridBands;
-                for (const Entry& entry : mapping_) {
-                    const double value = entry.index[1] == 0u ? source[entry.index[0]].real()
-                                                             : source[entry.index[0]].imag();
-                    if (value == 0.0) {
-                        continue;
-                    }
-                    double* destination =
-                        (entry.index[3] == 0u ? real.data() : imaginary.data()) + row * kQmfBands;
-                    destination[entry.index[2]] += value * entry.gain;
-                }
-            }
-        }
-        // Every output element is assigned from the two accumulators below, so the
-        // zero fill that `assign` performed was dead; only the size is needed.
         output->resize(rows * kQmfBands);
-        for (std::size_t index = 0u; index < output->size(); ++index) {
-            (*output)[index] = Complex(real[index], imaginary[index]);
+        for (std::size_t row = 0; row < rows; ++row) {
+            const Complex* x = hybrid.data() + row * kHybridBands;
+            Complex* y = output->data() + row * kQmfBands;
+            if (generic_) {
+                std::fill_n(y, kQmfBands, Complex{});
+                for (const auto& entry : mapping_) {
+                    const double v = reinterpret_cast<const double*>(x)[entry.input];
+                    if (v != 0.0) {
+                        reinterpret_cast<double*>(y)[entry.output] += v * entry.gain;
+                    }
+                }
+                continue;
+            }
+            y[0] = x[0] + std::conj(x[1]) + x[2] + std::conj(x[3]) + x[4] + x[6] + x[7] + x[9];
+            y[1] = x[5] + x[8] + x[10] + x[12];
+            y[2] = x[11] + x[13] + x[14] + x[15];
+            std::copy_n(x + kLowHybridBands, kQmfBands - 3, y + 3);
         }
     }
 
 private:
+    static bool standard_map(const PublicFilterbankTables& tables) {
+        constexpr int low[kLowHybridBands] = {0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 2, 1, 2, 2, 2};
+        if (tables.hybrid_indices.size() != 8 * kHybridBands ||
+            tables.hybrid_values.size() != 2 * kHybridBands) {
+            return false;
+        }
+        for (int band = 0; band < kHybridBands; ++band) {
+            const int target = band < kLowHybridBands ? low[band] : band - kLowHybridBands + 3;
+            for (int c = 0; c < 2; ++c) {
+                const int i = 2 * band + c;
+                const auto* entry = tables.hybrid_indices.data() + 4 * i;
+                const double gain = c == 1 && (band == 1 || band == 3) ? -1.0 : 1.0;
+                if (entry[0] != band || entry[1] != c || entry[2] != target || entry[3] != c ||
+                    tables.hybrid_values[i] != gain) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     struct Entry {
-        std::size_t index[4] = {0u, 0u, 0u, 0u};
-        double gain = 0.0;
+        std::size_t input;
+        std::size_t output;
+        double gain;
     };
+    bool generic_ = false;
     std::vector<Entry> mapping_;
 };
 
