@@ -192,9 +192,47 @@ void complex_multiply_avx512(double* out, const double* left, const double* righ
     }
 }
 
+// Reuse each pair of coefficient vectors across eight independent rows.
+// Both the full block and the remainder visit the 128 taps in order.
+template <std::size_t Rows>
+void synthesis_rows(const double* values, const double* basis, double* out) noexcept {
+    constexpr std::size_t outputs = kSynthesisBands * kSynthesisRanks;
+    constexpr std::size_t width = kWideSynthesisGroup;
+    static_assert(width == 16 && outputs % width == 0);
+    for (std::size_t first = 0; first < outputs; first += width) {
+        __m512d lo[Rows]{}, hi[Rows]{};
+        const double* weights = basis + first * kSynthesisTaps;
+        for (std::size_t tap = 0; tap < kSynthesisTaps; ++tap, weights += width) {
+            const auto a = _mm512_loadu_pd(weights);
+            const auto b = _mm512_loadu_pd(weights + 8);
+            for (std::size_t r = 0; r < Rows; ++r) {
+                const auto x = _mm512_set1_pd(values[r * kSynthesisTaps + tap]);
+                lo[r] = _mm512_add_pd(lo[r], _mm512_mul_pd(x, a));
+                hi[r] = _mm512_add_pd(hi[r], _mm512_mul_pd(x, b));
+            }
+        }
+        for (std::size_t r = 0; r < Rows; ++r) {
+            _mm512_storeu_pd(out + r * outputs + first, lo[r]);
+            _mm512_storeu_pd(out + r * outputs + first + 8, hi[r]);
+        }
+    }
+}
+
+void qmf_synthesis_basis_avx512(const double* values, const double* basis, double* out,
+                               std::size_t rows) noexcept {
+    constexpr std::size_t outputs = kSynthesisBands * kSynthesisRanks;
+    std::size_t r = 0;
+    for (; r + 8 <= rows; r += 8) {
+        synthesis_rows<8>(values + r * kSynthesisTaps, basis, out + r * outputs);
+    }
+    for (; r < rows; ++r) {
+        synthesis_rows<1>(values + r * kSynthesisTaps, basis, out + r * outputs);
+    }
+}
+
 const Kernels kAvx512{
     &fft_butterflies_avx512,
-    nullptr,  // qmf_synthesis_basis: four ranks do not fill a 512-bit vector
+    &qmf_synthesis_basis_avx512,
     &hybrid_low_join_avx512,
     &qmf_analysis_taps_avx512,
     &complex_multiply_avx512,

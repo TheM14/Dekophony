@@ -403,20 +403,19 @@ private:
 class QmfSynthesis {
 public:
     QmfSynthesis(const PublicFilterbankTables& tables, std::size_t channels)
-        : channels_(channels), basis_(tables.qmf_basis), taps_(tables.qmf_taps) {
+        : channels_(channels), taps_(tables.qmf_taps) {
         history_.assign(9u * channels_ * kQmfBands * kSynthesisRank, 0.0);
-        // The dispatched basis kernel reads the four ranks of one (band, tap) as
-        // one vector, so the shipped [band][rank][tap] table is reordered once
-        // here.  The weights are the same doubles, only their order differs.
-        const std::size_t bands = static_cast<std::size_t>(kQmfBands);
-        const std::size_t ranks = static_cast<std::size_t>(kSynthesisRank);
-        const std::size_t taps = dsp::kQmfFftSize;
-        basis_by_tap_.resize(bands * taps * ranks);
-        for (std::size_t band = 0u; band < bands; ++band) {
-            for (std::size_t tap = 0u; tap < taps; ++tap) {
-                for (std::size_t rank = 0u; rank < ranks; ++rank) {
-                    basis_by_tap_[(band * taps + tap) * ranks + rank] =
-                        basis_[(band * ranks + rank) * taps + tap];
+        // Transpose once into [output group][tap][independent outputs].
+        // Each group's consecutive outputs are in (band, rank) order.
+        constexpr auto outputs = kQmfBands * kSynthesisRank;
+        constexpr auto taps = simd::kSynthesisTaps;
+        const auto width = simd::synthesis_group_width();
+        basis_by_tap_.resize(outputs * taps);
+        for (std::size_t first = 0; first < outputs; first += width) {
+            for (std::size_t tap = 0; tap < taps; ++tap) {
+                for (std::size_t i = 0; i < width; ++i) {
+                    basis_by_tap_[first * taps + tap * width + i] =
+                        tables.qmf_basis[(first + i) * taps + tap];
                 }
             }
         }
@@ -427,35 +426,16 @@ public:
     // qmf: [slots, channels, 64]; output: [slots*64, channels] real.
     void process(const std::vector<Complex>& qmf, std::size_t slots, std::vector<double>* output) {
         const std::size_t rows = slots * channels_;
-        // [row][band][component] staging for the basis application.  Both staging
-        // planes and the joined window are reusable scratch: every element of each is
-        // written before it is read, so the buffers are sized once and kept instead of
-        // being allocated and zero-filled on every call.
-        const std::size_t flat_size = rows * dsp::kQmfFftSize;
-        if (flat_.size() < flat_size) {
-            flat_.resize(flat_size);
-        }
-        for (std::size_t row = 0u; row < rows; ++row) {
-            for (int band = 0; band < kQmfBands; ++band) {
-                flat_[row * dsp::kQmfFftSize + static_cast<std::size_t>(band) * 2u] =
-                    qmf[row * kQmfBands + static_cast<std::size_t>(band)].real();
-                flat_[row * dsp::kQmfFftSize + static_cast<std::size_t>(band) * 2u + 1u] =
-                    qmf[row * kQmfBands + static_cast<std::size_t>(band)].imag();
-            }
-        }
-        // The sums are written straight into the joined window: the destination index
-        // is known up front, the summation order is untouched, and the application
-        // itself is dispatched -- the four ranks of a band are four independent dot
-        // products over the same 128 values, so they share a vector while every lane
-        // keeps the tap order and the two roundings of `sum +=`.
+        // std::complex<double> arrays expose interleaved real/imaginary doubles.
+        // Accumulate directly into the joined window, retaining tap order.
         const std::size_t history_size = 9u * channels_ * kQmfBands * kSynthesisRank;
         const std::size_t joined_size = history_size + rows * kQmfBands * kSynthesisRank;
         if (joined_.size() < joined_size) {
             joined_.resize(joined_size);
         }
         std::copy(history_.begin(), history_.end(), joined_.begin());
-        simd::qmf_synthesis_basis(flat_.data(), basis_by_tap_.data(),
-                                       joined_.data() + history_size, rows);
+        simd::qmf_synthesis_basis(reinterpret_cast<const double*>(qmf.data()), basis_by_tap_.data(),
+                                  joined_.data() + history_size, rows);
         std::copy(joined_.begin() + static_cast<std::ptrdiff_t>(joined_size - history_size),
                   joined_.begin() + static_cast<std::ptrdiff_t>(joined_size), history_.begin());
 
@@ -487,11 +467,9 @@ public:
 
 private:
     std::size_t channels_;
-    std::vector<double> basis_;   // [64][4][128]
-    std::vector<double> basis_by_tap_;  // [64][128][4], the same weights transposed
+    std::vector<double> basis_by_tap_;
     std::vector<double> taps_;    // [64][10][4]
     std::vector<double> history_; // [9][channels][64][4]
-    std::vector<double> flat_;    // scratch, [rows][128], fully written per call
     std::vector<double> joined_;  // scratch, [9 + slots][channels][64][4]
 };
 

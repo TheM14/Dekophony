@@ -47,6 +47,8 @@ The [dispatcher](dispatch.cpp) reads `DEKOPHONY_SIMD` on first use. Automatic se
 
 The [platform probe](cpu_probe.cpp) checks CPU and OS support on x86. Linux AArch64 checks ASIMD with `getauxval(AT_HWCAP)`. Other AArch64 builds assume it is available. On x86-64 the `sse2` tier returns the reference function table from `kernels_scalar.cpp`. A dispatch log identifies the tier even when it shares that implementation.
 
+On AVX-512, `qmf_synthesis_basis` processes eight input rows and 16 outputs at a time, accumulating all 128 taps in order for each output. It handles remaining rows individually. The synthesis table follows the active kernel's layout, with 16 weights per group on AVX-512 and four on other tiers.
+
 ## Historical measurements
 
 30-second reference cases, one binary with only `DEKOPHONY_SIMD` switched (DSP stage,
@@ -72,8 +74,7 @@ ctest --test-dir build -C Release -R rosella -V
 ## Adding support for an instruction set
 
 1. Implement the supported kernels in `kernels_intrin_<isa>.cpp`. Leave the remaining
-   pointers as `nullptr` for per-kernel fallback, as for `qmf_synthesis_basis` in the
-   AVX-512 unit.
+   pointers as `nullptr` for per-kernel fallback.
 2. In `CMakeLists.txt`, add the file to `DEKOPHONY_SIMD_SOURCES` and set
    `DEKOPHONY_SIMD_HAVE_<ISA>=1` and the compiler flag. Update `Isa`, `isa_rank`,
    `isa_compiled`, `isa_supported` and the `DEKOPHONY_SIMD` name table in `simd.h`

@@ -96,15 +96,22 @@ Isa selected_isa() noexcept;
 // Which ISA actually implements `kernel` after the per-kernel fallback.
 Isa active_isa(Kernel kernel) noexcept;
 
+// Number of (band, rank) outputs packed together at each tap. Resolve this
+// from the active kernel so that a forced narrower ISA uses its own layout.
+inline constexpr std::size_t kWideSynthesisGroup = 16;
+inline std::size_t synthesis_group_width() noexcept {
+    return active_isa(Kernel::qmf_synthesis_basis) == Isa::avx512
+               ? kWideSynthesisGroup : kSynthesisRanks;
+}
+
 // The dispatched kernels; a slot is never null.
 struct Kernels {
     void (*fft_butterflies)(double* data, std::size_t size, const double* twiddle,
                             const std::size_t* stage_begin) noexcept = nullptr;
 
     // values: [rows][kSynthesisTaps] real/imaginary of the 64 bands of one row.
-    // basis:  the same weights the caller holds, reordered rank-minor, so that
-    //         (band, tap) addresses its kSynthesisRanks weights contiguously:
-    //         basis[(band * kSynthesisTaps + tap) * kSynthesisRanks + rank].
+    // basis:  [group][kSynthesisTaps][width], width = synthesis_group_width().
+    //         Each group covers width consecutive outputs in (band, rank) order.
     // out:    [rows][kSynthesisBands][kSynthesisRanks], rank-minor as well.
     //
     // Each of the four ranks is an independent dot product over the row, so the

@@ -5,6 +5,11 @@ if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
     enable_testing()
 endif()
 include(../../cmake/DekophonyNative.cmake)
+# Keep separate rounding of multiply and add in the scalar reference, the
+# SIMD kernels and the independent test calculations.
+if(NOT MSVC AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    add_compile_options(-ffp-contract=off)
+endif()
 add_subdirectory(src/simd)
 
 add_library(rosella_binaural_renderer STATIC

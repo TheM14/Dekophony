@@ -40,6 +40,8 @@ GCC 和 Clang 对应使用 `-mavx2` 和 `-mavx512f`。`dispatch.cpp` 在运行�
 
 [平台探测](cpu_probe.cpp)在 x86 上检查处理器能力和操作系统对向量状态的支持。Linux AArch64 通过 `getauxval(AT_HWCAP)` 检查 ASIMD，其他 AArch64 构建按可用处理。x86-64 的 `sse2` 档位复用 `kernels_scalar.cpp` 的函数表。日志中的档位名表示派发选择，项目没有单独的 SSE2 实现文件。
 
+`qmf_synthesis_basis` 在 AVX-512 上一次处理 8 行输入和 16 个输出，每个输出按原顺序累加 128 个抽头。剩余行逐行计算。合成表按实际选中的内核重排，AVX-512 每组 16 个权重，其他内核每组 4 个。
+
 ## 历史测量
 
 以下测量使用 30 秒参考用例和同一份二进制文件，仅改变 `DEKOPHONY_SIMD`。DSP 耗时取自 `t_render_dsp`。
@@ -64,7 +66,7 @@ ctest --test-dir build -C Release -R rosella -V
 ## 新增指令集支持
 
 1. 在 `kernels_intrin_<isa>.cpp` 中实现新指令集支持的内核。未实现的函数指针保留为 `nullptr`，
-   派发器会逐个内核回退。AVX-512 的 `qmf_synthesis_basis` 采用此方式。
+   派发器会逐个内核回退。
 2. 在 `CMakeLists.txt` 中将源文件加入 `DEKOPHONY_SIMD_SOURCES`，设置 `DEKOPHONY_SIMD_HAVE_<ISA>=1`
    和相应的编译选项。在 `simd.h` 和 `dispatch.cpp` 中更新 `Isa`、`isa_rank`、`isa_compiled`、
    `isa_supported` 与 `DEKOPHONY_SIMD` 名称表。

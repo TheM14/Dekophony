@@ -97,6 +97,33 @@ void test_public_synthesis() {
     bank.synthesize_hybrid(input, rows, &folded);
     general.synthesize_hybrid(input, rows, &ref);
     check(folded == ref, "hybrid collapse preserves the component map");
+    std::vector<double> actual;
+    bank.synthesize_qmf(folded, rows, &actual);
+    std::vector<double> basis(rows * 64 * 4);
+    for (std::size_t row = 0; row < rows; ++row) {
+        for (std::size_t out = 0; out < 64 * 4; ++out) {
+            double sum = 0;
+            for (std::size_t tap = 0; tap < 128; ++tap) {
+                const auto x = folded[row * 64 + tap / 2];
+                sum += (tap % 2 ? x.imag() : x.real()) * tables.qmf_basis[out * 128 + tap];
+            }
+            basis[row * 64 * 4 + out] = sum;
+        }
+    }
+    for (std::size_t row = 0; row < rows; ++row) {
+        for (std::size_t band = 0; band < 64; ++band) {
+            double expected = 0;
+            for (std::size_t lag = 0; lag <= row && lag < 10; ++lag) {
+                double sum = 0;
+                for (std::size_t rank = 0; rank < 4; ++rank) {
+                    sum += basis[((row - lag) * 64 + band) * 4 + rank] *
+                           tables.qmf_taps[(band * 10 + lag) * 4 + rank];
+                }
+                expected += sum;
+            }
+            check(actual.at(row * 64 + band) == expected, "synthesis retains scalar tap order");
+        }
+    }
 }
 
 void test_reference_and_streaming() {

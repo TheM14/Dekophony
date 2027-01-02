@@ -580,6 +580,7 @@ $$
 
 - **滤波器组核验。** [滤波器组测试](../tests/test_rosella_filterbank.cpp) 检查两套滤波器组的分段处理一致性及复位前后的冲激响应主峰延迟（Public 961 点、Captured 448 点）。对 Captured，测试还使用[独立参考向量](../tests/rosella_filterbank_vectors.h)核对 QMF 分析、混合子带分解、重组与 QMF 合成，并检查声道隔离。
 - **Public 分析。** 用两条独立的 128 点 FFT 支路作参考，核对三个通道跨段处理时全部 64 个频带的复数输出。
+- **Public 合成。** 将低频重组与通用稀疏映射逐值对照，再用逐抽头的标量点积核对合成输出。测试覆盖完整的 8 行块和剩余的 3 行。
 - **渲染器端到端核验。** [公开接口测试](../tests/test_rosella_binaural.cpp) 在提供 `.personalized_headphone` 模型时，分别使用两套滤波器组对第 19 个对象施加幅度为 0.25 的脉冲，核对 1601 采样一次性提交与拆分为 111 + 1490 采样分次提交的输出一致性，同时验证独立 LFE 渲染、`finish` 排空与 `reset` 复位行为。
 - **分段与声源隔离。** 两个方向不同的对象输入互为相反数的信号，检查输出未被抵消，并逐值比较一次提交与跨 64、512 和 98,304 采样边界分次提交的完整输出。
 - **实现文件与适用边界。** [Public 分析与合成表](../src/public_filterbank_tables.cpp) 与 [Captured 原型及旋转表](../src/captured_filterbank_tables.h) 随组件提供，两套滤波器组分别实现于 [`PublicFilterbank`](../src/public_filterbank.cpp) 与 [`CapturedFilterbank`](../src/captured_filterbank.cpp)；[模型解析](../src/rosella_model.cpp) 与 [方向场及房间运算](../src/rosella_renderer.cpp) 依赖调用方提供的个性化模型数据，更换模型文件将直接改变方向频响与房间尾声。上述核验针对数值实现、线性一致性与时间调度约定，不构成对特定 HRTF 模型在所有听者上主观听感的普遍结论。
