@@ -2,6 +2,21 @@
 
 [简体中文](CHANGELOG.md)
 
+## v2.3.1
+
+**In testing, Rosella binaural rendering took about half as long on average as in v2.3.0.**
+
+### Rosella binaural rendering
+
+- For each channel and time slot, the Public filter bank now performs QMF analysis with one 64-point complex FFT in place of two 128-point FFTs. Synthesis applies the standard subband mapping directly and computes several output rows in parallel on processors with AVX-512.
+- Rosella processes 16 time slots at a time and retains separate filter histories for each object and distance profile. Room convolution transforms the input of each subband once and applies the full room response for each ear separately.
+- When loading a pHRTF model, Rosella checks every directional projection coefficient for both ears. It reuses projection products for the same object only if the field offset is zero and each right-ear column exactly matches the corresponding left-ear column or its negation. All other models retain independent projections for each ear.
+
+### Output compatibility
+
+- Internal calculations retain Float64 precision. Object position interpolation, binaural mode switch timing and rendering latency are unchanged. Existing configurations and API calls need no changes.
+- Int24 output matched v2.3.0 bit for bit on all real-world material tested. Only test streams designed to hit a quantization boundary showed a difference of 1 LSB.
+
 ## v2.3.0
 
 **Each object can now switch binaural modes independently during playback.** Supply Off, Near, Mid or Far in object audio frames. Rosella switches modes at the specified sample, and the ADM BWF and DAMF exporters split each object into tracks according to the modes it uses.
