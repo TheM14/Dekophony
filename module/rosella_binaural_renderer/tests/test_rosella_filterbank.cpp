@@ -3,11 +3,13 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <limits>
 #include <memory>
 #include <numbers>
 #include <span>
 #include <vector>
 
+#include "direction_projection.h"
 #include "fft.h"
 #include "public_filterbank.h"
 #include "rosella_bank.h"
@@ -124,6 +126,49 @@ void test_public_synthesis() {
             check(actual.at(row * 64 + band) == expected, "synthesis retains scalar tap order");
         }
     }
+}
+
+void test_shared_projection() {
+    using namespace dekophony::hrtf;
+    SharedProjection shared;
+    std::vector<double> l(2 * kHybridBands * kDirectionTerms), r(l.size());
+    std::array<double, kDirectionTerms> x;
+    for (int j = 0; j < kDirectionTerms; ++j) { x[j] = std::cos(j * 0.37); }
+    for (std::size_t i = 0; i < l.size(); ++i) {
+        const auto term = (i / 2) % kDirectionTerms;
+        if (i / (2 * kDirectionTerms) == 1) { continue; }  // a completely empty band
+        l[i] = std::sin(0.7 * i);
+        r[i] = term % 2 ? -l[i] : l[i];
+    }
+    shared.prepare(l, r, 0.0);
+    check(shared.enabled(), "exact column parity permits shared projection");
+    Complex a[kHybridBands]{}, b[kHybridBands]{};
+    shared.apply(x.data(), a, b);
+    for (int band = 0; band < kHybridBands; ++band) {
+        Complex left{}, right{};
+        for (int j = 0; j < kDirectionTerms; ++j) {
+            const auto i = (band * kDirectionTerms + j) * 2;
+            left += Complex(l[i], l[i + 1]) * x[j];
+            right += Complex(r[i], r[i + 1]) * x[j];
+        }
+        check(a[band] == left && b[band] == right, "shared projection equals independent dot products");
+    }
+    shared.prepare(l, r, std::numeric_limits<double>::min());
+    check(!shared.enabled(), "nonzero ear offset requires independent bases");
+    shared.prepare(l, r, 0.0);
+    const double last = r.back();
+    r.back() = -last;
+    shared.prepare(l, r, 0.0);
+    check(!shared.enabled(), "one inconsistent imaginary sign invalidates a column");
+    r.back() = std::nextafter(last, 0.0);
+    shared.prepare(l, r, 0.0);
+    check(!shared.enabled(), "one ULP cannot be treated as symmetry");
+    r.back() = last;
+    shared.prepare(l, std::span(r).first(r.size() - 1), 0.0);
+    check(!shared.enabled(), "reject incomplete fields");
+    l.back() = r.back() = std::numeric_limits<double>::infinity();
+    shared.prepare(l, r, 0.0);
+    check(!shared.enabled(), "non-finite fields cannot share products");
 }
 
 void test_reference_and_streaming() {
@@ -354,6 +399,7 @@ void test_bank_latency_and_reset() {
 int main() {
     test_public_modulation();
     test_public_synthesis();
+    test_shared_projection();
     test_reference_and_streaming();
     test_latency();
     test_bank_selection();

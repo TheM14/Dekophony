@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "direction_projection.h"
 #include "fft.h"
 #include "rosella_bank.h"
 #include "rosella_model.h"
@@ -26,7 +27,6 @@ static_assert(static_cast<int>(audio::BinauralMode::Near) == static_cast<int>(Ro
               static_cast<int>(audio::BinauralMode::Mid) == static_cast<int>(RosellaProfile::Mid) &&
               static_cast<int>(audio::BinauralMode::Far) == static_cast<int>(RosellaProfile::Far));
 constexpr int kOutputChannels = 2;
-constexpr int kDirectionTerms = 36;
 constexpr int kBlockSamples = 512;
 constexpr int kFrameSamples = 1536;
 constexpr int kRoomBands = 64;
@@ -311,7 +311,7 @@ const DirectResult& special_lfe_direct() {
 DirectResult direct_and_room_send(const RosellaModel& model,
                                   const std::vector<double>& field_left,
                                   const std::vector<double>& field_right, const double position[3],
-                                  int profile_index) {
+                                  int profile_index, const SharedProjection& projection) {
     const RosellaDistanceProfile& profile =
         model.profiles[static_cast<std::size_t>(profile_index)];
     const ProfileGeometry geometry = profile_geometry(model, position, profile_index);
@@ -365,22 +365,26 @@ DirectResult direct_and_room_send(const RosellaModel& model,
     DirectResult result;
     Complex left[kHybridBands] = {};
     Complex right[kHybridBands] = {};
-    for (int band = 0; band < kHybridBands; ++band) {
-        double left_real = 0.0;
-        double left_imag = 0.0;
-        double right_real = 0.0;
-        double right_imag = 0.0;
-        for (int term = 0; term < kDirectionTerms; ++term) {
-            const std::size_t index =
-                (static_cast<std::size_t>(band) * kDirectionTerms + static_cast<std::size_t>(term)) *
-                2u;
-            left_real += field_left[index] * basis_minus[term];
-            left_imag += field_left[index + 1u] * basis_minus[term];
-            right_real += field_right[index] * basis_plus[term];
-            right_imag += field_right[index + 1u] * basis_plus[term];
+    if (projection.enabled()) {
+        projection.apply(basis_minus, left, right);
+    } else {
+        for (int band = 0; band < kHybridBands; ++band) {
+            double left_real = 0.0;
+            double left_imag = 0.0;
+            double right_real = 0.0;
+            double right_imag = 0.0;
+            for (int term = 0; term < kDirectionTerms; ++term) {
+                const std::size_t index =
+                    (static_cast<std::size_t>(band) * kDirectionTerms + static_cast<std::size_t>(term)) *
+                    2u;
+                left_real += field_left[index] * basis_minus[term];
+                left_imag += field_left[index + 1u] * basis_minus[term];
+                right_real += field_right[index] * basis_plus[term];
+                right_imag += field_right[index + 1u] * basis_plus[term];
+            }
+            left[band] = Complex(left_real, left_imag);
+            right[band] = Complex(right_real, right_imag);
         }
-        left[band] = Complex(left_real, left_imag);
-        right[band] = Complex(right_real, right_imag);
     }
     if (delayed_ear >= 0) {
         Complex phase[kHybridBands];
@@ -829,6 +833,7 @@ public:
         model_ = &model;
         field_left_ = &field_left;
         field_right_ = &field_right;
+        projection_.prepare(field_left, field_right, model.model_scalars[0]);
         room_ = std::make_unique<RoomFir>(model, room_impulse_slots);
         if (!room_->valid()) {
             return render_fail(DEKOPHONY_ERR_NOT_SUPPORTED, "alternate Rosella table-A room mode");
@@ -869,7 +874,7 @@ public:
             result = special_lfe_direct();
         } else {
             result = direct_and_room_send(*model_, *field_left_, *field_right_, position,
-                                          effective_profile);
+                                          effective_profile, projection_);
         }
         for (int ear = 0; ear < 2; ++ear) {
             for (int band = 0; band < kHybridBands; ++band) {
@@ -928,6 +933,7 @@ private:
     const RosellaModel* model_ = nullptr;
     const std::vector<double>* field_left_ = nullptr;
     const std::vector<double>* field_right_ = nullptr;
+    SharedProjection projection_;
     std::unique_ptr<RoomFir> room_;
     std::vector<Complex> gains_;
     std::vector<double> room_sends_;
