@@ -477,6 +477,8 @@ $$
 
 After inverse DFT, the $L - 1$ overlap samples saved from the previous batch are added to the start of the result, the first $K$ slots are emitted, and the trailing $L - 1$ slots are retained (overlap-add). For a full batch $K = 1536$, $K + L - 1 = 5631$, so $F = 8192$. Note that this FFT operates along the **time axis of a single hybrid subband**, distinct from the sample-axis filterbank FFTs of Section 3.
 
+Both ears use the same room input spectrum for a given hybrid band. The implementation holds one band of input at a time and multiplies it by the spectrum of each ear's full $L$-tap response. It stores $L-1$ contiguous overlap values per ear and band. When $K<L-1$, unconsumed overlap contributes to the history retained for the next batch.
+
 ---
 
 ## 8. Synthesis from 77 Hybrid Bands to Stereo PCM

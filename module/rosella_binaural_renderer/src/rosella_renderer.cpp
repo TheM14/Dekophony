@@ -757,7 +757,8 @@ public:
             // inside every butterfly of every one of the 3 * kRoomBands transforms.
             forward_plan_ = std::make_unique<dsp::FftPlan>(fft_size, false);
             inverse_plan_ = std::make_unique<dsp::FftPlan>(fft_size, true);
-            line_.assign(fft_size, Complex(0.0, 0.0));
+            line_.resize(fft_size);
+            input_fft_.resize(fft_size);
             for (int ear = 0; ear < 2; ++ear) {
                 for (int band = 0; band < kRoomBands; ++band) {
                     for (int slot = 0; slot < length_; ++slot) {
@@ -769,88 +770,39 @@ public:
                     }
                     std::fill(line_.begin() + length_, line_.end(), Complex(0.0, 0.0));
                     dsp::fft_radix2(&line_, *forward_plan_);
-                    for (std::size_t index = 0u; index < fft_size; ++index) {
-                        // Band-major, so that the spectrum multiply below reads both
-                        // of its operands as runs instead of striding through them
-                        // one complex per cache line.  Same values, same places.
-                        kernel_fft_[(static_cast<std::size_t>(ear) * kRoomBands +
-                                     static_cast<std::size_t>(band)) *
-                                        fft_size +
-                                    index] = line_[index];
-                    }
+                    const std::size_t plane = static_cast<std::size_t>(ear) * kRoomBands + band;
+                    std::copy(line_.begin(), line_.end(), kernel_fft_.data() + plane * fft_size);
                 }
             }
             fft_cache_size_ = fft_size;
         }
-        // input_fft_ and block_ are indexed linearly and every entry of each is written
-        // before it is read (the per-band forward transform fills input_fft_ column by
-        // column, and the inverse transform fills block_ entry by entry), so their zero
-        // fills were dead.  The line buffer, by contrast, is handed to fft_radix2,
-        // which transforms exactly data->size() entries -- it therefore has to keep the
-        // exact length and the exact initialisation it had as a local.
-        if (line_.size() != fft_size) {
-            line_.assign(fft_size, Complex(0.0, 0.0));
-        }
-        const std::size_t input_fft_size = fft_size * kRoomBands;
-        if (input_fft_.size() < input_fft_size) {
-            input_fft_.resize(input_fft_size);
-        }
-        for (int band = 0; band < kRoomBands; ++band) {
-            for (std::size_t slot = 0u; slot < slots; ++slot) {
-                line_[slot] = values[slot * kHybridBands + static_cast<std::size_t>(band)];
+        // One full-length forward transform per band serves both ears. Keep
+        // the original overlap-add length, even when slots < tail_length.
+        const std::size_t tail_length = static_cast<std::size_t>(length_ - 1);
+        for (std::size_t band = 0; band < kRoomBands; ++band) {
+            for (std::size_t slot = 0; slot < slots; ++slot) {
+                input_fft_[slot] = values[slot * kHybridBands + band];
             }
-            std::fill(line_.begin() + static_cast<std::ptrdiff_t>(slots), line_.end(),
-                      Complex(0.0, 0.0));
-            dsp::fft_radix2(&line_, *forward_plan_);
-            for (std::size_t index = 0u; index < fft_size; ++index) {
-                // Band-major, matching kernel_fft_, so that the spectrum multiply
-                // reads both operands as runs.
-                input_fft_[static_cast<std::size_t>(band) * fft_size + index] = line_[index];
-            }
-        }
-        const std::size_t block_size = needed * 2u * kRoomBands;
-        if (block_.size() < block_size) {
-            block_.resize(block_size);
-        }
-        for (int ear = 0; ear < 2; ++ear) {
-            for (int band = 0; band < kRoomBands; ++band) {
-                // Both planes are band-major now, so this is one contiguous complex
-                // product per (ear, band) and the dispatched kernel puts neighbouring
-                // complexes in its lanes; each product keeps the caller's four
-                // multiplies and two roundings.
+            std::fill(input_fft_.begin() + static_cast<std::ptrdiff_t>(slots), input_fft_.end(),
+                      Complex{});
+            dsp::fft_radix2(&input_fft_, *forward_plan_);
+            for (std::size_t ear = 0; ear < kOutputChannels; ++ear) {
+                const auto plane = ear * kRoomBands + band;
                 simd::complex_multiply(
                     reinterpret_cast<double*>(line_.data()),
-                    reinterpret_cast<const double*>(
-                        input_fft_.data() + static_cast<std::size_t>(band) * fft_size),
-                    reinterpret_cast<const double*>(
-                        kernel_fft_.data() +
-                        (static_cast<std::size_t>(ear) * kRoomBands +
-                         static_cast<std::size_t>(band)) *
-                            fft_size),
+                    reinterpret_cast<const double*>(input_fft_.data()),
+                    reinterpret_cast<const double*>(kernel_fft_.data() + plane * fft_size),
                     fft_size);
                 dsp::fft_radix2(&line_, *inverse_plan_);
-                for (std::size_t slot = 0u; slot < needed; ++slot) {
-                    block_[(slot * 2u + static_cast<std::size_t>(ear)) * kRoomBands +
-                           static_cast<std::size_t>(band)] = line_[slot];
+                Complex* overlap = tail_.data() + plane * tail_length;
+                for (std::size_t i = 0; i < tail_length; ++i) {
+                    line_[i] += overlap[i];
                 }
-            }
-        }
-        const std::size_t tail_length = static_cast<std::size_t>(length_ - 1);
-        for (std::size_t index = 0u; index < tail_length * 2u * kRoomBands; ++index) {
-            block_[index] += tail_[index];
-        }
-        for (std::size_t slot = 0u; slot < slots; ++slot) {
-            for (int ear = 0; ear < 2; ++ear) {
-                for (int band = 0; band < kRoomBands; ++band) {
-                    (*output)[slot * 2u * kHybridBands + static_cast<std::size_t>(ear) * kHybridBands +
-                              static_cast<std::size_t>(band)] =
-                        block_[(slot * 2u + static_cast<std::size_t>(ear)) * kRoomBands +
-                               static_cast<std::size_t>(band)];
+                for (std::size_t slot = 0; slot < slots; ++slot) {
+                    (*output)[(slot * kOutputChannels + ear) * kHybridBands + band] = line_[slot];
                 }
+                std::copy_n(line_.data() + slots, tail_length, overlap);
             }
-        }
-        for (std::size_t index = 0u; index < tail_length * 2u * kRoomBands; ++index) {
-            tail_[index] = block_[slots * 2u * kRoomBands + index];
         }
         return Status::success();
     }
@@ -859,12 +811,11 @@ private:
     int length_ = 0;
     bool valid_ = false;
     std::vector<Complex> kernel_;
-    std::vector<Complex> tail_;
+    std::vector<Complex> tail_;  // [ear][band][length - 1]
     std::vector<Complex> kernel_fft_;
     std::size_t fft_cache_size_ = 0u;
     std::vector<Complex> line_;       // scratch, exactly fft_size entries
-    std::vector<Complex> input_fft_;  // scratch, [fft_size][kRoomBands], fully written
-    std::vector<Complex> block_;      // scratch, [needed][2][kRoomBands], fully written
+    std::vector<Complex> input_fft_;  // One band, shared by both ears.
     std::unique_ptr<dsp::FftPlan> forward_plan_;
     std::unique_ptr<dsp::FftPlan> inverse_plan_;
 };
