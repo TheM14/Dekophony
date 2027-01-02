@@ -18,20 +18,11 @@ namespace dekophony::hrtf {
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
-constexpr std::size_t kQmfLength = dsp::kQmfFftSize;
 constexpr int kQmfTaps = 10;
 constexpr int kSynthesisRank = 4;
 constexpr int kSynthesisTaps = 10;
 
 // ----------------------------------------------------------- filterbank -----
-
-// One shared forward plan for the 128-point QMF transform.  The analysis bank runs
-// it 2 * slots * channels times per chunk, so the twiddle recurrence is built once
-// instead of being re-derived inside every butterfly.
-const dsp::FftPlan& qmf_fft_plan() {
-    static const dsp::FftPlan plan(dsp::kQmfFftSize, false);
-    return plan;
-}
 
 // Public 64-band complex QMF analysis (public_filterbank.QmfAnalysis).
 class QmfAnalysis {
@@ -39,7 +30,7 @@ public:
     static_assert(static_cast<std::size_t>(kQmfBands) == simd::kQmfAnalysisBands,
                   "the dispatched accumulate is written for this band count");
     QmfAnalysis(const PublicFilterbankTables& tables, std::size_t channels)
-        : channels_(channels), coefficients_(tables.qmf_analysis) {
+        : channels_(channels), spectrum_(kQmfBands) {
         history_.assign(9u * channels_ * kQmfBands, 0.0);
         // The polyphase MAC consumes one coefficient per band, so the shipped
         // [band][tap] layout makes its inner loop a stride-10 gather.  Transposing
@@ -50,21 +41,16 @@ public:
             for (int tap = 0; tap < kQmfTaps; ++tap) {
                 coefficients_by_lag_[static_cast<std::size_t>(tap) * kQmfBands +
                                      static_cast<std::size_t>(band)] =
-                    coefficients_[static_cast<std::size_t>(band) * kQmfTaps +
-                                  static_cast<std::size_t>(tap)];
+                    tables.qmf_analysis[static_cast<std::size_t>(band) * kQmfTaps +
+                                        static_cast<std::size_t>(tap)];
             }
         }
-        premultiply_.resize(kQmfBands);
-        post_.resize(kQmfBands);
-        even_post_.resize(kQmfBands);
         for (int band = 0; band < kQmfBands; ++band) {
             const double phase = static_cast<double>(band);
             premultiply_[static_cast<std::size_t>(band)] =
                 std::polar(1.0, -kPi * phase / 128.0);
             post_[static_cast<std::size_t>(band)] =
                 std::polar(1.0, -3.0 * (phase + 0.5) * kPi / 128.0);
-            even_post_[static_cast<std::size_t>(band)] =
-                Complex(0.0, band % 2 == 0 ? 1.0 : -1.0);
         }
     }
 
@@ -132,57 +118,42 @@ public:
         // Every output element is assigned below, so the size is all that has to be
         // established; a resize of an already correctly sized buffer touches nothing.
         output->resize(slots * channels_ * kQmfBands);
-        std::array<Complex, dsp::kQmfFftSize> even_spectrum{};
-        std::array<Complex, dsp::kQmfFftSize> odd_spectrum{};
-        for (std::size_t slot = 0u; slot < slots; ++slot) {
-            for (std::size_t channel = 0u; channel < channels_; ++channel) {
-                const double* even_values = even_.data() + (slot * channels_ + channel) * kQmfBands;
-                const double* odd_values = odd_.data() + (slot * channels_ + channel) * kQmfBands;
-                transform(even_values, &even_spectrum);
-                transform(odd_values, &odd_spectrum);
-                Complex* destination =
-                    output->data() + (slot * channels_ + channel) * kQmfBands;
-                for (int band = 0; band < kQmfBands; ++band) {
-                    destination[band] = odd_spectrum[static_cast<std::size_t>(band)] +
-                                        even_spectrum[static_cast<std::size_t>(band)] *
-                                            even_post_[static_cast<std::size_t>(band)];
-                }
+        // For real polyphase sums O, E, pack (O + iE) * exp(-i*pi*p/128).
+        // Its 64-point DFT at m gives the even output 2m before post-rotation.
+        // Conjugating bin 63-m supplies both the opposite sign on E and the
+        // extra half-bin phase of output 2m+1. Each row is a single channel.
+        static const dsp::FftPlan plan(kQmfBands, false);
+        for (std::size_t row = 0; row < slots * channels_; ++row) {
+            const auto offset = row * kQmfBands;
+            for (int p = 0; p < kQmfBands; ++p) {
+                spectrum_[p] = Complex(odd_[offset + p], even_[offset + p]) * premultiply_[p];
+            }
+            dsp::fft_radix2(&spectrum_, plan);
+            Complex* destination = output->data() + offset;
+            for (int m = 0; m < kQmfBands / 2; ++m) {
+                destination[2 * m] = spectrum_[m] * post_[2 * m];
+                destination[2 * m + 1] = std::conj(spectrum_[kQmfBands - 1 - m]) * post_[2 * m + 1];
             }
         }
     }
 
 private:
-    void transform(const double* values, std::array<Complex, dsp::kQmfFftSize>* spectrum) {
-        for (int band = 0; band < kQmfBands; ++band) {
-            (*spectrum)[static_cast<std::size_t>(band)] =
-                Complex(values[band], 0.0) * premultiply_[static_cast<std::size_t>(band)];
-        }
-        for (int index = kQmfBands; index < dsp::kQmfFftSize; ++index) {
-            (*spectrum)[static_cast<std::size_t>(index)] = Complex(0.0, 0.0);
-        }
-        dsp::fft_radix2(spectrum, qmf_fft_plan());
-        for (int band = 0; band < kQmfBands; ++band) {
-            (*spectrum)[static_cast<std::size_t>(band)] *= post_[static_cast<std::size_t>(band)];
-        }
-    }
-
     std::size_t channels_;
-    std::vector<double> coefficients_;  // [64][10]
+    std::vector<Complex> spectrum_;   // One packed row, reused across calls.
     std::vector<double> coefficients_by_lag_;  // [10][64], the same values transposed
     std::vector<double> history_;       // [9][channels][64]
     std::vector<double> joined_;        // scratch, [9 + slots][channels][64]
     std::vector<double> even_;          // scratch, [slots][channels][64], zeroed per call
     std::vector<double> odd_;           // scratch, [slots][channels][64], zeroed per call
-    std::vector<Complex> premultiply_;
-    std::vector<Complex> post_;
-    std::vector<Complex> even_post_;
+    std::array<Complex, kQmfBands> premultiply_;
+    std::array<Complex, kQmfBands> post_;
 };
 
 // Sparse 64-QMF to 77-hybrid analysis (public_filterbank.HybridAnalysis).
 class HybridAnalysis {
 public:
     HybridAnalysis(const PublicFilterbankTables& tables, std::size_t channels)
-        : channels_(channels), low_kernel_(tables.hybrid_low) {
+        : channels_(channels) {
         history_.assign(12u * channels_ * 3u * 2u, 0.0);
         high_history_.assign(6u * channels_ * 61u, Complex(0.0, 0.0));
         // The dispatched join walks one term at a time and adds its 32 weights to
@@ -201,7 +172,7 @@ public:
                                                static_cast<std::size_t>(lag);
                     for (std::size_t output = 0u; output < outputs; ++output) {
                         low_by_term_[term * outputs + output] =
-                            low_kernel_[source * outputs + output];
+                            tables.hybrid_low[source * outputs + output];
                     }
                 }
             }
@@ -348,7 +319,6 @@ public:
 
 private:
     std::size_t channels_;
-    std::vector<double> low_kernel_;   // [3][2][13][16][2]
     std::vector<double> low_by_term_;  // [78][32], the same weights in the caller's term order
     std::vector<double> low_values_;   // scratch, [block][78]
     std::vector<double> low_out_;      // scratch, [block][32]

@@ -144,7 +144,7 @@ O_p = \sum_{\ell \in \lbrace 1,3,5,7,9 \rbrace} a_{p,\ell} x_{t-\ell}[p], \qquad
 E_p = \sum_{\ell \in \lbrace 0,2,4,6,8 \rbrace} a_{p,\ell} x_{t-\ell}[p].
 $$
 
-随后对每条支路逐项乘以预旋转因子 $e^{-j\pi p/128}$，尾部补 64 个零后执行 128 点 DFT，截取前 64 项并乘以后旋转因子 $e^{-j3\pi(k+1/2)/128}$。合并预旋转、DFT 核与后旋转相位，定义 $64 \times 64$ 复调制矩阵 $\mathbf{T} \in \mathbb{C}^{64 \times 64}$：
+在等价的双支路表示中，每条支路逐项乘以预旋转因子 $e^{-j\pi p/128}$，尾部补 64 个零后执行 128 点 DFT，截取前 64 项并乘以后旋转因子 $e^{-j3\pi(k+1/2)/128}$。这三项相位合成 $64 \times 64$ 复调制矩阵 $\mathbf{T} \in \mathbb{C}^{64 \times 64}$。
 
 $$
 T_{k,p} = \exp\left[-\frac{j\pi}{128}\bigl((2k+1)p + 3(k + 1/2)\bigr)\right].
@@ -162,7 +162,19 @@ j(-1)^k, & \ell\ \text{为偶数},
 Q_k[t] = \sum_{\ell=0}^{9}\sum_{p=0}^{63} [\mathbf{A}_{\mathrm{QMF}}]_{k,64\ell+p} x_{t-\ell}[p].
 $$
 
-式中相位步进 $(2k+1)\pi/128$ 正对应半带偏移的名义中心频率 $(k+1/2) \times 375\thinspace\mathrm{Hz}$。矩阵表示揭示了各子带对同一 640 点历史窗口的线性投影关系，实际计算则借助两次 128 点 FFT 完成。
+相位步进 $(2k+1)\pi/128$ 对应半带偏移的名义中心频率 $(k+1/2) \times 375\thinspace\mathrm{Hz}$。实现利用 $O_p,E_p$ 均为实数，将同一通道同一时隙的两条支路合成一次 64 点复 FFT。
+
+$$
+Z_m=\mathcal{F}_{64}\!\left((O_p+jE_p)e^{-j\pi p/128}\right)_m,\qquad
+R_k=e^{-j3\pi(k+1/2)/128}.
+$$
+
+$$
+Q_{2m}[t]=R_{2m} Z_m,\qquad
+Q_{2m+1}[t]=R_{2m+1}\overline{Z_{63-m}},\qquad 0\le m<32.
+$$
+
+偶数带的相位指数含 $(4m+1)p$。对频点 $63-m$ 取共轭会将 $jE_p$ 变为 $-jE_p$，预旋转和 DFT 的乘积变为 $e^{-j\pi(4m+3)p/128}$，恰好给出奇数带。该恒等式只依赖分析调制公式。内部保留双精度，蝶形顺序的变化可能引起末位舍入差异。若两次计算的结果恰好分处量化边界两侧，写出的 24 位整数采样也可能不同。
 
 ### 3.2 Captured 滤波器组的 64 带分析
 
@@ -567,6 +579,7 @@ $$
 ## 10. 实现核验与结论适用范围
 
 - **滤波器组核验。** [滤波器组测试](../tests/test_rosella_filterbank.cpp) 检查两套滤波器组的分段处理一致性及复位前后的冲激响应主峰延迟（Public 961 点、Captured 448 点）。对 Captured，测试还使用[独立参考向量](../tests/rosella_filterbank_vectors.h)核对 QMF 分析、混合子带分解、重组与 QMF 合成，并检查声道隔离。
+- **Public 分析。** 用两条独立的 128 点 FFT 支路作参考，核对三个通道跨段处理时全部 64 个频带的复数输出。
 - **渲染器端到端核验。** [公开接口测试](../tests/test_rosella_binaural.cpp) 在提供 `.personalized_headphone` 模型时，分别使用两套滤波器组对第 19 个对象施加幅度为 0.25 的脉冲，核对 1601 采样一次性提交与拆分为 111 + 1490 采样分次提交的输出一致性，同时验证独立 LFE 渲染、`finish` 排空与 `reset` 复位行为。
 - **分段与声源隔离。** 两个方向不同的对象输入互为相反数的信号，检查输出未被抵消，并逐值比较一次提交与跨 64、512 和 98,304 采样边界分次提交的完整输出。
 - **实现文件与适用边界。** [Public 分析与合成表](../src/public_filterbank_tables.cpp) 与 [Captured 原型及旋转表](../src/captured_filterbank_tables.h) 随组件提供，两套滤波器组分别实现于 [`PublicFilterbank`](../src/public_filterbank.cpp) 与 [`CapturedFilterbank`](../src/captured_filterbank.cpp)；[模型解析](../src/rosella_model.cpp) 与 [方向场及房间运算](../src/rosella_renderer.cpp) 依赖调用方提供的个性化模型数据，更换模型文件将直接改变方向频响与房间尾声。上述核验针对数值实现、线性一致性与时间调度约定，不构成对特定 HRTF 模型在所有听者上主观听感的普遍结论。

@@ -23,7 +23,7 @@ inline constexpr std::size_t kQmfFftSize = 128;
 // (length/2)-deep serial dependency from every stage's inner loop.  The table
 // entries are the recurrence's own values, so the transform is bit-identical.
 //
-// The 128-point cascade is executed by the runtime-dispatched SIMD kernel
+// The 64-point QMF cascade is executed by the runtime-dispatched SIMD kernel
 // (simd/simd.h): it computes independent butterflies in parallel lanes,
 // which leaves both the table and every output's summation order untouched.
 class FftPlan {

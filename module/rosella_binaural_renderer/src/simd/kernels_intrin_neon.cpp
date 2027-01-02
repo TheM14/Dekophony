@@ -26,13 +26,8 @@
 
 #include <cstddef>
 
-#include "../fft.h"
-
 namespace dekophony::hrtf::simd {
 namespace {
-
-constexpr std::size_t kFftSize = dsp::kQmfFftSize;
-static_assert(kFftSize == 128u, "the QMF transform is the 128-point case");
 
 // ------------------------------------------------------------ radix-2 FFT ----
 //

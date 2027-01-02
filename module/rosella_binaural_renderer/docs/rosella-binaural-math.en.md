@@ -144,7 +144,7 @@ O_p = \sum_{\ell \in \lbrace 1,3,5,7,9 \rbrace} a_{p,\ell} x_{t-\ell}[p], \qquad
 E_p = \sum_{\ell \in \lbrace 0,2,4,6,8 \rbrace} a_{p,\ell} x_{t-\ell}[p].
 $$
 
-Each branch is multiplied element-wise by $e^{-j\pi p/128}$, zero-padded by 64 samples to length 128, transformed via a 128-point DFT, truncated to the first 64 bins, and post-rotated by $e^{-j3\pi(k+1/2)/128}$. Combining these three phase terms yields the $64 \times 64$ complex modulation matrix $\mathbf{T} \in \mathbb{C}^{64 \times 64}$:
+In a two-branch representation, multiply each branch by $e^{-j\pi p/128}$, append 64 zeros, take the first 64 bins of a 128-point DFT, then apply $e^{-j3\pi(k+1/2)/128}$. These phases combine into the $64 \times 64$ complex modulation matrix $\mathbf{T} \in \mathbb{C}^{64 \times 64}$.
 
 $$
 T_{k,p} = \exp\left[-\frac{j\pi}{128}\bigl((2k+1)p + 3(k + 1/2)\bigr)\right].
@@ -162,7 +162,19 @@ j(-1)^k, & \ell\text{ even},
 Q_k[t] = \sum_{\ell=0}^{9}\sum_{p=0}^{63} [\mathbf{A}_{\mathrm{QMF}}]_{k,64\ell+p} x_{t-\ell}[p].
 $$
 
-The phase increment $(2k+1)\pi/128$ corresponds to the half-band-shifted center frequency $(k + 1/2) \times 375\thinspace\mathrm{Hz}$. While the matrix expresses the exact linear projection over the 640-sample window, execution requires only two 128-point FFTs per slot.
+The phase increment $(2k+1)\pi/128$ corresponds to the half-band-shifted center frequency $(k+1/2) \times 375\thinspace\mathrm{Hz}$. Since $O_p,E_p$ are real, the implementation packs the two branches of each channel and slot into one 64-point complex FFT.
+
+$$
+Z_m=\mathcal{F}_{64}\!\left((O_p+jE_p)e^{-j\pi p/128}\right)_m,\qquad
+R_k=e^{-j3\pi(k+1/2)/128}.
+$$
+
+$$
+Q_{2m}[t]=R_{2m} Z_m,\qquad
+Q_{2m+1}[t]=R_{2m+1}\overline{Z_{63-m}},\qquad 0\le m<32.
+$$
+
+Even bands have a phase term proportional to $(4m+1)p$. Conjugating bin $63-m$ changes $jE_p$ to $-jE_p$ and yields $e^{-j\pi(4m+3)p/128}$ for the combined pre-rotation and DFT factor, exactly the odd-band term. The identity depends only on the analysis modulation. The new butterfly order can change the last bits of the double-precision results. If the two results straddle a quantization boundary, the exported 24-bit sample can also differ.
 
 ### 3.2 Captured 64-Band Analysis
 
@@ -567,6 +579,7 @@ with default threshold $\varepsilon = 10^{-8}$. For the 20-frame sub-batch examp
 ## 10. Verification and Scope Boundaries
 
 - **Filterbank verification.** [Filterbank tests](../tests/test_rosella_filterbank.cpp) check chunk invariance and the impulse peak delay before and after reset for both banks (961 samples for Public and 448 for Captured). For Captured, the tests also compare QMF analysis, hybrid splitting, recombination, and QMF synthesis against [independent reference vectors](../tests/rosella_filterbank_vectors.h) and check channel isolation.
+- **Public analysis.** Two independent 128-point FFT branches provide reference complex values for all 64 bands across three channels and a split input.
 - **Renderer end-to-end verification.** When supplied a `.personalized_headphone` file, [public API tests](../tests/test_rosella_binaural.cpp) inject an impulse of amplitude 0.25 on the last of 19 objects for each filterbank and compare single-call 1601-sample submission against split 111 + 1490-sample submission, along with standalone LFE rendering, draining, and reset checks.
 - **Streaming and source isolation.** Two sources at different positions carry opposite signals. The test checks that the output survives cancellation and compares every sample from a single submission with split submissions across 64-, 512- and 98,304-sample boundaries.
 - **Implementation sources and limitations.** The [Public tables](../src/public_filterbank_tables.cpp) and [Captured tables](../src/captured_filterbank_tables.h) ship with the library, implemented in [`PublicFilterbank`](../src/public_filterbank.cpp) and [`CapturedFilterbank`](../src/captured_filterbank.cpp). [Model parsing](../src/rosella_model.cpp) and [directional/room processing](../src/rosella_renderer.cpp) depend on caller-supplied listener data; changing the model file alters both directional responses and reverberation. These tests verify numerical consistency and scheduling rules and make no universal perceptual claim about any particular HRTF dataset across listeners.

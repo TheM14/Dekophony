@@ -1,10 +1,14 @@
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <memory>
+#include <numbers>
+#include <span>
 #include <vector>
 
+#include "fft.h"
 #include "public_filterbank.h"
 #include "rosella_bank.h"
 #include "captured_filterbank.h"
@@ -31,6 +35,48 @@ template <typename Value, typename Expected>
 void check_samples(const std::vector<Value>& actual, const Expected& expected, const char* name) {
     for (const auto& sample : expected) {
         check(std::abs(actual.at(sample.index) - sample.value) < 1e-10, name);
+    }
+}
+
+// Independent two-transform reference for every Public band, including the
+// ten polyphase taps. A partial final tile exercises history across calls.
+void test_public_modulation() {
+    using namespace dekophony::hrtf;
+    constexpr std::size_t channels = 3, slots = 27;
+    const auto& tables = public_filterbank_tables();
+    PublicFilterbank bank(tables, channels);
+    std::vector<double> x(slots * channels * kQmfHop);
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        x[i] = (static_cast<int>((37 * i + 23) % 257) - 128) / 128.0;
+    }
+    std::vector<Complex> actual, last;
+    bank.analyze_qmf(x, 16, &actual);
+    bank.analyze_qmf(std::span(x).subspan(16 * channels * kQmfHop), slots - 16, &last);
+    actual.insert(actual.end(), last.begin(), last.end());
+    check(actual.size() == x.size(), "packed QMF output shape");
+    constexpr double pi = std::numbers::pi;
+    for (std::size_t t = 0; t < slots; ++t) {
+        for (std::size_t c = 0; c < channels; ++c) {
+            std::array<Complex, 128> even{}, odd{};
+            for (int p = 0; p < kQmfBands; ++p) {
+                double e = 0, o = 0;
+                for (std::size_t lag = 0; lag <= t && lag < 10; ++lag) {
+                    (lag % 2 == 0 ? e : o) += x[((t - lag) * channels + c) * kQmfHop + p] *
+                                              tables.qmf_analysis[p * 10 + lag];
+                }
+                const auto phase = std::polar(1.0, -pi * p / 128.0);
+                even[p] = e * phase;
+                odd[p] = o * phase;
+            }
+            dsp::fft_radix2(&even, false);
+            dsp::fft_radix2(&odd, false);
+            for (int k = 0; k < kQmfBands; ++k) {
+                const auto post = std::polar(1.0, -3.0 * (k + 0.5) * pi / 128.0);
+                const auto ref = odd[k] * post + even[k] * post * Complex(0, k % 2 ? -1 : 1);
+                check(std::abs(ref - actual.at((t * channels + c) * kQmfBands + k)) < 1e-13,
+                      "packed QMF agrees with both 128-point branches");
+            }
+        }
     }
 }
 
@@ -260,6 +306,7 @@ void test_bank_latency_and_reset() {
 }
 
 int main() {
+    test_public_modulation();
     test_reference_and_streaming();
     test_latency();
     test_bank_selection();
