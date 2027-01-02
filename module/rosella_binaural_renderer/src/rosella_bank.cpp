@@ -15,7 +15,7 @@ public:
 
     void reset() override { bank_.reset(); }
 
-    void analyze_qmf(const std::vector<double>& hops, std::size_t slots,
+    void analyze_qmf(std::span<const double> hops, std::size_t slots,
                      std::vector<Complex>* qmf) override {
         bank_.analyze_qmf(hops, slots, qmf);
     }
@@ -46,7 +46,7 @@ public:
 
     void reset() override { bank_.reset(); }
 
-    void analyze_qmf(const std::vector<double>& hops, std::size_t slots,
+    void analyze_qmf(std::span<const double> hops, std::size_t slots,
                      std::vector<Complex>* qmf) override {
         bank_.analyze_qmf(hops, slots, qmf);
     }

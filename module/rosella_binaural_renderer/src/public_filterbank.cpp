@@ -70,8 +70,8 @@ public:
 
     void reset() { std::fill(history_.begin(), history_.end(), 0.0); }
 
-    // samples: [slots*64, channels]; output: [slots, channels, 64] complex.
-    void process(const std::vector<double>& samples, std::size_t slots,
+    // samples: [slots, channels, 64]; output: [slots, channels, 64] complex.
+    void process(std::span<const double> samples, std::size_t slots,
                  std::vector<Complex>* output) {
         const std::size_t joined_slots = 9u + slots;
         const std::size_t history_size = 9u * channels_ * kQmfBands;
@@ -585,7 +585,7 @@ void PublicFilterbank::synthesize_full_rate(const std::vector<Complex>& hybrid, 
                  time);
 }
 
-void PublicFilterbank::analyze_qmf(const std::vector<double>& hops, std::size_t slots,
+void PublicFilterbank::analyze_qmf(std::span<const double> hops, std::size_t slots,
                                    std::vector<Complex>* qmf) {
     impl_->qmf.process(hops, slots, qmf);
 }

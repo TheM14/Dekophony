@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <span>
 #include <vector>
 
 #include "filterbank_types.h"
@@ -28,7 +29,7 @@ public:
                               std::vector<double>* time);
 
     // The stateful half-steps, in the order the reference runs them.
-    void analyze_qmf(const std::vector<double>& hops, std::size_t slots,
+    void analyze_qmf(std::span<const double> hops, std::size_t slots,
                      std::vector<Complex>* qmf);
     void analyze_hybrid(const std::vector<Complex>& qmf, std::size_t slots,
                         std::vector<Complex>* hybrid);

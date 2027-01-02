@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <span>
 #include <vector>
 
 #include "filterbank_types.h"
@@ -14,7 +15,7 @@ public:
     explicit CapturedFilterbank(std::size_t channels);
 
     void reset();
-    void analyze_qmf(const std::vector<double>& hops, std::size_t slots, std::vector<Complex>* qmf);
+    void analyze_qmf(std::span<const double> hops, std::size_t slots, std::vector<Complex>* qmf);
     void analyze_hybrid(const std::vector<Complex>& qmf, std::size_t slots,
                         std::vector<Complex>* hybrid);
     void synthesize_hybrid(const std::vector<Complex>& hybrid, std::size_t slots,

@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <vector>
 
 #include "dekophony/rosella_binaural.h"
@@ -35,7 +36,7 @@ public:
 
     virtual void reset() = 0;
 
-    virtual void analyze_qmf(const std::vector<double>& hops, std::size_t slots,
+    virtual void analyze_qmf(std::span<const double> hops, std::size_t slots,
                              std::vector<Complex>* qmf) = 0;
     virtual void analyze_hybrid(const std::vector<Complex>& qmf, std::size_t slots,
                                 std::vector<Complex>* hybrid) = 0;

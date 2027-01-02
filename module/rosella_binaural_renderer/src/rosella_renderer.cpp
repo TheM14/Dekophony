@@ -8,6 +8,7 @@
 #include <complex>
 #include <cstring>
 #include <limits>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -781,7 +782,7 @@ public:
         const std::size_t tail_length = static_cast<std::size_t>(length_ - 1);
         for (std::size_t band = 0; band < kRoomBands; ++band) {
             for (std::size_t slot = 0; slot < slots; ++slot) {
-                input_fft_[slot] = values[slot * kHybridBands + band];
+                input_fft_[slot] = values[slot * kRoomBands + band];
             }
             std::fill(input_fft_.begin() + static_cast<std::ptrdiff_t>(slots), input_fft_.end(),
                       Complex{});
@@ -836,12 +837,10 @@ public:
     }
 
     Status set_channel_count(int count) {
-        source_channels_ = count;
-        gains_.assign(static_cast<std::size_t>(source_channels_) * 2u * kHybridBands,
-                      Complex(0.0, 0.0));
-        room_sends_.assign(source_channels_, 0.0);
-        keys_.assign(source_channels_, Key{});
-        for (int source = 0; source < source_channels_; ++source) {
+        gains_.assign(static_cast<std::size_t>(count) * 2u * kHybridBands, Complex{});
+        room_sends_.assign(count, 0.0);
+        keys_.assign(count, Key{});
+        for (int source = 0; source < count; ++source) {
             const double position[3] = {0.0, 1.0, 0.0};
             Status status = set_source(source, position,
                                        static_cast<int>(RosellaProfile::Mid), false);
@@ -884,50 +883,29 @@ public:
         return Status::success();
     }
 
-    // rosella_core.RosellaRenderer.direct_and_send_static: the sources are summed in
-    // reverse index order, which is part of the reference's arithmetic.
-    void direct_and_send_static(const std::vector<Complex>& hybrid, std::size_t slots,
-                                std::vector<Complex>* direct, std::vector<Complex>* room_send) {
-        direct->assign(slots * 2u * kHybridBands, Complex(0.0, 0.0));
-        room_send->assign(slots * kHybridBands, Complex(0.0, 0.0));
-        for (int source = source_channels_ - 1; source >= 0; --source) {
-            const std::size_t base = static_cast<std::size_t>(source) * kHybridBands;
-            for (std::size_t slot = 0u; slot < slots; ++slot) {
-                const std::size_t input = slot * source_channels_ * kHybridBands + base;
-                const std::size_t room_target = slot * kHybridBands;
-                for (int band = 0; band < kHybridBands; ++band) {
-                    const Complex value = hybrid[input + static_cast<std::size_t>(band)];
-                    for (int ear = 0; ear < 2; ++ear) {
-                        (*direct)[slot * 2u * kHybridBands +
-                                  static_cast<std::size_t>(ear) * kHybridBands +
-                                  static_cast<std::size_t>(band)] +=
-                            value * gains_[(static_cast<std::size_t>(source) * 2u +
-                                            static_cast<std::size_t>(ear)) *
-                                               kHybridBands +
-                                           static_cast<std::size_t>(band)];
-                    }
-                    (*room_send)[room_target + static_cast<std::size_t>(band)] +=
-                        value * room_sends_[static_cast<std::size_t>(source)];
-                }
+    // One independent, already analyzed source. Accumulate in descending
+    // source order at the caller, with the LFE last.
+    void add_lane(std::size_t source, const Complex* input, Complex* direct, Complex* room) const {
+        const Complex* gain = gains_.data() + source * 2 * kHybridBands;
+        if (source == 0) {
+            // Identical real low-pass in both ears, zero room send.
+            for (int band = 0; band < 16; ++band) {
+                const auto low = input[band] * gain[band].real();
+                direct[band] += low;
+                direct[kHybridBands + band] += low;
+            }
+            return;
+        }
+        for (int band = 0; band < kHybridBands; ++band) {
+            direct[band] += input[band] * gain[band];
+            direct[kHybridBands + band] += input[band] * gain[kHybridBands + band];
+        }
+        const auto send = room_sends_[source];
+        if (send != 0.0) {
+            for (int band = 0; band < kRoomBands; ++band) {
+                room[band] += input[band] * send;
             }
         }
-    }
-
-    Status process_chunk(const std::vector<Complex>& hybrid, std::size_t slots,
-                         std::vector<Complex>* output) {
-        std::vector<Complex> direct;
-        std::vector<Complex> room_send;
-        direct_and_send_static(hybrid, slots, &direct, &room_send);
-        std::vector<Complex> room;
-        const Status status = room_->process_chunk(room_send, slots, &room);
-        if (!status.ok()) {
-            return status;
-        }
-        for (std::size_t index = 0u; index < direct.size(); ++index) {
-            direct[index] += room[index];
-        }
-        *output = std::move(direct);
-        return Status::success();
     }
 
     Status room_process(const std::vector<Complex>& room_send, std::size_t slots,
@@ -950,7 +928,6 @@ private:
     const RosellaModel* model_ = nullptr;
     const std::vector<double>* field_left_ = nullptr;
     const std::vector<double>* field_right_ = nullptr;
-    int source_channels_ = 0;
     std::unique_ptr<RoomFir> room_;
     std::vector<Complex> gains_;
     std::vector<double> room_sends_;
@@ -981,7 +958,7 @@ class RosellaRenderer final : public binaural::Renderer {
     std::vector<int> primary;
     std::vector<DistanceLane> extra;
     std::vector<double> bypass;  // interleaved dry stereo including the bank delay
-    std::vector<double> buffer;  // [chunk_samples][source_channels]
+    std::vector<double> hops_;  // [slot][source channel][sample within hop]
     std::size_t buffer_used = 0;
     std::vector<double> output;
     std::uint64_t input_samples = 0;
@@ -992,7 +969,7 @@ class RosellaRenderer final : public binaural::Renderer {
     bool finished = false;
 
     std::size_t chunk_samples() const {
-        return 64u * kFrameSamples;
+        return kQmfHop * kFrameSamples;
     }
 
     double* distance_input(std::size_t object, int profile, std::size_t count) {
@@ -1066,71 +1043,92 @@ class RosellaRenderer final : public binaural::Renderer {
         return core.set_channel_count(static_cast<int>(source_channels + extra.size()));
     }
 
-    // rosella_binaural_renderer._process_samples.
-    Status process_samples(const double* values, std::size_t count) {
-        const std::size_t blocks = count / kBlockSamples;
-        const std::size_t slots = blocks * (kBlockSamples / kQmfHop);
-        // Every plane below is written in full before it is read, so they live as
-        // reusable buffers rather than as per-chunk allocations: the chunk geometry is
-        // constant, which turns each one into a no-op size check after the first chunk.
-        const std::size_t hops_size = slots * source_channels * kQmfHop;
-        if (hops_.size() < hops_size) {
-            hops_.resize(hops_size);
-        }
-        for (std::size_t block = 0u; block < blocks; ++block) {
-            for (std::size_t hop = 0u; hop < kBlockSamples / kQmfHop; ++hop) {
-                for (std::size_t channel = 0u; channel < source_channels; ++channel) {
-                    for (int index = 0; index < kQmfHop; ++index) {
-                        hops_[((block * (kBlockSamples / kQmfHop) + hop) * source_channels +
-                               channel) *
-                                  kQmfHop +
-                              static_cast<std::size_t>(index)] =
-                            values[(block * kBlockSamples + hop * kQmfHop +
-                                    static_cast<std::size_t>(index)) *
-                                       source_channels +
-                                   channel];
-                    }
-                }
+    // Write each planar frame straight to the hop layout. Frame and chunk
+    // boundaries need not coincide with hop boundaries.
+    void store_hops(const audio::ObjectAudioFrameView& frame, std::size_t offset,
+                    std::size_t count) {
+        for (std::size_t i = 0; i < count;) {
+            const auto pos = buffer_used + i;
+            const auto within = pos % kQmfHop;
+            const auto run = std::min(count - i, kQmfHop - within);
+            for (std::size_t c = 0; c < source_channels; ++c) {
+                const float* src = frame.pcm_planar.data() + c * frame.frame_samples + offset + i;
+                double* dst = hops_.data() + (pos / kQmfHop * source_channels + c) * kQmfHop + within;
+                std::copy_n(src, run, dst);
             }
+            i += run;
         }
-        const auto routed = route_modes(count);
-        if (!routed.ok()) { return routed; }
-        analysis_bank->analyze_qmf(hops_, slots, &qmf_);
+    }
+
+    void pad_hops(std::size_t end) {
+        // end is block aligned. Only the first hop can be partially filled.
+        const auto within = buffer_used % kQmfHop;
+        std::size_t first = buffer_used / kQmfHop;
+        if (within != 0) {
+            for (std::size_t c = 0; c < source_channels; ++c) {
+                double* dst = hops_.data() + (first * source_channels + c) * kQmfHop;
+                std::fill(dst + within, dst + kQmfHop, 0.0);
+            }
+            ++first;
+        }
+        std::fill(hops_.data() + first * kQmfHop * source_channels,
+                  hops_.data() + end * source_channels, 0.0);
+    }
+
+    void analyze_tile(std::size_t first, std::size_t slots) {
+        const auto stride = source_channels * kQmfHop;
+        analysis_bank->analyze_qmf(std::span(hops_).subspan(first * stride, slots * stride),
+                                   slots, &qmf_);
         analysis_bank->analyze_hybrid(qmf_, slots, &hybrid_);
         for (auto& lane : extra) {
-            lane.bank->analyze_qmf(lane.pcm, slots, &qmf_);
+            lane.bank->analyze_qmf(std::span(lane.pcm).subspan(first * kQmfHop, slots * kQmfHop),
+                                   slots, &qmf_);
             lane.bank->analyze_hybrid(qmf_, slots, &lane.hybrid);
         }
+    }
 
-        rendered_.resize(slots * 2u * kHybridBands);
-        if (room_sends_buffer_.size() != slots * kHybridBands) {
-            room_sends_buffer_.resize(slots * kHybridBands);
-        }
-        for (std::size_t block = 0u; block < blocks; ++block) {
-            const std::size_t first_slot = block * (kBlockSamples / kQmfHop);
-            const std::size_t block_slots = kBlockSamples / kQmfHop;
-            Status status = set_block_parameters(positions.data() + block * (source_channels - 1) * 3);
-            if (!status.ok()) {
-                return status;
-            }
-            std::vector<Complex> block_hybrid;
-            block_hybrid.reserve(block_slots * (source_channels + extra.size()) * kHybridBands);
-            for (auto slot = first_slot; slot < first_slot + block_slots; ++slot) {
-                const auto* src = hybrid_.data() + slot * source_channels * kHybridBands;
-                block_hybrid.insert(block_hybrid.end(), src, src + source_channels * kHybridBands);
-                for (const auto& lane : extra) {
-                    const auto* bands = lane.hybrid.data() + slot * kHybridBands;
-                    block_hybrid.insert(block_hybrid.end(), bands, bands + kHybridBands);
+    Status process_samples(std::size_t count) {
+        constexpr std::size_t block_slots = kBlockSamples / kQmfHop;
+        constexpr std::size_t tile_slots = 16;
+        static_assert(tile_slots % block_slots == 0);
+        const std::size_t slots = count / kQmfHop;
+        const auto routed = route_modes(count);
+        if (!routed.ok()) { return routed; }
+
+        rendered_.assign(slots * 2 * kHybridBands, Complex{});
+        room_sends_buffer_.assign(slots * kRoomBands, Complex{});
+        for (std::size_t first = 0; first < slots; first += tile_slots) {
+            // At EOF the last input can contribute through another 9 QMF
+            // and 12 hybrid slots. Only skip rows known to be exactly zero.
+            // A final metadata ramp can outlive the analysis signal. Still
+            // update its gains at every control boundary during the flush.
+            constexpr std::size_t history = (9 + 12) * kQmfHop;
+            const bool drained = finished && options.filterbank == RosellaBankKind::Public &&
+                                 processed_input_samples + first * kQmfHop >= input_samples + history;
+            const auto n = std::min(tile_slots, slots - first);
+            if (!drained) { analyze_tile(first, n); }
+            for (std::size_t j = 0; j < n; ++j) {
+                const auto slot = first + j;
+                if (j % block_slots == 0) {
+                    const auto block = slot / block_slots;
+                    const auto status = set_block_parameters(
+                        positions.data() + block * (source_channels - 1) * 3);
+                    if (!status.ok()) { return status; }
+                }
+                if (drained) { continue; }
+                auto* direct = rendered_.data() + slot * 2 * kHybridBands;
+                auto* room = room_sends_buffer_.data() + slot * kRoomBands;
+                // Preserve the original reverse order without concatenating
+                // the primary channels and additional distance histories.
+                for (std::size_t i = extra.size(); i-- > 0;) {
+                    core.add_lane(source_channels + i, extra[i].hybrid.data() + j * kHybridBands,
+                                  direct, room);
+                }
+                for (std::size_t c = source_channels; c-- > 0;) {
+                    core.add_lane(c, hybrid_.data() + (j * source_channels + c) * kHybridBands,
+                                  direct, room);
                 }
             }
-            std::vector<Complex> direct;
-            std::vector<Complex> room_send;
-            core.direct_and_send_static(block_hybrid, block_slots, &direct, &room_send);
-            std::copy(direct.begin(), direct.end(),
-                      rendered_.begin() + static_cast<std::ptrdiff_t>(first_slot * 2u * kHybridBands));
-            std::copy(room_send.begin(), room_send.end(),
-                      room_sends_buffer_.begin() +
-                          static_cast<std::ptrdiff_t>(first_slot * kHybridBands));
         }
         // The room runs once for the whole chunk, as the reference does.  Its output
         // keeps a zero fill of its own: only the first kRoomBands of each ear are
@@ -1146,7 +1144,7 @@ class RosellaRenderer final : public binaural::Renderer {
         // The synthesis bank returns [slots, ears, 64]; the reference transposes it to
         // sample-major stereo before the latency skip.
         synthesis_bank->synthesize_qmf(qmf_out_, slots, &bands_);
-        const std::size_t produced = blocks * kBlockSamples;
+        const std::size_t produced = count;
         if (time_.size() != produced * kOutputChannels) {
             time_.resize(produced * kOutputChannels);
         }
@@ -1211,17 +1209,16 @@ class RosellaRenderer final : public binaural::Renderer {
         }
     }
 
-    // Per-chunk scratch.  Every one of these planes is written in full before it is
-    // read, so they are sized once and reused instead of being allocated per chunk.
-    std::vector<double> hops_;          // [slots][source_channels][64]
-    std::vector<Complex> qmf_;          // [slots][source_channels][64]
-    std::vector<Complex> hybrid_;       // [slots][source_channels][77]
+    // Analysis scratch is bounded by a tile. Room and synthesis still process
+    // one complete chunk with the original overlap-add and delivery boundaries.
+    std::vector<Complex> qmf_;          // [tile slots][source_channels][64]
+    std::vector<Complex> hybrid_;       // [tile slots][source_channels][77]
     std::vector<Complex> rendered_;     // [slots][2][77]
     std::vector<Complex> room_out_;     // [slots][2][77], partially written (see above)
     std::vector<Complex> qmf_out_;      // [slots][2][64]
     std::vector<double> bands_;         // [slots][2][64]
     std::vector<double> time_;          // [produced][2]
-    std::vector<Complex> room_sends_buffer_;
+    std::vector<Complex> room_sends_buffer_;  // [slots][64]
 
 public:
     Status open(const rosella::Options& config, std::string* summary) {
@@ -1271,7 +1268,7 @@ public:
         if (!frame.valid() || frame.pts_samples != input_samples ||
             input_samples > max_sample - frame.frame_samples - flush_samples - kBlockSamples ||
             channels > static_cast<std::size_t>(std::numeric_limits<int>::max()) ||
-            channels > buffer.max_size() / chunk_samples() ||
+            channels > hops_.max_size() / chunk_samples() ||
             (source_channels != 0 && source_channels != channels)) {
             return render_fail(DEKOPHONY_ERR_INVALID_ARGUMENT,
                                "expected consecutive 48 kHz frames with a stable plane count");
@@ -1283,7 +1280,7 @@ public:
             analysis_bank = RosellaBank::create(options.filterbank, channels);
             timeline = timeline::OamdPositionTimeline(static_cast<int>(frame.object_count));
             primary.assign(frame.object_count, static_cast<int>(options.profile));
-            buffer.resize(chunk_samples() * channels);
+            hops_.resize(chunk_samples() * channels);
         }
         if (frame.metadata) {
             const auto submitted = timeline.submit_update(
@@ -1298,16 +1295,11 @@ public:
         std::size_t offset = 0;
         while (offset < frame.frame_samples) {
             const auto count = std::min(chunk - buffer_used, frame.frame_samples - offset);
-            for (std::size_t sample = 0; sample < count; ++sample) {
-                double* row = buffer.data() + (buffer_used + sample) * channels;
-                for (std::size_t channel = 0; channel < channels; ++channel) {
-                    row[channel] = frame.pcm_planar[channel * frame.frame_samples + offset + sample];
-                }
-            }
+            store_hops(frame, offset, count);
             buffer_used += count;
             offset += count;
             if (buffer_used == chunk) {
-                const auto status = process_samples(buffer.data(), chunk);
+                const auto status = process_samples(chunk);
                 if (!status.ok()) {
                     failed = true;
                     return status;
@@ -1331,16 +1323,16 @@ public:
         // so that neither the delayed signal nor the room response has a gap.
         const auto padding = (kBlockSamples - buffer_used % kBlockSamples) % kBlockSamples;
         if (buffer_used) {
-            std::fill_n(buffer.data() + buffer_used * source_channels, padding * source_channels, 0.0);
-            const auto status = process_samples(buffer.data(), buffer_used + padding);
+            pad_hops(buffer_used + padding);
+            const auto status = process_samples(buffer_used + padding);
             if (!status.ok()) { return status; }
             buffer_used = 0;
         }
         std::size_t remaining = flush_samples;
-        std::fill_n(buffer.data(), std::min(remaining, chunk_samples()) * source_channels, 0.0);
+        pad_hops(std::min(remaining, chunk_samples()));
         while (remaining) {
             const auto count = std::min(remaining, chunk_samples());
-            const auto status = process_samples(buffer.data(), count);
+            const auto status = process_samples(count);
             if (!status.ok()) { return status; }
             remaining -= count;
         }

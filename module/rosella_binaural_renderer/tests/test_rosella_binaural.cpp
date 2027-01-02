@@ -114,12 +114,58 @@ int modes(dekophony::rosella::Options options) {
     return 0;
 }
 
+// Split a non-silent hop across calls and cross the 1536-slot chunk mid-frame.
+// Opposite-polarity inputs at different positions must keep independent histories.
+int split_stream(dekophony::rosella::Options options) {
+    using namespace dekophony;
+    constexpr unsigned chunk = 64 * 1536;
+    constexpr unsigned samples = chunk + 513;
+    auto frame = impulse(0, samples, 2);
+    auto& objects = frame.metadata->objects;
+    objects[0].blocks[0].render.qx = 0;
+    objects[1].blocks[0].render.qx = 32767;
+    for (unsigned n = 0; n < samples; ++n) {
+        const auto value = static_cast<float>(0.2 * std::cos(n * 0.03));
+        frame.pcm_planar[samples + n] = value;
+        frame.pcm_planar[2 * samples + n] = -value;
+    }
+
+    // Check a partial last hop and enough tail to drain all analysis history.
+    options.tail_seconds = 0.07;
+    std::unique_ptr<binaural::Renderer> renderer;
+    CHECK(rosella::create(options, renderer).ok());
+    std::vector<double> reference, result, part;
+    CHECK(renderer->render(frame, reference).ok());
+    CHECK(renderer->finish(part).ok());
+    reference.insert(reference.end(), part.begin(), part.end());
+    CHECK(std::any_of(reference.begin(), reference.end(), [](double v) { return std::abs(v) > 1e-6; }));
+
+    CHECK(renderer->reset().ok());
+    unsigned start = 0;
+    for (unsigned end : {1u, 63u, 65u, 513u, 1023u, chunk - 1, chunk + 17, samples}) {
+        auto piece = impulse(start, end - start, 2);
+        if (start == 0) { piece.metadata = frame.metadata; }
+        for (unsigned c = 0; c < 3; ++c) {
+            std::copy_n(frame.pcm_planar.data() + c * samples + start, end - start,
+                        piece.pcm_planar.data() + c * (end - start));
+        }
+        CHECK(renderer->render(piece, part).ok());
+        result.insert(result.end(), part.begin(), part.end());
+        start = end;
+    }
+    CHECK(renderer->finish(part).ok());
+    result.insert(result.end(), part.begin(), part.end());
+    CHECK(result == reference);
+    return 0;
+}
+
 int render(const char* path, dekophony::rosella::Filterbank bank, unsigned delay) {
     dekophony::rosella::Options options;
     options.model_path = path;
     options.filterbank = bank;
     options.tail_seconds = 0.02;
     CHECK(modes(options) == 0);
+    CHECK(split_stream(options) == 0);
     std::unique_ptr<dekophony::binaural::Renderer> renderer;
     const auto status = dekophony::rosella::create(options, renderer);
     if (!status.ok()) { std::fprintf(stderr, "%s\n", status.message().c_str()); }

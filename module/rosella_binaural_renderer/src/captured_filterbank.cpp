@@ -46,7 +46,7 @@ void CapturedFilterbank::reset() {
     std::fill(synthesis_history_.begin(), synthesis_history_.end(), Complex{});
 }
 
-void CapturedFilterbank::analyze_qmf(const std::vector<double>& hops, std::size_t slots,
+void CapturedFilterbank::analyze_qmf(std::span<const double> hops, std::size_t slots,
                                     std::vector<Complex>* qmf) {
     const std::size_t stride = channels_ * kBands;
     qmf->resize(slots * stride);

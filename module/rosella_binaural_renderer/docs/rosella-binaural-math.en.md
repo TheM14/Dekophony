@@ -423,6 +423,8 @@ $$
 
 Although summation order is invariant in exact arithmetic, floating-point rounding depends on order; the implementation accumulates in reverse order $c = J, J-1, \ldots, 0$. Because all sources excite one linear time-invariant room, summing weighted sends into a single $U_h[t]$ prior to convolution is exact. Source movement affects only newly injected energy; previously injected room energy continues to decay along the room impulse response.
 
+Analysis proceeds in groups of 16 slots with independent histories for every object and distance profile. Gains still update every eight slots. Only the first 64 send bands feed the room, which continues to convolve with the complete impulse response.
+
 ### 7.2 Room Impulse Response Generation from Table A
 
 The room model inside `.personalized_headphone` is specified in Table A as a discrete recursive network running at the 750 Hz **timeslot** rate $t$. During initialization, the renderer drives the network with an impulse and truncates the resulting impulse response $h_{e,h}[\ell]$ for subsequent fast convolution. Only the first 64 hybrid bands ($h = 0, \ldots, 63$; $h = 63$ maps to QMF band $k = 50$ per Section 3.3) produce room output; bands $64 \le h < 77$ have zero room contribution.
@@ -545,6 +547,8 @@ $$
 
 An empty programme ($N_{\mathrm{in}} = 0$) returns empty output. Even when $T = 0$, the guard block and 512-sample rounding still emit a short drained tail. The C streaming adapter enforces separate tail-frame padding rules; see [Buffering and host integration](../README.en.md#buffering-and-host-integration).
 
+The longest Public polyphase lag is nine slots. Low hybrid bands add at most 12 slots and high bands add six. During the final flush, a group starting at $64t\ge N_{\mathrm{in}}+21\times64$ has identically zero analysis and direct signals. Metadata updates, room tails, synthesis, dry delay and output delivery continue on the original schedule.
+
 ### 9.1 Worked Length Examples and File-Task Trimming
 
 - **Non-block-aligned short input.** For $N_{\mathrm{in}} = 1601$ and $T = 0.02\thinspace\mathrm{s}$, internal padding is $p = 447$. Public flushes $N_{\mathrm{flush}} = 2560$ and delivers $1601 + 2560 - 961 = 3200$ samples per ear; Captured flushes $N_{\mathrm{flush}} = 2048$ and delivers $1601 + 2048 - 448 = 3201$ samples per ear. Neither truncates the final 65 samples of the partial control block.
@@ -564,4 +568,5 @@ with default threshold $\varepsilon = 10^{-8}$. For the 20-frame sub-batch examp
 
 - **Filterbank verification.** [Filterbank tests](../tests/test_rosella_filterbank.cpp) check chunk invariance and the impulse peak delay before and after reset for both banks (961 samples for Public and 448 for Captured). For Captured, the tests also compare QMF analysis, hybrid splitting, recombination, and QMF synthesis against [independent reference vectors](../tests/rosella_filterbank_vectors.h) and check channel isolation.
 - **Renderer end-to-end verification.** When supplied a `.personalized_headphone` file, [public API tests](../tests/test_rosella_binaural.cpp) inject an impulse of amplitude 0.25 on the last of 19 objects for each filterbank and compare single-call 1601-sample submission against split 111 + 1490-sample submission, along with standalone LFE rendering, draining, and reset checks.
+- **Streaming and source isolation.** Two sources at different positions carry opposite signals. The test checks that the output survives cancellation and compares every sample from a single submission with split submissions across 64-, 512- and 98,304-sample boundaries.
 - **Implementation sources and limitations.** The [Public tables](../src/public_filterbank_tables.cpp) and [Captured tables](../src/captured_filterbank_tables.h) ship with the library, implemented in [`PublicFilterbank`](../src/public_filterbank.cpp) and [`CapturedFilterbank`](../src/captured_filterbank.cpp). [Model parsing](../src/rosella_model.cpp) and [directional/room processing](../src/rosella_renderer.cpp) depend on caller-supplied listener data; changing the model file alters both directional responses and reverberation. These tests verify numerical consistency and scheduling rules and make no universal perceptual claim about any particular HRTF dataset across listeners.
